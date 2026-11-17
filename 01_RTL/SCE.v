@@ -89,7 +89,7 @@ module SCE (                // DO NOT modify interface
     wire        last_slot = si[7];
     wire [4:0]  Rs        = last_slot ? 5'd0 : {1'b0, nR};
     wire [4:0]  Wn        = (rm && si != 8'd0 && k0p < nC) ? {1'b0, nC - k0p} : 5'd0;
-    wire        slot_end  = dp && (t > Rs) && (t + 5'd1 >= Rs + Wn) && (t >= {1'b0, nC});
+    wire        slot_end  = dp && (t >= Rs) && (t + 5'd1 >= Rs + Wn) && (t >= {1'b0, nC});
     wire        dp_rd     = dp && (t < Rs);
     wire        dp_wr     = dp && (t >= Rs) && (t < Rs + Wn);
     wire [4:0]  wk5       = {1'b0, k0p} + t - Rs;
@@ -284,6 +284,18 @@ module SCE (                // DO NOT modify interface
             cq[c0] = (c0 < 23 && qbase + c0 >= s_row) ? iq[8*((c0 + 1) % 24) +: 8] : iq[8*c0 +: 8];
     end
 
+    reg  [7:0]  nb_n [0:191];               // nb after this edge: the last chunk read is forwarded into cur
+    integer c1i;
+    always @* begin
+        for (c1i = 0; c1i < 192; c1i = c1i + 1) begin
+            nb_n[c1i] = nb[c1i];
+            if (rdv_d) begin
+                if (c1i / 24 == rdk_d) nb_n[c1i] = cq[c1i % 24];
+                else if (c1i % 24 == 23 && c1i / 24 + 1 == rdk_d && fixv) nb_n[c1i] = iq[7:0];
+            end
+        end
+    end
+
     // ------------------------------------------------------------------ output word
     reg  [31:0] mixw;
     reg  [7:0]  mb;
@@ -399,13 +411,9 @@ module SCE (                // DO NOT modify interface
             for (j0 = 0; j0 < 192; j0 = j0 + 1) if (j0 / 24 == s1k) M[j0] <= best_n[j0 % 24];
             msave <= mw[23];
         end
-        if (rdv_d)
-            for (j0 = 0; j0 < 192; j0 = j0 + 1) begin
-                if (j0 / 24 == rdk_d) nb[j0] <= cq[j0 % 24];
-                else if (j0 % 24 == 23 && j0 / 24 + 1 == rdk_d && fixv) nb[j0] <= iq[7:0];
-            end
         for (j0 = 0; j0 < 192; j0 = j0 + 1) begin
-            if (slot_end || out_load) cur[j0] <= nb[j0];
+            nb[j0] <= nb_n[j0];
+            if (slot_end || out_load) cur[j0] <= nb_n[j0];
             else if (out_sh4) cur[j0] <= cur[(j0 + 4) % 192];
             else if (out_mix)
                 case (rem[1:0])
