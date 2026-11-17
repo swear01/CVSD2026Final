@@ -1,6 +1,6 @@
 // Seam Carving Engine, architecture v1 (see final/NOTES.md).
 // Image: 24 banks of 1024x8, column j -> bank j%24, address row*8 + j/24.
-// Back pointers: 6 banks of 1024x8, 2 b per cell (0 = up, 1 = left, 2 = right), same address map.
+// Back pointers: 5 banks of 1024x8, base-3 packed: 3 cells (0 = up, 1 = left, 2 = right) per 5 bits, same address map.
 // One DP pass per seam, one "slot" per row i:
 //   - read row i, dropping the previous seam's pixel on the fly into nb
 //   - write the compacted row i-1 (cur) back from the seam chunk onwards
@@ -57,7 +57,8 @@ module SCE (                // DO NOT modify interface
     reg  [2:0]  ak;
     reg  [16:0] bval;
     reg  [2:0]  bc;
-    reg  [4:0]  bl;
+    reg  [2:0]  bg;            // lane = 3*bg + bp
+    reg  [1:0]  bp;
     reg  [7:0]  bcol;
     reg  [6:0]  bi;
     reg         bfirst;
@@ -68,7 +69,7 @@ module SCE (                // DO NOT modify interface
     reg  [6:0]  s1row;
     reg         pv;
     reg  [9:0]  pa_w;
-    reg  [47:0] pd;
+    reg  [39:0] pd;
     reg  [31:0] od;
     reg  [31:0] in_d;           // input registered once: the testbench drives on the clock edge
     reg         in_v;
@@ -168,28 +169,44 @@ module SCE (                // DO NOT modify interface
     endgenerate
 
     // ------------------------------------------------------------------ back-pointer SRAM
-    wire [47:0] pq;
+    wire [39:0] pq;
     reg  [1:0]  dl;
+    reg  [4:0]  gv;
     reg  [2:0]  nc, nca;
-    reg  [4:0]  nl;
+    reg  [2:0]  ng;
+    reg  [1:0]  np;
     reg  [7:0]  ncol;
     integer r0;
 
+    function [1:0] trit;                    // pos 0..2 of a base-3 group value 0..26
+        input [4:0] v;
+        input [1:0] ps;
+        case (ps)
+            2'd0:    trit = v % 3;
+            2'd1:    trit = (v / 3) % 3;
+            default: trit = v / 9;
+        endcase
+    endfunction
+
     always @* begin                         // backtrace step for row bi
-        dl = 2'd0;
-        for (r0 = 0; r0 < 24; r0 = r0 + 1) if (bl == r0) dl = pq[2*r0 +: 2];
+        gv = pq[5*bg +: 5];
+        dl = trit(gv, bp);
         if (bfirst) dl = 2'd0;
-        nc = bc; nl = bl; ncol = bcol;
+        nc = bc; ng = bg; np = bp; ncol = bcol;
         if (dl == 2'd1) begin
             ncol = bcol - 8'd1;
-            if (bl == 5'd0) begin nc = bc - 3'd1; nl = 5'd23; end else nl = bl - 5'd1;
+            if (bp != 2'd0) np = bp - 2'd1;
+            else if (bg == 3'd0) begin nc = bc - 3'd1; ng = 3'd7; np = 2'd2; end
+            else begin ng = bg - 3'd1; np = 2'd2; end
         end else if (dl == 2'd2) begin
             ncol = bcol + 8'd1;
-            if (bl == 5'd23) begin nc = bc + 3'd1; nl = 5'd0; end else nl = bl + 5'd1;
+            if (bp != 2'd2) np = bp + 2'd1;
+            else if (bg == 3'd7) begin nc = bc + 3'd1; ng = 3'd0; np = 2'd0; end
+            else begin ng = bg + 3'd1; np = 2'd0; end
         end
         nca = bc;                           // address path: only lanes 0 / 23 move the chunk
-        if (!bfirst && bl == 5'd0  && pq[1:0]   == 2'd1) nca = bc - 3'd1;
-        if (!bfirst && bl == 5'd23 && pq[47:46] == 2'd2) nca = bc + 3'd1;
+        if (!bfirst && bg == 3'd0 && bp == 2'd0 && pq[4:0] % 3 == 1) nca = bc - 3'd1;
+        if (!bfirst && bg == 3'd7 && bp == 2'd2 && pq[39:35] >= 5'd18) nca = bc + 3'd1;
     end
 
     wire       bt   = (st == S_BT);
@@ -198,7 +215,7 @@ module SCE (                // DO NOT modify interface
     wire [9:0] pa   = pv ? pa_w : {bi, nca};
 
     generate
-        for (g = 0; g < 6; g = g + 1) begin : G_PTR
+        for (g = 0; g < 5; g = g + 1) begin : G_PTR
             sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), .CLK(i_clk), .CEN(pcen), .WEN(pwen), .A(pa), .D(pd[8*g +: 8]));
         end
     endgenerate
@@ -408,14 +425,14 @@ module SCE (                // DO NOT modify interface
                 S_ARG: begin
                     pins <= wrp ? 3'd0 : pend;
                     if (av[0] < bval) begin
-                        bval <= av[0]; bc <= ak; bl <= ai[0];
+                        bval <= av[0]; bc <= ak; bg <= ai[0] / 3; bp <= ai[0] % 3;
                         bcol <= {ak, 4'd0} + {1'b0, ak, 3'd0} + {3'd0, ai[0]};
                     end
                     ak <= ak + 3'd1;
                     if (ak == lastk) begin st <= S_BT; bi <= 7'd127; bfirst <= 1'b1; end
                 end
                 S_BT: begin
-                    bc <= nc; bl <= nl; bcol <= ncol; bfirst <= 1'b0; bi <= bi - 7'd1;
+                    bc <= nc; bg <= ng; bp <= np; bcol <= ncol; bfirst <= 1'b0; bi <= bi - 7'd1;
 `ifdef SCE_DBG
                     $display("SEAM p=%0d row=%0d col=%0d", p, bi, ncol);
 `endif
@@ -456,8 +473,9 @@ module SCE (                // DO NOT modify interface
             s1cu[j0] <= cu_n[j0];
             s1cl[j0] <= cl_n[j0];
             s1cr[j0] <= cr_n[j0];
-            pd[2*j0 +: 2] <= dir_n[j0];
         end
+        for (j0 = 0; j0 < 8; j0 = j0 + 1)           // 3 pointers (trits) per 5 bits
+            pd[5*j0 +: 5] <= dir_n[3*j0] + 3 * dir_n[3*j0 + 1] + 9 * dir_n[3*j0 + 2];
         if (s1v) begin
             for (j0 = 0; j0 < 192; j0 = j0 + 1) if (j0 / 24 == s1k) M[j0] <= best_n[j0 % 24];
             msave <= mw[23];
