@@ -17,7 +17,7 @@ module SCE (                // DO NOT modify interface
     output        o_out_valid
 );
 
-    localparam NL = 2;          // seams that may be pending (not yet written back) per row
+    localparam NL = 3;          // seams that may be pending (not yet written back) per row
     localparam S_IN = 3'd0, S_PREP = 3'd1, S_DP = 3'd2, S_ARG = 3'd3, S_BT = 3'd4, S_OUT = 3'd5, S_END = 3'd6, S_TAIL = 3'd7;
 
     function [3:0] nck;     // ceil(x / 24) for x in 121..188

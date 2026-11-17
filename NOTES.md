@@ -65,3 +65,24 @@ PAT0 23,197 · PAT1 33,463 · PAT2 60,830 · PAT3 30,974 · PAT4 55,960 · PAT5 
 - Seam 1 does not overlap the input yet (a full DP pass after the input), and the 8-cycle argmin runs after the pass.
 - Buffers in flops: nb / cur / prv rows (3 × 192 B), M (192 × 16 b), seam shift register (128 B): ~9.7k flops, not yet synthesized.
 - `+define+SCE_DBG` prints every seam column (compare with `*_seamN.dat`).
+
+## Cycle reductions (branch cld/sce-cycles-70d456, 11-18)
+Cycles per pattern, VCS RTL sim (`tools/fsim.sh`), all six PASS after every step. Score input: PAT2 + PAT5.
+
+| step | PAT0 | PAT1 | PAT2 | PAT3 | PAT4 | PAT5 | PAT2+PAT5 |
+|---|---|---|---|---|---|---|---|
+| v1 baseline | 23197 | 33463 | 60830 | 30974 | 55960 | 67285 | 128115 |
+| + slot forwarding (nb -> cur, no +2 bubble) | 22173 | 31674 | 58815 | 30723 | 55561 | 66796 | 125611 |
+| + seam-1 DP built from the input stream | 21021 | 30522 | 57663 | 29571 | 54409 | 65644 | 123307 |
+| + lazy compaction NL=2 | 21021 | 30520 | 54762 | 27771 | 49827 | 59523 | 114285 |
+| + lazy compaction NL=3 (kept) | 21021 | 29885 | 53370 | 26860 | 47967 | 57028 | 110398 |
+| + lazy compaction NL=4 | 21021 | 29885 | 52222 | 26162 | 46631 | 55311 | 107533 |
+
+Total vs v1: -13.8% (NL=3), -16.1% (NL=4) on PAT2+PAT5.
+
+- **Slot forwarding** (idea 2): the last chunk read is merged into `cur` straight from `nb_n`, so a slot is max(R+1, R+W, nC+1) cycles. +0 flops.
+- **Input overlap** (idea 1): rows 2.. start their DP as soon as the row is complete (`S_IN`/`S_TAIL`, `isw`); the seam-1 pass disappears (-1152 cycles on every pattern). +1 flop (`isw`).
+- **Lazy compaction** (idea 3): a seam is no longer written back right away. Per row, `T[row]` holds up to NL sorted thresholds t_i; the read path produces out[O] = stored[O + #{t_i <= O}] (NL-way lane shift, with the last NL lanes of the previous chunk patched from the next chunk). A new seam column d is inserted pipelined during the backtrace (keep t <= d, insert d, decrement t > d). A write pass happens every NL-th seam; the output pass drops all pending seams on the fly. Flops: `T` = NL x 1024 replaces the old 1024-flop `sr`, so +1024 (NL=2), +2048 (NL=3), +3072 (NL=4) vs v1, plus `pend`/`pins` (3 b each), `wrp`, `btd`.
+  NL=2 -> 3 buys -3.4% for 1024 flops, NL=3 -> 4 only -2.6%, so NL=3 is kept (`localparam NL`). Re-check against synthesized area; NL=2 is the fallback if the flop/mux cost is higher than ~3%.
+- Rejected: argmin on the fly (idea 4, ~0.4%, adds a 24-input compare per bottom-row chunk); overlapping the output pass with the last backtrace (output row 0 needs the last seam's row-0 column, which the backtrace produces last); per-row offset storage (needs a barrel shifter); 2 rows/cycle backtrace (multi-bank pointer addressing).
+- Timing risk: the read path now has an NL-input threshold compare + (NL+1):1 lane mux in front of `nb_n`/`cur`, and `T` has a 3-way (shift right / rotate left / hold) per-bit mux; not synthesized yet.
