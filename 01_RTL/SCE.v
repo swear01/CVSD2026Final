@@ -3,8 +3,10 @@
 // Back pointers: 5 banks of 1024x8, base-3 packed: 3 cells (0 = up, 1 = left, 2 = right) per 5 bits, same address map.
 // One DP pass per seam, one "slot" per row i:
 //   - read row i, dropping the previous seam's pixel on the fly into nb
-//   - write the compacted row i-1 (cur) back from the seam chunk onwards
-//   - compute DP row i-1 (cur) against row i-2 (prv), 24 cells per cycle in two stages
+//   - write the compacted row i-1 (prv) back from the seam chunk onwards
+//   - compute DP row i-1 (nb, before it is overwritten) against row i-2 (prv), 24 cells per cycle in two stages
+// nb and prv are the only row buffers: chunk k of nb is consumed at cycle k of the slot and overwritten by the next
+// row from cycle k+2, prv chunk k takes the old nb chunk k at the end of cycle k. Row end pixels are staged in hd/pl.
 // Then argmin over the bottom row and a 1-row-per-cycle backtrace into the seam shift register.
 module SCE (                // DO NOT modify interface
     input         i_clk,
@@ -74,10 +76,11 @@ module SCE (                // DO NOT modify interface
     reg  [31:0] in_d;           // input registered once: the testbench drives on the clock edge
     reg         in_v;
     reg         ov;
-    reg         isw;            // a full input row sits in nb: move it to cur and start its DP
+    reg         isw;            // a full input row sits in nb: start its DP
 
     reg  [7:0]  nb  [0:191];
-    reg  [7:0]  cur [0:191];
+    reg  [7:0]  hd  [0:3];      // bytes 0..3 of the row being computed (nb chunk 0 is overwritten first)
+    reg  [7:0]  pl_n, pl_c;     // last pixel of the row being filled / computed
     reg  [7:0]  prv [0:191];
     reg  [15:0] M   [0:191];
     reg  [15:0] msave;
@@ -133,11 +136,11 @@ module SCE (                // DO NOT modify interface
     reg  [9:0]   ia;
     integer a0, a1, b0;
 
-    always @* begin                         // write-back data: chunk wk of cur
+    always @* begin                         // write-back data: chunk wk of row si-1 (still in nb in the last slot)
         wdat = 192'd0;
         for (a0 = 0; a0 < 8; a0 = a0 + 1)
             if (wk == a0)
-                for (a1 = 0; a1 < 24; a1 = a1 + 1) wdat[8*a1 +: 8] = cur[24*a0 + a1];
+                for (a1 = 0; a1 < 24; a1 = a1 + 1) wdat[8*a1 +: 8] = last_slot ? nb[24*a0 + a1] : prv[24*a0 + a1];
     end
 
     always @* begin
@@ -221,8 +224,7 @@ module SCE (                // DO NOT modify interface
     endgenerate
 
     // ------------------------------------------------------------------ DP stage 1: costs
-    reg  [7:0] plast;
-    reg  [7:0] cw [0:25];                   // cur[24k-1 .. 24k+24]
+    reg  [7:0] cw [0:25];                   // row[24k-1 .. 24k+24]
     reg  [7:0] pw [0:23];
     reg  [7:0] cu_n [0:23];
     reg  [8:0] cl_n [0:23];
@@ -231,21 +233,24 @@ module SCE (                // DO NOT modify interface
     integer e0, e1;
 
     always @* begin
-        plast = 8'd0;
-        for (e0 = 0; e0 < 192; e0 = e0 + 1) if (lastj == e0) plast = cur[e0];
         for (e1 = 0; e1 < 26; e1 = e1 + 1) cw[e1] = 8'd0;
         for (e1 = 0; e1 < 24; e1 = e1 + 1) pw[e1] = 8'd0;
         for (e0 = 0; e0 < 8; e0 = e0 + 1)
             if (t[2:0] == e0) begin
-                if (e0 == 0) cw[0] = plast; else cw[0] = cur[(24*e0 + 191) % 192];
-                for (e1 = 1; e1 < 25; e1 = e1 + 1) cw[e1] = cur[24*e0 + e1 - 1];
-                cw[25] = cur[(24*e0 + 24) % 192];
+                if (e0 == 0) begin
+                    cw[0] = pl_c;
+                    for (e1 = 1; e1 < 5; e1 = e1 + 1) cw[e1] = hd[e1 - 1];
+                    for (e1 = 5; e1 < 25; e1 = e1 + 1) cw[e1] = nb[e1 - 1];
+                end else begin
+                    for (e1 = 0; e1 < 25; e1 = e1 + 1) cw[e1] = nb[24*e0 + e1 - 1];
+                end
+                cw[25] = (e0 == 7) ? hd[0] : nb[24*e0 + 24];
                 for (e1 = 0; e1 < 24; e1 = e1 + 1) pw[e1] = prv[24*e0 + e1];
             end
         for (e1 = 0; e1 < 24; e1 = e1 + 1) begin
             Lp = cw[e1];
             Up = pw[e1];
-            Rp = (t[2:0] == lastk && e1 == lastl) ? cur[0] : cw[e1 + 2];
+            Rp = (t[2:0] == lastk && e1 == lastl) ? hd[0] : cw[e1 + 2];
             dLR = (Rp > Lp) ? Rp - Lp : Lp - Rp;
             dUL = (Up > Lp) ? Up - Lp : Lp - Up;
             dUR = (Up > Rp) ? Up - Rp : Rp - Up;
@@ -351,6 +356,19 @@ module SCE (                // DO NOT modify interface
         end
     end
 
+    // last pixel of the row being filled (lane lastl of chunk lastk, or the patched lane when it comes from the next chunk)
+    wire        cp_en = (dp || in_ph) && (si >= 8'd1) && (t < {1'b0, nC});
+    reg  [7:0]  pl_nn;
+    always @* begin
+        pl_nn = pl_n;
+        if (st == S_IN) begin
+            if (in_v && ic == 3'd7 && il == 3'd4) pl_nn = in_d[7:0];
+        end else if (rdv_d) begin
+            if (rdk_d == lastk) pl_nn = cq[lastl];
+            else if (rdk_d == lastk + 3'd1 && lastl >= 24 - NL && fixv[lastl - (24 - NL)]) pl_nn = fixq[lastl - (24 - NL)];
+        end
+    end
+
     // ------------------------------------------------------------------ output word
     reg  [31:0] mixw;
     reg  [7:0]  mb;
@@ -358,7 +376,7 @@ module SCE (                // DO NOT modify interface
 
     always @* begin
         for (x0 = 0; x0 < 4; x0 = x0 + 1) begin
-            mb = cur[x0];
+            mb = prv[x0];
             for (x1 = 0; x1 < 4; x1 = x1 + 1)
                 if (x0 >= rem[1:0] && x0 - rem[1:0] == x1) mb = nb[x1];
             mixw[31 - 8*x0 -: 8] = mb;
@@ -448,7 +466,7 @@ module SCE (                // DO NOT modify interface
                     if (!cur_vld) begin
                         if (nb_full) begin rem <= wdp; cur_vld <= 1'b1; nb_full <= 1'b0; end
                     end else if (rem >= 8'd4) begin
-                        ov <= 1'b1; od <= {cur[0], cur[1], cur[2], cur[3]}; rem <= rem - 8'd4;
+                        ov <= 1'b1; od <= {prv[0], prv[1], prv[2], prv[3]}; rem <= rem - 8'd4;
                     end else if (nb_full) begin
                         ov <= 1'b1; od <= mixw; rem <= wdp - (8'd4 - rem); nb_full <= 1'b0;
                     end else if (rem == 8'd0 && orow == 8'd128 && !rbusy) st <= S_END;
@@ -482,17 +500,22 @@ module SCE (                // DO NOT modify interface
         end
         for (j0 = 0; j0 < 192; j0 = j0 + 1) begin
             nb[j0] <= nb_n[j0];
-            if (slot_end || out_load || isw) cur[j0] <= (isw && j0 < 4) ? nb[j0] : nb_n[j0];
-            else if (out_sh4) cur[j0] <= cur[(j0 + 4) % 192];
+            if (cp_en && j0 / 24 == t[2:0]) prv[j0] <= (j0 < 4) ? hd[j0] : nb[j0];   // old row chunk moves to prv as it is consumed
+            else if (out_load) prv[j0] <= nb_n[j0];
+            else if (out_sh4) prv[j0] <= prv[(j0 + 4) % 192];
             else if (out_mix)
                 case (rem[1:0])
-                    2'd0: cur[j0] <= nb[(j0 + 4) % 192];
-                    2'd1: cur[j0] <= nb[(j0 + 3) % 192];
-                    2'd2: cur[j0] <= nb[(j0 + 2) % 192];
-                    2'd3: cur[j0] <= nb[(j0 + 1) % 192];
+                    2'd0: prv[j0] <= nb[(j0 + 4) % 192];
+                    2'd1: prv[j0] <= nb[(j0 + 3) % 192];
+                    2'd2: prv[j0] <= nb[(j0 + 2) % 192];
+                    2'd3: prv[j0] <= nb[(j0 + 1) % 192];
                 endcase
-            if (slot_end || isw) prv[j0] <= cur[j0];
         end
+        if (slot_end || isw) begin
+            for (j0 = 0; j0 < 4; j0 = j0 + 1) hd[j0] <= isw ? nb[j0] : nb_n[j0];
+            pl_c <= pl_nn;
+        end
+        pl_n <= pl_nn;
         if (btd) begin
             T[0] <= tnew;
             for (j0 = 1; j0 < 128; j0 = j0 + 1) T[j0] <= T[j0 - 1];
@@ -518,7 +541,7 @@ module SCE (                // DO NOT modify interface
             $write("MROW"); for (dq = 0; dq < 188; dq = dq + 1) $write(" %0d", M[dq]); $write("\n");
         end
         if (slot_end && si == 8'd2 && p == 6'd0) begin
-            $write("CUR1"); for (dq = 0; dq < 188; dq = dq + 1) $write(" %0d", cur[dq]); $write("\n");
+            $write("CUR1"); for (dq = 0; dq < 188; dq = dq + 1) $write(" %0d", nb[dq]); $write("\n");
             $write("PRV0"); for (dq = 0; dq < 188; dq = dq + 1) $write(" %0d", prv[dq]); $write("\n");
         end
         if (s1v && s1row == 7'd1 && p == 6'd0) begin
