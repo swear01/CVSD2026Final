@@ -56,3 +56,12 @@ incremental M (needs ~385 Kb of M in SRAM, at least doubles area for ~2.5× time
 v2 ideas once v1 passes gate sim: base-3 pointer packing (5 trits/byte -> 5 pointer banks, -1 macro);
 lazy compaction (write back every other seam, 3:1 shift on read); compact bottom rows during the
 backtrace while the image banks are idle; clock period sweep.
+
+## RTL v1 status (11-18)
+`01_RTL/SCE.v` passes all six public patterns in VCS RTL sim (`final/tools/fsim.sh`, runs on host3):
+PAT0 23,197 · PAT1 33,463 · PAT2 60,830 · PAT3 30,974 · PAT4 55,960 · PAT5 67,285 cycles.
+- The testbench changes `i_in_data` on the clock edge, so the input is registered once before the SRAM write;
+  driving the SRAM straight from the ports wrote every word one lane group late.
+- Seam 1 does not overlap the input yet (a full DP pass after the input), and the 8-cycle argmin runs after the pass.
+- Buffers in flops: nb / cur / prv rows (3 × 192 B), M (192 × 16 b), seam shift register (128 B): ~9.7k flops, not yet synthesized.
+- `+define+SCE_DBG` prints every seam column (compare with `*_seamN.dat`).
