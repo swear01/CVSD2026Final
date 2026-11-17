@@ -86,3 +86,25 @@ Total vs v1: -13.8% (NL=3), -16.1% (NL=4) on PAT2+PAT5.
   NL=2 -> 3 buys -3.4% for 1024 flops, NL=3 -> 4 only -2.6%, so NL=3 is kept (`localparam NL`). Re-check against synthesized area; NL=2 is the fallback if the flop/mux cost is higher than ~3%.
 - Rejected: argmin on the fly (idea 4, ~0.4%, adds a 24-input compare per bottom-row chunk); overlapping the output pass with the last backtrace (output row 0 needs the last seam's row-0 column, which the backtrace produces last); per-row offset storage (needs a barrel shifter); 2 rows/cycle backtrace (multi-bank pointer addressing).
 - Timing risk: the read path now has an NL-input threshold compare + (NL+1):1 lane mux in front of `nb_n`/`cur`, and `T` has a 3-way (shift right / rotate left / hold) per-bit mux; not synthesized yet.
+
+## Area reductions (branch cld/sce-area-672198, 11-18)
+Quick DC compile (`tools/asyn.sh`, 10 ns, um^2), on top of final-sce d339810. Cycles identical to d339810 after every step (PAT0 21021, PAT1 29885, PAT2 53370, PAT3 26860, PAT4 47967, PAT5 57028, all PASS in VCS).
+
+| step | SRAM | flops | comb | total | vs d339810 |
+|---|---|---|---|---|---|
+| d339810 (NL=3) | 2,086,719 | 298,853 | 512,915 | 2,898,487 | - |
+| + (a) base-3 pointer packing (5 pointer banks, 29 macros) | 2,017,162 | 298,551 | 514,482 | 2,830,194 | -2.4% |
+| + (c) drop `cur` (kept) | 2,017,162 | 260,269 | 511,118 | 2,788,548 | -3.8% |
+
+Critical path (arrival at 10 ns target): 10.24 ns before, 10.11 ns after. No timing regression, but also no headroom: the minimum period is about 10 ns, not 5.
+
+- **(a) base-3 packing**: 3 trits per 5 bits, 8 groups per 40 bits, so a 24-cell write is 5 bytes and the pointer store drops from 6 to 5 banks (-1 macro, -69.6k). Encode/decode logic is about +1.6k comb, flops flat.
+- **(c) drop `cur`**: `nb` is the only current-row buffer; `prv` takes the old `nb` chunk t at the end of DP cycle t. `hd[0:3]` holds the first 4 bytes of the row being computed (also the wrap pixel for R), `pl_n/pl_c` hold the last pixel (captured at landing, patched from `fixq` when the last lane is in a lazy-compaction fix chunk). The last slot writes back from `nb`; the output stage uses `prv` as its shift register. -192 flops x 8 = -38.6k flops, -3.4k comb measured.
+- Rejected / not applicable:
+  - (b) cheaper seam register (2-bit steps): `T` replaces `sr` in the lazy-compaction design, nothing left to shrink.
+  - M saturation or relative storage: unsafe for the hidden pattern, M reaches 127 x 510.
+  - M in SRAM: 48 bit-lanes per cycle, no macro fits.
+  - T in SRAM: backtrace needs ~12k extra cycles (about +22% time) for -6.6% area.
+  - Dropping `prv`: needs SRAM re-reads, costs cycles.
+  - Rotating chunk windows instead of the 8:1 muxes (`cw`, `pw`, `mw`, `wdat`): estimated 100-150k um^2 but not implemented.
+- Risk: (c) has a different last-chunk/last-pixel path; verified on all six public patterns, input-phase and last-slot cases are covered by PAT0..5 seam counts 8..32. Worth re-running after any change to `NL` or the input-phase logic.
