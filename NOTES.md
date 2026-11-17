@@ -30,3 +30,29 @@ column 0 drops L, column w-1 drops R. Backtrace from the leftmost minimum of the
 - After a seam is removed, only ~10–13% of the M matrix changes (per-row changed span: IMG00 avg 13.6%
   / max 24%, IMG01 avg 10.2% / max 22%). Incremental recompute could cut seams 2–32 by ~7×, but needs
   the whole M (≈48 KB) kept in SRAM.
+
+## Architecture v1 (chosen 11-17)
+Facts: 1024x8 Q delay 1.5 ns, min period 1.54 ns, LEF 271.5×225.9 um; 8192x8 Q 2.1 ns, 2.18 ns,
+462.5×607.1 um. Score area is the die area, so macro count drives A.
+
+- Image: 24× 1024x8, column j -> bank j%24, address row*8 + j/24 (128 rows × 8 = 1024, exact fit).
+  One address reads 24 px of a row, so a full row is 8 cycles.
+- Back pointers: 6× 1024x8, 2 b per cell, 24 cells = 6 B written per cycle beside the image read
+  (also an exact 1024 fit). Image and pointer banks never conflict.
+- DP: 24 cells/cycle, prev-row pixels and prev-row M (16 b) in flops (~4.5k), current row
+  double-buffered so wrap neighbours are available; 2 pipeline stages, target ~3 ns.
+- Seam removal: the seam column per row (128 B flops) from the backtrace; the next DP pass shifts
+  the row in the stream and writes back only the chunks after the seam (avg ~4 of 8).
+  The last seam is skipped on the output stream instead of written back.
+- Seam 1 DP overlaps the input (input-bound, 6016 cycles).
+
+Estimate: per seam 128 × (8 read + ~4 write) + ~200 backtrace ≈ 1.7k cycles;
+total ≈ 6.0k in + 31 × 1.7k + 5.0k out ≈ 65k cycles. Area ≈ 30 × 69.6k = 2.09M SRAM + ~0.3M logic.
+
+Rejected: 3+1× 8192x8 (3 B/cycle, ~390k cycles at a slower clock: ~4× worse A×T);
+48 banks (half the cycles, double the SRAM: same A×T, I/O floor of 11k cycles dominates);
+incremental M (needs ~385 Kb of M in SRAM, at least doubles area for ~2.5× time).
+
+v2 ideas once v1 passes gate sim: base-3 pointer packing (5 trits/byte -> 5 pointer banks, -1 macro);
+lazy compaction (write back every other seam, 3:1 shift on read); compact bottom rows during the
+backtrace while the image banks are idle; clock period sweep.
