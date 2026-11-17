@@ -17,6 +17,7 @@ module SCE (                // DO NOT modify interface
     output        o_out_valid
 );
 
+    localparam NL = 2;          // seams that may be pending (not yet written back) per row
     localparam S_IN = 3'd0, S_PREP = 3'd1, S_DP = 3'd2, S_ARG = 3'd3, S_BT = 3'd4, S_OUT = 3'd5, S_END = 3'd6, S_TAIL = 3'd7;
 
     function [3:0] nck;     // ceil(x / 24) for x in 121..188
@@ -37,7 +38,10 @@ module SCE (                // DO NOT modify interface
     reg  [2:0]  ic, il;
     reg  [5:0]  p;              // seams found so far
     reg  [7:0]  w_img;          // width stored in SRAM (still holding the pending seam if rm)
-    reg         rm;             // a seam is pending removal (sr holds it)
+    reg  [2:0]  pend;           // seams found but not yet written back (T holds their thresholds)
+    reg  [2:0]  pins;           // pending seams that existed before the seam being backtraced
+    reg         wrp;            // this DP pass writes the compacted rows back
+    reg         btd;
     reg  [7:0]  wdp;            // width after removal
     reg  [7:0]  lastj;          // wdp - 1
     reg  [3:0]  nR, nC;         // chunks to read / to compute
@@ -76,7 +80,7 @@ module SCE (                // DO NOT modify interface
     reg  [7:0]  prv [0:191];
     reg  [15:0] M   [0:191];
     reg  [15:0] msave;
-    reg  [7:0]  sr  [0:127];
+    reg  [8*NL-1:0] T [0:127];  // per row: sorted thresholds t_i, out[O] = stored[O + #{t_i <= O}]
     reg  [7:0]  s1cu [0:23];
     reg  [8:0]  s1cl [0:23];
     reg  [8:0]  s1cr [0:23];
@@ -89,7 +93,7 @@ module SCE (                // DO NOT modify interface
     wire        dp        = (st == S_DP);
     wire        last_slot = si[7];
     wire [4:0]  Rs        = last_slot ? 5'd0 : {1'b0, nR};
-    wire [4:0]  Wn        = (rm && si != 8'd0 && k0p < nC) ? {1'b0, nC - k0p} : 5'd0;
+    wire [4:0]  Wn        = (wrp && si != 8'd0 && k0p < nC) ? {1'b0, nC - k0p} : 5'd0;
     wire        slot_end  = dp && (t >= Rs) && (t + 5'd1 >= Rs + Wn) && (t >= {1'b0, nC});
     wire        dp_rd     = dp && (t < Rs);
     wire        dp_wr     = dp && (t >= Rs) && (t < Rs + Wn);
@@ -101,14 +105,20 @@ module SCE (                // DO NOT modify interface
     wire        img_rd    = dp_rd | out_rd;
     wire [9:0]  rd_addr   = dp ? {si[6:0], t[2:0]} : {orow[6:0], rt[2:0]};
     wire [2:0]  rd_k      = dp ? t[2:0] : rt[2:0];
-    wire [7:0]  s_row     = rm ? sr[0] : 8'd255;
+    reg  [7:0]  th [0:NL-1];                // thresholds of the row being read, 255 = unused
+    reg  [7:0]  ti [0:NL-1];                // thresholds of the row being backtraced (before the new seam)
+    integer     ti0;
+    always @* for (ti0 = 0; ti0 < NL; ti0 = ti0 + 1) begin
+        th[ti0] = (ti0 < pend) ? T[0][8*ti0 +: 8]   : 8'd255;
+        ti[ti0] = (ti0 < pins) ? T[127][8*ti0 +: 8] : 8'd255;
+    end
     wire        out_rowend = (st == S_OUT) && rbusy && (rt == nR);
 
     wire        out_load  = (st == S_OUT) && !cur_vld && nb_full;
     wire        out_sh4   = (st == S_OUT) && cur_vld && (rem >= 8'd4);
     wire        out_mix   = (st == S_OUT) && cur_vld && (rem < 8'd4) && nb_full;
 
-    wire [7:0]  wn_prep   = w_img - {7'd0, rm};
+    wire [7:0]  wn_prep   = w_img - {5'd0, pend};
     wire [7:0]  wl_prep   = wn_prep - 8'd1;
     wire [3:0]  lk_prep   = div24(wl_prep);
     wire [7:0]  ll_prep   = wl_prep - {lk_prep, 4'd0} - {1'b0, lk_prep, 3'd0};
@@ -276,14 +286,38 @@ module SCE (                // DO NOT modify interface
     end
 
     // ------------------------------------------------------------------ nb fill with on-the-fly seam removal
+    // out[O] = stored[O + cnt(O)], cnt(O) = #{i: th[i] <= O}; lane c of chunk rdk_d is output O = 24 rdk_d + c.
+    // Sources past lane 23 belong to the next chunk and are patched into lanes 24-NL..23 when that chunk is read.
     reg  [7:0]  cq [0:23];
+    reg  [7:0]  fixq [0:NL-1];
+    reg         fixv [0:NL-1];
     wire [7:0]  qbase = {rdk_d, 4'd0} + {1'b0, rdk_d, 3'd0};
-    wire        fixv  = (rdk_d != 3'd0) && (qbase - 8'd1 >= s_row);
-    integer c0;
+    reg  [8:0]  dl9;
+    reg  [3:0]  cn;
+    integer     c0, ci, cm;
 
     always @* begin
-        for (c0 = 0; c0 < 24; c0 = c0 + 1)
-            cq[c0] = (c0 < 23 && qbase + c0 >= s_row) ? iq[8*((c0 + 1) % 24) +: 8] : iq[8*c0 +: 8];
+        for (c0 = 0; c0 < 24; c0 = c0 + 1) begin
+            cn = 4'd0;
+            for (ci = 0; ci < NL; ci = ci + 1) begin
+                dl9 = {1'b0, th[ci]} - {1'b0, qbase};
+                if (dl9[8] || dl9[7:0] <= c0) cn = cn + 4'd1;
+            end
+            cq[c0] = iq[8*23 +: 8];
+            for (ci = 0; ci <= NL; ci = ci + 1)
+                if (cn == ci && c0 + ci <= 23) cq[c0] = iq[8*(c0 + ci) +: 8];
+        end
+        for (cm = 0; cm < NL; cm = cm + 1) begin
+            cn = 4'd0;
+            for (ci = 0; ci < NL; ci = ci + 1) begin
+                dl9 = {1'b0, th[ci]} - {1'b0, qbase} + 9'd24;
+                if (dl9[8] || dl9[7:0] <= 24 - NL + cm) cn = cn + 4'd1;
+            end
+            fixq[cm] = 8'd0;
+            fixv[cm] = (rdk_d != 3'd0) && (24 - NL + cm + cn >= 24);
+            for (ci = 0; ci <= NL; ci = ci + 1)
+                if (cn == ci && 24 - NL + cm + ci >= 24) fixq[cm] = iq[8*(24 - NL + cm + ci - 24) +: 8];
+        end
     end
 
     reg  [7:0]  nb_n [0:191];               // nb after this edge: the last chunk read is forwarded into cur
@@ -295,7 +329,7 @@ module SCE (                // DO NOT modify interface
                 if (c1i / 24 == ic && (c1i % 24) / 4 == il) nb_n[c1i] = in_d[31 - 8*(c1i % 4) -: 8];
             end else if (rdv_d) begin
                 if (c1i / 24 == rdk_d) nb_n[c1i] = cq[c1i % 24];
-                else if (c1i % 24 == 23 && c1i / 24 + 1 == rdk_d && fixv) nb_n[c1i] = iq[7:0];
+                else if (c1i % 24 >= 24 - NL && c1i / 24 + 1 == rdk_d && fixv[c1i % 24 - (24 - NL)]) nb_n[c1i] = fixq[c1i % 24 - (24 - NL)];
             end
         end
     end
@@ -319,7 +353,7 @@ module SCE (                // DO NOT modify interface
         if (i_rst) begin
             st <= S_IN; nseam <= 8'd0;
             ir <= 7'd0; ic <= 3'd0; il <= 3'd0;
-            p <= 6'd0; w_img <= 8'd188; rm <= 1'b0;
+            p <= 6'd0; w_img <= 8'd188; pend <= 3'd0; pins <= 3'd0; wrp <= 1'b0; btd <= 1'b0;
             si <= 8'd0; t <= 5'd8; k0p <= 4'd0; isw <= 1'b0;
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; nb_full <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
@@ -336,6 +370,7 @@ module SCE (                // DO NOT modify interface
             ov    <= 1'b0;
             in_v  <= i_in_valid && (st == S_IN);
             in_d  <= i_in_data;
+            btd   <= bt;
             isw   <= (st == S_IN) && in_v && ic == 3'd7 && il == 3'd4;
             case (st)
                 S_IN: begin
@@ -359,17 +394,19 @@ module SCE (                // DO NOT modify interface
                     lastl <= ll_prep[4:0];
                     si <= 8'd0; t <= 5'd0;
                     orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; nb_full <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
+                    wrp   <= (pend == NL) && ({2'd0, p} != nseam);
                     st <= ({2'd0, p} == nseam) ? S_OUT : S_DP;
                 end
                 S_DP: begin
                     t <= slot_end ? 5'd0 : t + 5'd1;
                     if (slot_end) begin
                         si  <= si + 8'd1;
-                        k0p <= div24(s_row);
+                        k0p <= div24(th[0]);
                         if (last_slot) begin st <= S_ARG; ak <= 3'd0; bval <= 17'h1FFFF; end
                     end
                 end
                 S_ARG: begin
+                    pins <= wrp ? 3'd0 : pend;
                     if (av[0] < bval) begin
                         bval <= av[0]; bc <= ak; bl <= ai[0];
                         bcol <= {ak, 4'd0} + {1'b0, ak, 3'd0} + {3'd0, ai[0]};
@@ -382,7 +419,7 @@ module SCE (                // DO NOT modify interface
 `ifdef SCE_DBG
                     $display("SEAM p=%0d row=%0d col=%0d", p, bi, ncol);
 `endif
-                    if (bi == 7'd0) begin p <= p + 6'd1; w_img <= wdp; rm <= 1'b1; st <= S_PREP; end
+                    if (bi == 7'd0) begin p <= p + 6'd1; if (wrp) w_img <= wdp; pend <= (wrp ? 3'd0 : pend) + 3'd1; st <= S_PREP; end
                 end
                 S_OUT: begin
                     if (!rbusy && !nb_full && orow != 8'd128) begin
@@ -410,6 +447,9 @@ module SCE (                // DO NOT modify interface
 
     // ------------------------------------------------------------------ datapath registers
     integer j0;
+    reg [8*NL-1:0] tnew;
+    reg [NL-1:0]   tle;
+    integer        n0;
 
     always @(posedge i_clk) begin
         for (j0 = 0; j0 < 24; j0 = j0 + 1) begin
@@ -435,12 +475,22 @@ module SCE (                // DO NOT modify interface
                 endcase
             if (slot_end || isw) prv[j0] <= cur[j0];
         end
-        if (bt) begin
-            sr[0] <= ncol;
-            for (j0 = 1; j0 < 128; j0 = j0 + 1) sr[j0] <= sr[j0 - 1];
+        if (btd) begin
+            T[0] <= tnew;
+            for (j0 = 1; j0 < 128; j0 = j0 + 1) T[j0] <= T[j0 - 1];
         end else if ((slot_end && !last_slot) || out_rowend) begin
-            for (j0 = 0; j0 < 127; j0 = j0 + 1) sr[j0] <= sr[j0 + 1];
+            for (j0 = 0; j0 < 127; j0 = j0 + 1) T[j0] <= T[j0 + 1];
+            T[127] <= T[0];
         end
+    end
+
+    // insert the new seam (column bcol of the row leaving T[127]) into the sorted thresholds
+    always @* begin
+        for (n0 = 0; n0 < NL; n0 = n0 + 1) tle[n0] = (ti[n0] <= bcol);
+        for (n0 = 0; n0 < NL; n0 = n0 + 1)
+            if (tle[n0])                         tnew[8*n0 +: 8] = ti[n0];
+            else if (n0 == 0 || tle[n0 - 1])     tnew[8*n0 +: 8] = bcol;
+            else                                 tnew[8*n0 +: 8] = ti[n0 - 1] - 8'd1;
     end
 
 `ifdef SCE_DBG
