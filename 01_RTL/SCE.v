@@ -305,6 +305,7 @@ module SCE (                // DO NOT modify interface
             dir_n[g2]  = 2'd0;
             if (!(s2k == 3'd0 && g2 == 0) && sL_r[g2] < best_n[g2]) begin best_n[g2] = sL_r[g2]; dir_n[g2] = 2'd1; end
             if (!(s2k == lastk && g2 == lastl) && sR_r[g2] < best_n[g2]) begin best_n[g2] = sR_r[g2]; dir_n[g2] = 2'd2; end
+            if (s2k == lastk && g2 > lastl) dir_n[g2] = 2'd0;       // padding lanes (X from the unwritten SRAM cells) must not poison a shared base-3 pointer group
         end
     end
 

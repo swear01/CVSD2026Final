@@ -108,3 +108,27 @@ Critical path (arrival at 10 ns target): 10.24 ns before, 10.11 ns after. No tim
   - Dropping `prv`: needs SRAM re-reads, costs cycles.
   - Rotating chunk windows instead of the 8:1 muxes (`cw`, `pw`, `mw`, `wdat`): estimated 100-150k um^2 but not implemented.
 - Risk: (c) has a different last-chunk/last-pixel path; verified on all six public patterns, input-phase and last-slot cases are covered by PAT0..5 seam counts 8..32. Worth re-running after any change to `NL` or the input-phase logic.
+
+## Synthesis + timing (branch cld/sce-syn-de1b57, 11-18)
+On top of final-sce ca32bf3 (base-3 packing, no `cur`). Flow: `CYCLE=<ns> TAG=x tools/syn.sh` (DC on host3, `02_SYN/syn.tcl`, 29 SRAM macros black boxes, slow corner, wire load `tsmc13_wl10`, clock latency 0.5 / uncertainty 0.1 / IO delay 1); reports land in `02_SYN/out_<TAG>/Report` (area, max/min timing, `SCE_syn.endpoints` = all endpoint slacks). `tools/fsim.sh` = six-pattern RTL sim, `tools/asyn.sh` = quick area-only compile. A compile takes 25-60 min.
+
+**Critical path.** The ca32bf3 DP was ~10 ns (SRAM Q 1.5 ns + 3-op 24-lane min + pointer pack + M write). Pipelined to reach 4 ns:
+- argmin: 3-stage tree (`t1/t2/t3`, valid chain `v1..v3`, S_DRN state), +96 cycles on PAT2/PAT5;
+- DP split in two stages: stage 1 sums (`sU_r/sL_r/sR_r`, `s2v/s2k/s2row`), stage 2 compare + pointer pack + M write.
+Remaining 4.0 ns endpoints at slack 0.00: `s1cl/s1cr` (stage 1 sums), `pd` (pointer pack), `M`. Hold min slack +0.07.
+
+| period | total area (um^2) | SRAM / flops / comb | slack | est. area x (PAT2+PAT5 cycles) x T |
+|---|---|---|---|---|
+| 4.0 (chosen) | 3,103,231 | 2,017,162 / 335,447 / 750,623 | 0.00 MET | 1.373e12 |
+| 3.9 | 3,138,060 | 2,017,162 / 338,232 / 782,666 | -0.02 | 1.353e12 (not met) |
+| 3.8 | 3,150,005 | | -0.10 | not met |
+| 3.5 | 3,190,141 | | -0.27 | not met |
+
+(3.5-3.9 are from the RTL before the padding fix below; 4.0 is re-run on the final RTL. 11,666 sequential cells at 4.0.) Cycles (RTL, VCS, all PASS): PAT0 21,045; PAT1 29,930; PAT2 53,466; PAT3 26,893; PAT4 48,042; PAT5 57,124; PAT2+PAT5 = 110,590. A 3.9 compile that meets 0 would be ~1.9% better but needs its own gate sim; not pursued.
+
+**Gate sim (PAT2, 4.0 ns, `03_GATE`, SDF annotated): PASS, 53,467 cycles, 213,868 ns.**
+Setup: testbench `PERIOD` = synthesis period, SRAM model uncommented in `gate_sim.f`, `+fsdbon` removed, `-v .../tsmc13_neg.v`.
+
+**X-pessimism bug found by the gate sim.** Image width 188 = 7x24 + 20, so lanes 20-23 of chunk 7 (columns 188-191) are never written and read as X from SRAM. RTL `if (X)` takes the else branch and hides it; the netlist propagates it: X costs -> X `dir_n` in those lanes -> the base-3 pointer group (3 lanes share 5 bits) holding a real lane becomes X -> `trit()` X in the backtrace -> `bcol`/`tnew` X -> `T` X -> `nb` X, hang. Fix (one line, stage 2b): `if (s2k == lastk && g2 > lastl) dir_n[g2] = 2'd0;`. No cycle change, area +0. Any new pipeline or packing that mixes lanes must keep masking lanes past `lastl`.
+
+Risks: only PAT2 was gated (PAT5 and hidden PAT7 use other widths/seam counts, same padding logic); 4.0 closes at slack exactly 0.00, so any RTL edit needs a re-synthesis and re-gate-sim at the same period.
