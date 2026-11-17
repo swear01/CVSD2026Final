@@ -17,7 +17,7 @@ module SCE (                // DO NOT modify interface
     output        o_out_valid
 );
 
-    localparam S_IN = 3'd0, S_PREP = 3'd1, S_DP = 3'd2, S_ARG = 3'd3, S_BT = 3'd4, S_OUT = 3'd5, S_END = 3'd6;
+    localparam S_IN = 3'd0, S_PREP = 3'd1, S_DP = 3'd2, S_ARG = 3'd3, S_BT = 3'd4, S_OUT = 3'd5, S_END = 3'd6, S_TAIL = 3'd7;
 
     function [3:0] nck;     // ceil(x / 24) for x in 121..188
         input [7:0] x;
@@ -69,6 +69,7 @@ module SCE (                // DO NOT modify interface
     reg  [31:0] in_d;           // input registered once: the testbench drives on the clock edge
     reg         in_v;
     reg         ov;
+    reg         isw;            // a full input row sits in nb: move it to cur and start its DP
 
     reg  [7:0]  nb  [0:191];
     reg  [7:0]  cur [0:191];
@@ -94,7 +95,8 @@ module SCE (                // DO NOT modify interface
     wire        dp_wr     = dp && (t >= Rs) && (t < Rs + Wn);
     wire [4:0]  wk5       = {1'b0, k0p} + t - Rs;
     wire [2:0]  wk        = wk5[2:0];
-    wire        c1        = dp && (si >= 8'd2) && (t < {1'b0, nC});
+    wire        in_ph     = (st == S_IN) || (st == S_TAIL);
+    wire        c1        = (dp || in_ph) && (si >= 8'd2) && (t < {1'b0, nC});
     wire        out_rd    = (st == S_OUT) && rbusy && (rt < nR);
     wire        img_rd    = dp_rd | out_rd;
     wire [9:0]  rd_addr   = dp ? {si[6:0], t[2:0]} : {orow[6:0], rt[2:0]};
@@ -289,7 +291,9 @@ module SCE (                // DO NOT modify interface
     always @* begin
         for (c1i = 0; c1i < 192; c1i = c1i + 1) begin
             nb_n[c1i] = nb[c1i];
-            if (rdv_d) begin
+            if (in_v && st == S_IN) begin
+                if (c1i / 24 == ic && (c1i % 24) / 4 == il) nb_n[c1i] = in_d[31 - 8*(c1i % 4) -: 8];
+            end else if (rdv_d) begin
                 if (c1i / 24 == rdk_d) nb_n[c1i] = cq[c1i % 24];
                 else if (c1i % 24 == 23 && c1i / 24 + 1 == rdk_d && fixv) nb_n[c1i] = iq[7:0];
             end
@@ -316,7 +320,8 @@ module SCE (                // DO NOT modify interface
             st <= S_IN; nseam <= 8'd0;
             ir <= 7'd0; ic <= 3'd0; il <= 3'd0;
             p <= 6'd0; w_img <= 8'd188; rm <= 1'b0;
-            si <= 8'd0; t <= 5'd0; k0p <= 4'd0;
+            si <= 8'd0; t <= 5'd8; k0p <= 4'd0; isw <= 1'b0;
+            wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; nb_full <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
             ak <= 3'd0; bval <= 17'h1FFFF; bi <= 7'd0; bfirst <= 1'b0;
             rdv_d <= 1'b0; s1v <= 1'b0; pv <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
@@ -331,18 +336,20 @@ module SCE (                // DO NOT modify interface
             ov    <= 1'b0;
             in_v  <= i_in_valid && (st == S_IN);
             in_d  <= i_in_data;
+            isw   <= (st == S_IN) && in_v && ic == 3'd7 && il == 3'd4;
             case (st)
                 S_IN: begin
                     nseam <= i_seam_num;
                     if (in_v) begin
                         if (ic == 3'd7 && il == 3'd4) begin
                             ic <= 3'd0; il <= 3'd0; ir <= ir + 7'd1;
-                            if (ir == 7'd127) st <= S_PREP;
+                            if (ir == 7'd127) st <= S_TAIL;
                         end else if (il == 3'd5) begin
                             il <= 3'd0; ic <= ic + 3'd1;
                         end else il <= il + 3'd1;
                     end
                 end
+                S_TAIL: if (t == {1'b0, nC} && s1v) begin st <= S_ARG; ak <= 3'd0; bval <= 17'h1FFFF; end
                 S_PREP: begin
                     wdp   <= wn_prep;
                     lastj <= wl_prep;
@@ -394,6 +401,10 @@ module SCE (                // DO NOT modify interface
                 end
                 default: ;
             endcase
+            if (in_ph) begin
+                if (isw) begin t <= 5'd0; si <= si + 8'd1; end
+                else if (t != {1'b0, nC}) t <= t + 5'd1;
+            end
         end
     end
 
@@ -413,7 +424,7 @@ module SCE (                // DO NOT modify interface
         end
         for (j0 = 0; j0 < 192; j0 = j0 + 1) begin
             nb[j0] <= nb_n[j0];
-            if (slot_end || out_load) cur[j0] <= nb_n[j0];
+            if (slot_end || out_load || isw) cur[j0] <= (isw && j0 < 4) ? nb[j0] : nb_n[j0];
             else if (out_sh4) cur[j0] <= cur[(j0 + 4) % 192];
             else if (out_mix)
                 case (rem[1:0])
@@ -422,7 +433,7 @@ module SCE (                // DO NOT modify interface
                     2'd2: cur[j0] <= nb[(j0 + 2) % 192];
                     2'd3: cur[j0] <= nb[(j0 + 1) % 192];
                 endcase
-            if (slot_end) prv[j0] <= cur[j0];
+            if (slot_end || isw) prv[j0] <= cur[j0];
         end
         if (bt) begin
             sr[0] <= ncol;
