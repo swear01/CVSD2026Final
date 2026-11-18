@@ -419,16 +419,29 @@ module SCE (                // DO NOT modify interface
         end
     end
 
+    // p / bi / dn: async reset so the gate netlist clears every bit (a sync reset gets merged into
+    // the incrementer as x^x, which 3-valued gate sim leaves X and spreads into st)
+    always @(posedge i_clk or posedge i_rst) begin
+        if (i_rst) begin p <= 6'd0; bi <= 7'd0; dn <= 3'd0; end
+        else begin
+            if (st == S_ARG && ak == lastk) dn <= 3'd0;
+            else if (st == S_DRN) dn <= dn + 3'd1;
+            if (st == S_DRN && dn == 3'd5) bi <= 7'd127;
+            else if (st == S_BT) bi <= bi - 7'd1;
+            if (st == S_BT && bi == 7'd0) p <= p + 6'd1;
+        end
+    end
+
     // ------------------------------------------------------------------ control
     always @(posedge i_clk) begin
         if (i_rst) begin
             st <= S_IN; nseam <= 8'd0;
             ir <= 7'd0; ic <= 3'd0; il <= 3'd0;
-            p <= 6'd0; w_img <= 8'd188; pend <= 3'd0; pins <= 3'd0; wrp <= 1'b0; btd <= 1'b0;
+            w_img <= 8'd188; pend <= 3'd0; pins <= 3'd0; wrp <= 1'b0; btd <= 1'b0;
             si <= 8'd0; t <= 5'd8; k0p <= 4'd0; isw <= 1'b0;
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; nb_full <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
-            ak <= 3'd0; bval <= 16'hFFFF; bi <= 7'd0; bfirst <= 1'b0;
+            ak <= 3'd0; bval <= 16'hFFFF; bfirst <= 1'b0;
             rdv_d <= 1'b0; v0 <= 1'b0; v1 <= 1'b0; v2 <= 1'b0; v3 <= 1'b0; v4 <= 1'b0; v5 <= 1'b0; q0v <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; pv <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_d <= img_rd;
@@ -494,18 +507,17 @@ module SCE (                // DO NOT modify interface
                 S_ARG: begin
                     pins <= wrp ? 3'd0 : pend;
                     ak <= ak + 3'd1;
-                    if (ak == lastk) begin st <= S_DRN; dn <= 3'd0; end
+                    if (ak == lastk) st <= S_DRN;
                 end
                 S_DRN: begin
-                    dn <= dn + 3'd1;
-                    if (dn == 3'd5) begin st <= S_BT; bi <= 7'd127; bfirst <= 1'b1; end
+                    if (dn == 3'd5) begin st <= S_BT; bfirst <= 1'b1; end
                 end
                 S_BT: begin
-                    bc <= nc; bl <= bl_n; bcol <= ncol; bfirst <= 1'b0; bi <= bi - 7'd1;
+                    bc <= nc; bl <= bl_n; bcol <= ncol; bfirst <= 1'b0;
 `ifdef SCE_DBG
                     $display("SEAM p=%0d row=%0d col=%0d", p, bi, ncol);
 `endif
-                    if (bi == 7'd0) begin p <= p + 6'd1; if (wrp) w_img <= wdp; pend <= (wrp ? 3'd0 : pend) + 3'd1; st <= S_PREP; end
+                    if (bi == 7'd0) begin if (wrp) w_img <= wdp; pend <= (wrp ? 3'd0 : pend) + 3'd1; st <= S_PREP; end
                 end
                 S_OUT: begin
                     if (!rbusy && !nb_full && orow != 8'd128) begin

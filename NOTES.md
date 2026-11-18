@@ -132,4 +132,20 @@ Setup: testbench `PERIOD` = synthesis period, SRAM model uncommented in `gate_si
 
 **X-pessimism bug found by the gate sim.** Image width 188 = 7x24 + 20, so lanes 20-23 of chunk 7 (columns 188-191) are never written and read as X from SRAM. RTL `if (X)` takes the else branch and hides it; the netlist propagates it: X costs -> X `dir_n` in those lanes -> the base-3 pointer group (3 lanes share 5 bits) holding a real lane becomes X -> `trit()` X in the backtrace -> `bcol`/`tnew` X -> `T` X -> `nb` X, hang. Fix (one line, stage 2b): `if (s2k == lastk && g2 > lastl) dir_n[g2] = 2'd0;`. No cycle change, area +0. Any new pipeline or packing that mixes lanes must keep masking lanes past `lastl`.
 
+## Clock sweep below 4.0 ns (branch final-clk)
+Same RTL family (6-bank 2-bit pointers, padding-lane mask kept). "old RTL" = before the p/bi async reset below. A x T uses PAT2+PAT5 cycles (110,782 on the current RTL; old-RTL rows use 110,590).
+
+| period | RTL | area (um^2) | setup | hold | A x T | note |
+|---|---|---|---|---|---|---|
+| 3.5 | old | 3,048,649 | MET 0.00 | +0.20 | 1.180e12 | |
+| 3.2 | old | 3,202,744 | MET 0.00 | +0.20 | 1.133e12 | gate sim hangs (X, see below) |
+| 3.1 | old | 3,264,419 | MET 0.00 | +0.20 | 1.119e12 | gate sim hangs |
+| 3.0 | old | 3,075,891 | -0.60 | +0.07 | not met | |
+| 2.8 | old | 3,095,878 | -0.86 | +0.07 | not met | |
+| 3.2 | async p/bi | 3,200,559 | MET 0.00 | +0.17 | 1.134e12 | |
+| **3.1 (chosen)** | async p/bi | 3,194,114 | MET 0.00 | +0.19 | **1.097e12** | gate sim: see below |
+| 5-bank base-3 pointers, 3.2 | old | 3,068,271 | -0.39 | | not met | parked; would also need the p/bi fix |
+
+**Second X-pessimism bug (gate sim ran out of cycles at 3.2 ns).** With the 3.2 netlist, PAT2/PAT5 reset fine but `st` went X near cycle 27k and the testbench hit 2.5M cycles. Root cause: DC implemented the synchronous reset of `p[4]` and `bi[5]` as `x ^ x` inside the incrementer. RTL treats that as 0; the 3-valued gate sim keeps it X, it reaches the backtrace/`st` control and everything after is X. Same mechanism hit `dn` (argmin drain counter, never reset: `dn <= 0` came out as `0x0`, so `dn == 5` was X at the first S_DRN, cycle 6045, and st/bi/bfirst went X; found by a first-X probe on the SDF netlist; it hung at PERIOD 4.0 too, so not timing). The 3.1 gate sim with p/bi fixed only still hung for this reason. Fix: `p`, `bi` and `dn` get their own `always @(posedge i_clk or posedge i_rst)` block (16 flops, area change in the noise). Cycles unchanged (PAT2 53,562, PAT5 57,220, all six RTL sims PASS). Rule of thumb: control counters that feed state decisions should use an async reset so the netlist has a real clear on every bit.
+
 Risks: only PAT2 was gated (PAT5 and hidden PAT7 use other widths/seam counts, same padding logic); 4.0 closes at slack exactly 0.00, so any RTL edit needs a re-synthesis and re-gate-sim at the same period.
