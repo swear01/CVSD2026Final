@@ -98,7 +98,8 @@ module SCE (                // DO NOT modify interface
     reg  [8:0]  s1cl [0:23];
     reg  [8:0]  s1cr [0:23];
 
-    assign o_in_ready  = (st == S_IN);
+    reg         rdy;            // o_in_ready straight from a flop (== st == S_IN, from the shadow's next state)
+    assign o_in_ready  = rdy;
     assign o_out_data  = od;
     assign o_out_valid = ov;
 
@@ -472,6 +473,7 @@ module SCE (                // DO NOT modify interface
 
     // registered reset copies (i_rst arrives late: input delay 1.0); the async p/dn block keeps i_rst
     reg rq_c, rq_s, rq_k;
+    reg [7:0] seam_q;           // i_seam_num registered at the port
     always @(posedge i_clk) begin rq_c <= i_rst; rq_s <= i_rst; rq_k <= i_rst; end
 
     // ------------------------------------------------------------------ control
@@ -527,7 +529,7 @@ module SCE (                // DO NOT modify interface
             isw   <= (st == S_IN) && in_v && ic == 3'd7 && il == 3'd4;
             case (st)
                 S_IN: begin
-                    nseam <= i_seam_num;
+                    nseam <= seam_q;
                     if (in_v) begin
                         if (ic == 3'd7 && il == 3'd4) begin
                             ic <= 3'd0; il <= 3'd0; ir <= ir + 7'd1;
@@ -657,11 +659,15 @@ module SCE (                // DO NOT modify interface
             rot_r   <= ((st_n == S_DP) && !si_n[7] && (t_n == a_rot_n)) || ((st_n == S_OUT) && rb_n && (rt_n == nR));
         end
     end
+    always @(posedge i_clk) begin
+        seam_q <= i_seam_num;
+        rdy    <= rq_c ? 1'b1 : (st_n == S_IN);
+    end
 `ifdef SCE_DBG
     reg [3:0] st_c; reg [4:0] t_c; reg [7:0] si_c; reg nbf_c, cv_c, rb_c; reg [7:0] rem_c; reg [3:0] rt_c; reg chk_on;
     always @(posedge i_clk) begin
         st_c <= st_n; t_c <= t_n; si_c <= si_n; nbf_c <= nbf_n; cv_c <= cv_n; rb_c <= rb_n; rem_c <= rem_n; rt_c <= rt_n; chk_on <= !rq_c;
-        if (chk_on && !rq_c && (st != st_c || t != t_c || si != si_c || nb_full != nbf_c || cur_vld != cv_c || rbusy != rb_c || rem != rem_c || rt != rt_c))
+        if (chk_on && !rq_c && (rdy != (st == S_IN) || st != st_c || t != t_c || si != si_c || nb_full != nbf_c || cur_vld != cv_c || rbusy != rb_c || rem != rem_c || rt != rt_c))
             $display("SHADOW MISMATCH st %0d/%0d t %0d/%0d si %0d/%0d nbf %b/%b cv %b/%b rb %b/%b rem %0d/%0d rt %0d/%0d @%0t", st, st_c, t, t_c, si, si_c, nb_full, nbf_c, cur_vld, cv_c, rbusy, rb_c, rem, rem_c, rt, rt_c, $time);
     end
 `endif
