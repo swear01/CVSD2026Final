@@ -69,8 +69,8 @@ module SCE (                // DO NOT modify interface
     reg  [6:0]  ra;             // next row to issue (always in chunk bc until a decode crosses a chunk boundary)
     reg         tv0, tv1, tv2;  // tags of the three pointer-read stages (address reg / SRAM Q / pqr)
     reg  [6:0]  tr0, tr1, tr2;
-    reg         rdv_d;
-    reg  [2:0]  rdk_d;
+    reg         rdv_p1, rdv_p2, rdv_d;          // read issued 3 cycles ago (pin flop, SRAM, iqr)
+    reg  [2:0]  rdk_p1, rdk_p2, rdk_d;
     reg         q0v, s1v;
     reg  [2:0]  q0k, s1k;
     reg  [6:0]  q0row, s1row;
@@ -107,7 +107,8 @@ module SCE (                // DO NOT modify interface
     wire        last_slot = si[7];
     wire [4:0]  Rs        = last_slot ? 5'd0 : {1'b0, nR};
     wire [4:0]  Wn        = (wrp && si != 8'd0 && k0p < nC) ? {1'b0, nC - k0p} : 5'd0;
-    wire        slot_end  = dp && (t >= Rs) && (t + 5'd1 >= Rs + Wn) && (t >= {1'b0, nC});
+    wire [4:0]  Rl        = last_slot ? 5'd0 : Rs + 5'd2;       // last chunk read lands 3 cycles after issue
+    wire        slot_end  = dp && (t >= Rl) && (t + 5'd1 >= Rs + Wn) && (t >= {1'b0, nC});
     wire        dp_rd     = dp && (t < Rs);
     wire        dp_wr     = dp && (t >= Rs) && (t < Rs + Wn);
     wire [4:0]  wk5       = {1'b0, k0p} + t - Rs;
@@ -138,8 +139,11 @@ module SCE (                // DO NOT modify interface
 
     // ------------------------------------------------------------------ image SRAM
     wire [191:0] iq;
-    reg  [191:0] idat;
-    reg  [191:0] wdat;
+    reg  [191:0] idat_c, wdat;              // the SRAM pins are flops (idat/icen/iwen/ia), Q is registered into iqr: 2 cycles more read latency
+    reg  [23:0]  icen_c;
+    reg          iwen_c;
+    reg  [9:0]   ia_c;
+    reg  [191:0] idat, iqr;
     reg  [23:0]  icen;
     reg          iwen;
     reg  [9:0]   ia;
@@ -153,24 +157,32 @@ module SCE (                // DO NOT modify interface
     end
 
     always @* begin
-        icen = {24{1'b1}};
-        iwen = 1'b1;
-        ia   = rd_addr;
-        idat = wdat;
+        icen_c = {24{1'b1}};
+        iwen_c = 1'b1;
+        ia_c   = rd_addr;
+        idat_c = wdat;
         if (st == S_IN) begin
-            iwen = 1'b0;
-            ia   = {ir, ic};
+            iwen_c = 1'b0;
+            ia_c   = {ir, ic};
             for (b0 = 0; b0 < 24; b0 = b0 + 1) begin
-                icen[b0] = !(in_v && (b0 / 4 == il));
-                idat[8*b0 +: 8] = in_d[31 - 8*(b0 % 4) -: 8];
+                icen_c[b0] = !(in_v && (b0 / 4 == il));
+                idat_c[8*b0 +: 8] = in_d[31 - 8*(b0 % 4) -: 8];
             end
         end else if (img_rd) begin
-            icen = 24'd0;
+            icen_c = 24'd0;
         end else if (dp_wr) begin
-            icen = 24'd0;
-            iwen = 1'b0;
-            ia   = {si[6:0] - 7'd1, wk};
+            icen_c = 24'd0;
+            iwen_c = 1'b0;
+            ia_c   = {si[6:0] - 7'd1, wk};
         end
+    end
+
+    always @(posedge i_clk) begin
+        icen <= icen_c;
+        iwen <= iwen_c;
+        ia   <= ia_c;
+        idat <= idat_c;
+        iqr  <= iq;
     end
 
     genvar g;
@@ -352,6 +364,7 @@ module SCE (                // DO NOT modify interface
     reg  [3:0]  cn;
     reg  [1:0]  cn_n [0:23];  reg [1:0] cn_r [0:23];
     reg  [1:0]  fcn_n [0:NL-1]; reg [1:0] fcn_r [0:NL-1];
+    reg  [1:0]  cn_p1 [0:23], cn_p2 [0:23]; reg [1:0] fcn_p1 [0:NL-1], fcn_p2 [0:NL-1];
     integer     c0, ci, cm;
 
     always @* begin
@@ -373,20 +386,20 @@ module SCE (                // DO NOT modify interface
         end
     end
     always @(posedge i_clk) begin
-        for (c0 = 0; c0 < 24; c0 = c0 + 1) cn_r[c0] <= cn_n[c0];
-        for (cm = 0; cm < NL; cm = cm + 1) fcn_r[cm] <= fcn_n[cm];
+        for (c0 = 0; c0 < 24; c0 = c0 + 1) begin cn_p1[c0] <= cn_n[c0]; cn_p2[c0] <= cn_p1[c0]; cn_r[c0] <= cn_p2[c0]; end
+        for (cm = 0; cm < NL; cm = cm + 1) begin fcn_p1[cm] <= fcn_n[cm]; fcn_p2[cm] <= fcn_p1[cm]; fcn_r[cm] <= fcn_p2[cm]; end
     end
     always @* begin
         for (c0 = 0; c0 < 24; c0 = c0 + 1) begin
-            cq[c0] = iq[8*23 +: 8];
+            cq[c0] = iqr[8*23 +: 8];
             for (ci = 0; ci <= NL; ci = ci + 1)
-                if (cn_r[c0] == ci && c0 + ci <= 23) cq[c0] = iq[8*(c0 + ci) +: 8];
+                if (cn_r[c0] == ci && c0 + ci <= 23) cq[c0] = iqr[8*(c0 + ci) +: 8];
         end
         for (cm = 0; cm < NL; cm = cm + 1) begin
             fixq[cm] = 8'd0;
             fixv[cm] = (rdk_d != 3'd0) && (24 - NL + cm + fcn_r[cm] >= 24);
             for (ci = 0; ci <= NL; ci = ci + 1)
-                if (fcn_r[cm] == ci && 24 - NL + cm + ci >= 24) fixq[cm] = iq[8*(24 - NL + cm + ci - 24) +: 8];
+                if (fcn_r[cm] == ci && 24 - NL + cm + ci >= 24) fixq[cm] = iqr[8*(24 - NL + cm + ci - 24) +: 8];
         end
     end
 
@@ -449,10 +462,10 @@ module SCE (                // DO NOT modify interface
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; nb_full <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
             ak <= 3'd0; bval <= 16'hFFFF;
-            rdv_d <= 1'b0; v0 <= 1'b0; v1 <= 1'b0; v2 <= 1'b0; v3 <= 1'b0; v4 <= 1'b0; v5 <= 1'b0; q0v <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
+            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; v0 <= 1'b0; v1 <= 1'b0; v2 <= 1'b0; v3 <= 1'b0; v4 <= 1'b0; v5 <= 1'b0; q0v <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
         end else begin
-            rdv_d <= img_rd;
-            rdk_d <= rd_k;
+            rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
+            rdk_p1 <= rd_k;   rdk_p2 <= rdk_p1;   rdk_d <= rdk_p2;
             q0v   <= c1;
             q0k   <= t[2:0];
             q0row <= si[6:0] - 7'd1;
@@ -537,7 +550,7 @@ module SCE (                // DO NOT modify interface
                         rbusy <= 1'b1; rt <= 4'd0;
                     end else if (rbusy) begin
                         rt <= rt + 4'd1;
-                        if (rt == nR) begin rbusy <= 1'b0; nb_full <= 1'b1; orow <= orow + 8'd1; end
+                        if (rt == nR + 4'd2) begin rbusy <= 1'b0; nb_full <= 1'b1; orow <= orow + 8'd1; end
                     end
                     if (!cur_vld) begin
                         if (nb_full) begin rem <= wdp; cur_vld <= 1'b1; nb_full <= 1'b0; end
