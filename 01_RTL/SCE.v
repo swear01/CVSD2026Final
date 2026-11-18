@@ -455,11 +455,15 @@ module SCE (                // DO NOT modify interface
         end
     end
 
-    // p: async reset so the gate netlist clears every bit (a sync reset gets merged into
+    // p / dn: async reset so the gate netlist clears every bit (a sync reset gets merged into
     // the incrementer as x^x, which 3-valued gate sim leaves X and spreads into st)
     always @(posedge i_clk or posedge i_rst) begin
-        if (i_rst) p <= 6'd0;
-        else if (bt_done) p <= p + 6'd1;
+        if (i_rst) begin p <= 6'd0; dn <= 3'd0; end
+        else begin
+            if (st == S_ARG && ak == lastk) dn <= 3'd0;
+            else if (st == S_DRN) dn <= dn + 3'd1;
+            if (bt_done) p <= p + 6'd1;
+        end
     end
 
     // ------------------------------------------------------------------ control
@@ -547,10 +551,9 @@ module SCE (                // DO NOT modify interface
                 S_ARG: begin
                     pins <= wrp ? 3'd0 : pend;
                     ak <= ak + 3'd1;
-                    if (ak == lastk) begin st <= S_DRN; dn <= 3'd0; end
+                    if (ak == lastk) st <= S_DRN;
                 end
                 S_DRN: begin
-                    dn <= dn + 3'd1;
                     if (dn == 3'd5) begin st <= S_BT; iss <= 1'b1; ra <= 7'd127; end
                 end
                 S_BT: begin
