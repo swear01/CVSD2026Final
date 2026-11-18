@@ -123,8 +123,9 @@ module SCE (                // DO NOT modify interface
     wire        pre_rd    = a_pre && (t >= a_wpre);
     wire        dp_rd     = dp && ((t < a_Rm) || pre_rd);
     wire        dp_wr     = dp && (t >= a_wst) && (t < a_wend);
-    wire [4:0]  wk5       = t + a_wko;
-    wire [2:0]  wk        = wk5[2:0];
+    reg  [2:0]  wk;                          // write chunk (t + a_wko) mod 8, registered from the next-state shadow
+    reg  [7:0]  wkoh;                        // its one-hot
+    reg         wnb;                         // write data from nb (last slot or a_wsel)
     wire        in_ph     = (st == S_IN) || (st == S_TAIL);
     wire        c1        = (dp || in_ph) && (si >= 8'd2) && (t < {1'b0, nC});
     wire        out_rd    = (st == S_OUT) && rbusy && (rt < nR);
@@ -142,9 +143,9 @@ module SCE (                // DO NOT modify interface
     end
     wire        out_rowend = (st == S_OUT) && rbusy && (rt == nR);
 
-    wire        out_load  = (st == S_OUT) && !cur_vld && nb_full;
-    wire        out_sh4   = (st == S_OUT) && cur_vld && (rem >= 8'd4);
-    wire        out_mix   = (st == S_OUT) && cur_vld && (rem < 8'd4) && nb_full;
+    reg         out_load, out_sh4, out_mix;  // registered from the next-state shadow: (st == S_OUT) && !cur_vld && nb_full, ...
+    reg  [7:0]  cpsel;                       // cp_en && chunk t
+    reg         rot_r;                       // T rotates down this cycle (not tup)
 
     wire [7:0]  wn_prep   = w_img - {5'd0, pend};
     wire [7:0]  wl_prep   = wn_prep - 8'd1;
@@ -166,8 +167,8 @@ module SCE (                // DO NOT modify interface
     always @* begin                         // write-back data: chunk wk of row si-1 (still in nb in the last slot)
         wdat = 192'd0;
         for (a0 = 0; a0 < 8; a0 = a0 + 1)
-            if (wk == a0)
-                for (a1 = 0; a1 < 24; a1 = a1 + 1) wdat[8*a1 +: 8] = (last_slot || a_wsel) ? nb[24*a0 + a1] : prv[24*a0 + a1];
+            if (wkoh[a0])
+                for (a1 = 0; a1 < 24; a1 = a1 + 1) wdat[8*a1 +: 8] = wnb ? nb[24*a0 + a1] : prv[24*a0 + a1];
     end
 
     always @* begin
@@ -469,9 +470,13 @@ module SCE (                // DO NOT modify interface
         end
     end
 
+    // registered reset copies (i_rst arrives late: input delay 1.0); the async p/dn block keeps i_rst
+    reg rq_c, rq_s, rq_k;
+    always @(posedge i_clk) begin rq_c <= i_rst; rq_s <= i_rst; rq_k <= i_rst; end
+
     // ------------------------------------------------------------------ control
     always @(posedge i_clk) begin
-        if (i_rst) begin
+        if (rq_c) begin
             st <= S_IN; nseam <= 8'd0;
             ir <= 7'd0; ic <= 3'd0; il <= 3'd0;
             w_img <= 8'd188; pend <= 3'd0; pins <= 3'd0; wrp <= 1'b0; tup <= 1'b0; iss <= 1'b0; ra <= 7'd0;
@@ -595,9 +600,75 @@ module SCE (                // DO NOT modify interface
         end
     end
 
+    // ------------------------------------------------------------------ next-state shadow
+    // The control block above stays as the reference. This block recomputes its next st / t / si / nb_full / cur_vld / rem / rbusy / rt
+    // (SCE_DBG checks the two agree) so the wide-fanout selects (prv, idat, T) can be flops instead of decodes of st / t.
+    reg  [3:0]  st_n;   reg [4:0] t_n;   reg [7:0] si_n;   reg nbf_n, cv_n, rb_n;   reg [7:0] rem_n;   reg [3:0] rt_n, nC_n;
+    reg  [4:0]  a_rot_n, a_wko_n;   reg a_wsel_n;
+    always @* begin
+        st_n = st; t_n = t; si_n = si; nbf_n = nb_full; cv_n = cur_vld; rem_n = rem; rb_n = rbusy; rt_n = rt; nC_n = nC;
+        case (st)
+            S_IN:   if (in_v && ic == 3'd7 && il == 3'd4 && ir == 7'd127) st_n = S_TAIL;
+            S_TAIL: if (t == {1'b0, nC} && s1v) st_n = S_ARG;
+            S_PREP: begin
+                si_n = 8'd0; t_n = 5'd0; rb_n = 1'b0; rt_n = 4'd0; nbf_n = 1'b0; cv_n = 1'b0; rem_n = 8'd0; nC_n = nck(wn_prep);
+                st_n = ({2'd0, p} == nseam) ? S_OUT : S_PRE;
+            end
+            S_PRE:  begin t_n = (t == 5'd1) ? 5'd0 : t + 5'd1; if (t == 5'd1) st_n = S_DP; end
+            S_DP:   begin t_n = slot_end ? 5'd0 : t + 5'd1; if (slot_end) begin si_n = si + 8'd1; if (last_slot) st_n = S_ARG; end end
+            S_ARG:  if (ak == lastk) st_n = S_DRN;
+            S_DRN:  if (dn == 3'd5) st_n = S_BT;
+            S_BT:   if (bt_done) st_n = S_PREP;
+            S_OUT: begin
+                if (!rbusy && !nb_full && orow != 8'd128) begin rb_n = 1'b1; rt_n = 4'd0; end
+                else if (rbusy) begin
+                    rt_n = rt + 4'd1;
+                    if (rt == nR + 4'd2) begin rb_n = 1'b0; nbf_n = 1'b1; end
+                end
+                if (!cur_vld) begin
+                    if (nb_full) begin rem_n = wdp; cv_n = 1'b1; nbf_n = 1'b0; end
+                end else if (rem >= 8'd4) rem_n = rem - 8'd4;
+                else if (nb_full) begin rem_n = wdp - (8'd4 - rem); nbf_n = 1'b0; end
+                else if (rem == 8'd0 && orow == 8'd128 && !rbusy) st_n = S_END;
+            end
+            default: ;
+        endcase
+        if (in_ph) begin
+            if (isw) begin t_n = 5'd0; si_n = si + 8'd1; end
+            else if (t != {1'b0, nC}) t_n = t + 5'd1;
+        end
+        a_rot_n  = (st == S_PRE) ? {1'b0, nR} - 5'd3 : slot_end ? n_rot : a_rot;
+        a_wko_n  = (st == S_PRE) ? 5'd0 : slot_end ? n_wko : a_wko;
+        a_wsel_n = (st == S_PRE) ? 1'b0 : slot_end ? n_wsel : a_wsel;
+    end
+    wire [4:0] wk_n = t_n + a_wko_n;
+    wire       cp_n = ((st_n == S_DP) || (st_n == S_IN) || (st_n == S_TAIL)) && (si_n >= 8'd1) && (t_n < {1'b0, nC_n});
+    always @(posedge i_clk) begin
+        if (rq_s) begin
+            wk <= 3'd0; wkoh <= 8'd1; wnb <= 1'b0; out_load <= 1'b0; out_sh4 <= 1'b0; out_mix <= 1'b0; cpsel <= 8'd0; rot_r <= 1'b0;
+        end else begin
+            wk      <= wk_n[2:0];
+            wkoh    <= 8'd1 << wk_n[2:0];
+            wnb     <= si_n[7] || a_wsel_n;
+            out_load <= (st_n == S_OUT) && !cv_n && nbf_n;
+            out_sh4  <= (st_n == S_OUT) && cv_n && (rem_n >= 8'd4);
+            out_mix  <= (st_n == S_OUT) && cv_n && (rem_n < 8'd4) && nbf_n;
+            cpsel   <= cp_n ? (8'd1 << t_n[2:0]) : 8'd0;
+            rot_r   <= ((st_n == S_DP) && !si_n[7] && (t_n == a_rot_n)) || ((st_n == S_OUT) && rb_n && (rt_n == nR));
+        end
+    end
+`ifdef SCE_DBG
+    reg [3:0] st_c; reg [4:0] t_c; reg [7:0] si_c; reg nbf_c, cv_c, rb_c; reg [7:0] rem_c; reg [3:0] rt_c; reg chk_on;
+    always @(posedge i_clk) begin
+        st_c <= st_n; t_c <= t_n; si_c <= si_n; nbf_c <= nbf_n; cv_c <= cv_n; rb_c <= rb_n; rem_c <= rem_n; rt_c <= rt_n; chk_on <= !rq_c;
+        if (chk_on && !rq_c && (st != st_c || t != t_c || si != si_c || nb_full != nbf_c || cur_vld != cv_c || rbusy != rb_c || rem != rem_c || rt != rt_c))
+            $display("SHADOW MISMATCH st %0d/%0d t %0d/%0d si %0d/%0d nbf %b/%b cv %b/%b rb %b/%b rem %0d/%0d rt %0d/%0d @%0t", st, st_c, t, t_c, si, si_c, nb_full, nbf_c, cur_vld, cv_c, rbusy, rb_c, rem, rem_c, rt, rt_c, $time);
+    end
+`endif
+
     // ------------------------------------------------------------------ slot constants (see slot control)
     always @(posedge i_clk) begin
-        if (i_rst) begin
+        if (rq_k) begin
             knx <= 4'd0;
             A_Wn <= 5'd0; A_Wd <= 5'd0; A_Rm <= 5'd0; A_ls <= 1'b0; A_pre <= 1'b0;
             B_Wn <= 5'd0; B_Rm <= 5'd0; B_wst <= 5'd0; B_wend <= 5'd0; B_ls <= 1'b0; B_pre <= 1'b0;
@@ -671,7 +742,7 @@ module SCE (                // DO NOT modify interface
             for (j0 = 0; j0 < 192; j0 = j0 + 1) if (s3oh[j0 / 24]) M[j0] <= bestr[j0 % 24];
         for (j0 = 0; j0 < 192; j0 = j0 + 1) begin
             nb[j0] <= nb_n[j0];
-            if (cp_en && j0 / 24 == t[2:0]) prv[j0] <= (j0 < 4) ? hd[j0] : nb[j0];   // old row chunk moves to prv as it is consumed
+            if (cpsel[j0 / 24]) prv[j0] <= (j0 < 4) ? hd[j0] : nb[j0];   // old row chunk moves to prv as it is consumed
             else if (out_load) prv[j0] <= nb_n[j0];
             else if (out_sh4) prv[j0] <= prv[(j0 + 4) % 192];
             else if (out_mix)
@@ -690,7 +761,7 @@ module SCE (                // DO NOT modify interface
         if (tup) begin
             T[0] <= tnew;
             for (j0 = 1; j0 < 128; j0 = j0 + 1) T[j0] <= T[j0 - 1];
-        end else if ((dp && !last_slot && t == a_rot) || out_rowend) begin
+        end else if (rot_r) begin
             for (j0 = 0; j0 < 127; j0 = j0 + 1) T[j0] <= T[j0 + 1];
             T[127] <= T[0];
         end
