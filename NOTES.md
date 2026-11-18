@@ -149,3 +149,14 @@ Same RTL family (6-bank 2-bit pointers, padding-lane mask kept). "old RTL" = bef
 **Second X-pessimism bug (gate sim ran out of cycles at 3.2 ns).** With the 3.2 netlist, PAT2/PAT5 reset fine but `st` went X near cycle 27k and the testbench hit 2.5M cycles. Root cause: DC implemented the synchronous reset of `p[4]` and `bi[5]` as `x ^ x` inside the incrementer. RTL treats that as 0; the 3-valued gate sim keeps it X, it reaches the backtrace/`st` control and everything after is X. Same mechanism hit `dn` (argmin drain counter, never reset: `dn <= 0` came out as `0x0`, so `dn == 5` was X at the first S_DRN, cycle 6045, and st/bi/bfirst went X; found by a first-X probe on the SDF netlist; it hung at PERIOD 4.0 too, so not timing). The 3.1 gate sim with p/bi fixed only still hung for this reason. Fix: `p`, `bi` and `dn` get their own `always @(posedge i_clk or posedge i_rst)` block (16 flops, area change in the noise). Cycles unchanged (PAT2 53,562, PAT5 57,220, all six RTL sims PASS). Rule of thumb: control counters that feed state decisions should use an async reset so the netlist has a real clear on every bit.
 
 Risks: only PAT2 was gated (PAT5 and hidden PAT7 use other widths/seam counts, same padding logic); 4.0 closes at slack exactly 0.00, so any RTL edit needs a re-synthesis and re-gate-sim at the same period.
+
+## final-lim: clock sweep after pin flops + DP pipeline cuts (branch final-lim)
+Cycles (RTL, VCS, six patterns PASS): step 3b / 4a / 4b-1 all PAT0 21,357 · PAT1 30,547 · PAT2 54,238 · PAT3 26,998 · PAT4 48,279 · PAT5 57,416 (PAT2+PAT5 = 111,654; baseline final-clk 110,782).
+
+| step | period | area (um^2) | setup | hold | note |
+|---|---|---|---|---|---|
+| 3b | 2.6 / 2.4 / 2.2 | 3,151,761 / 3,165,880 / 3,168,864 | -2.11 / -2.11 / -2.29 | +0.07 | slot-control path |
+| 4a (registered slot constants) | 2.6 / 2.4 / 2.2 | 3,344,139 / 3,303,169 / 3,332,235 | -0.17 / -0.45 / -0.65 | +0.07 | DP M mux+add |
+| 4b-1 (DP split: M mux, cost sums, best+M write) | 2.6 | 3,173,610 | MET 0.00 | +0.07 | A x T 9.21e11 |
+| 4b-1 | **2.4** | 3,291,617 | MET 0.00 | +0.07 | A x T 8.82e11; **gate sim PAT2 54,239 + PAT5 57,417 PASS (SDF annotated, PERIOD 2.4, tools/gsim.sh)** |
+| 4b-1 | 2.2 | 3,390,655 | -0.18 | +0.07 | worst: t_reg -> wk decode -> wdat mux -> idat; ~55 endpoint families within 0.05 |
