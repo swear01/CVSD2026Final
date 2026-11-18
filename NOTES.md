@@ -158,3 +158,17 @@ Same RTL family (6-bank 2-bit pointers, padding-lane mask kept). "old RTL" = bef
 Cycles are +192 vs the 4.0 baseline (110,782 vs 110,590) because this RTL has the deeper argmin/split-cost pipeline (about +96 cycles per 32-seam pattern); the period gain (4.0 -> 3.15) outweighs it. A x T 1.126e12 vs 1.373e12 at 4.0 (-18%).
 
 Risks: PAT2 and PAT5 gated, hidden PAT7 not (other widths/seam counts, same padding logic); slack at 3.15 is only +0.02, so any RTL edit needs a re-synthesis and re-gate-sim at the same period; DC variance means re-synthesizing the same RTL may land at a different slack.
+
+## final-lim: clock sweep after pin flops + DP pipeline cuts (branch final-lim)
+Cycles (RTL, VCS, six patterns PASS): step 3b / 4a / 4b-1 all PAT0 21,357 · PAT1 30,547 · PAT2 54,238 · PAT3 26,998 · PAT4 48,279 · PAT5 57,416 (PAT2+PAT5 = 111,654; baseline final-clk 110,782).
+
+| step | period | area (um^2) | setup | hold | note |
+|---|---|---|---|---|---|
+| 3b | 2.6 / 2.4 / 2.2 | 3,151,761 / 3,165,880 / 3,168,864 | -2.11 / -2.11 / -2.29 | +0.07 | slot-control path |
+| 4a (registered slot constants) | 2.6 / 2.4 / 2.2 | 3,344,139 / 3,303,169 / 3,332,235 | -0.17 / -0.45 / -0.65 | +0.07 | DP M mux+add |
+| 4b-1 (DP split: M mux, cost sums, best+M write) | 2.6 | 3,173,610 | MET 0.00 | +0.07 | A x T 9.21e11 |
+| 4b-1 | **2.4** | 3,291,617 | MET 0.00 | +0.07 | A x T 8.82e11; **gate sim PAT2 54,239 + PAT5 57,417 PASS (SDF annotated, PERIOD 2.4, tools/gsim.sh)** |
+| 4b-1 | 2.2 | 3,390,655 | -0.18 | +0.07 | worst: t_reg -> wk decode -> wdat mux -> idat; ~55 endpoint families within 0.05 |
+| 4b-1 | 2.3 | 3,386,622 | -0.02 | +0.07 | not met |
+| 4b-1 | 2.0 | 3,378,101 | -0.37 | +0.07 | not met |
+| 4b-1 | 1.8 | | -0.55 | +0.07 | not met |
