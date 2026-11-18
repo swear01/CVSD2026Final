@@ -18,6 +18,7 @@ column 0 drops L, column w-1 drops R. Backtrace from the leftmost minimum of the
 - Grade: baseline 50 (RTL 10, gate 10, APR 30) + performance 40 (die area × total sim time of the
   32-seam patterns PAT2, PAT5, hidden PAT7) + report 10. Any DRC/LVS error or failing post-layout
   sim (hidden PAT6/7 included) zeroes performance.
+- Area wording conflicts: p.36 says die area, p.27 (APR spec) says （原文略，見課程討論區 #429161）. Asked on COOL [Final Project] Discussion as Question 1 (entry 978057, 11-18); no answer yet.
 - Max 2,500,000 cycles per pattern. APR: 2 um VDD/VSS ring, ≥1 vertical stripe set, follow pins, core filler, GDS.
 
 ## Golden model
