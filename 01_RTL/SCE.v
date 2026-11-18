@@ -249,6 +249,7 @@ module SCE (                // DO NOT modify interface
     reg  [15:0] sU_r [0:23], sL_r [0:23], sR_r [0:23];
     reg         s2v;
     reg  [2:0]  s2k;
+    reg  [7:0]  s2oh;                       // one-hot s2k for the M write
     reg  [6:0]  s2row;
     reg  [15:0] mc, ml, mr;
     reg         zm;                          // registered with s1row: (s1row == 1)
@@ -442,6 +443,7 @@ module SCE (                // DO NOT modify interface
             s1oh  <= 8'd1 << q0k;
             s2v   <= s1v;
             s2k   <= s1k;
+            s2oh  <= s1oh;
             s2row <= s1row;
             pv    <= s2v;
             pa_w  <= {s2row, s2k};
@@ -556,7 +558,7 @@ module SCE (                // DO NOT modify interface
         for (j0 = 0; j0 < 24; j0 = j0 + 1) begin sU_r[j0] <= sU_n[j0]; sL_r[j0] <= sL_n[j0]; sR_r[j0] <= sR_n[j0]; end
         if (s1v) msave <= mw[23];
         if (s2v)
-            for (j0 = 0; j0 < 192; j0 = j0 + 1) if (j0 / 24 == s2k) M[j0] <= best_n[j0 % 24];
+            for (j0 = 0; j0 < 192; j0 = j0 + 1) if (s2oh[j0 / 24]) M[j0] <= best_n[j0 % 24];
         for (j0 = 0; j0 < 192; j0 = j0 + 1) begin
             nb[j0] <= nb_n[j0];
             if (cp_en && j0 / 24 == t[2:0]) prv[j0] <= (j0 < 4) ? hd[j0] : nb[j0];   // old row chunk moves to prv as it is consumed
