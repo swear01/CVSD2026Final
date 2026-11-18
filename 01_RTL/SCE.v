@@ -77,8 +77,8 @@ module SCE (                // DO NOT modify interface
     reg         s2v;
     reg  [2:0]  s2k;
     reg  [6:0]  s2row;
-    reg  [9:0]  pa_r;           // pointer SRAM pins, all registered
-    reg         pcen_r, pwen_r;
+    reg  [9:0]  pa_r [0:1];     // pointer SRAM pins, all registered, one copy per group of 3 macros
+    reg         pcen_r [0:1], pwen_r [0:1];
     reg  [47:0] pqr;
     reg  [47:0] pd;
     reg  [31:0] od;
@@ -161,9 +161,9 @@ module SCE (                // DO NOT modify interface
     reg  [9:0]   ia_c;
     reg  [191:0] idat, iqr;
     reg  [23:0]  icen;
-    reg          iwen;
-    reg  [9:0]   ia;
-    integer a0, a1, b0;
+    reg          iwen [0:3];             // shared pins replicated per group of 6 macros (post-APR wire load)
+    reg  [9:0]   ia   [0:3];
+    integer a0, a1, b0, ig;
 
     always @* begin                         // write-back data: chunk wk of row si-1 (still in nb in the last slot)
         wdat = 192'd0;
@@ -195,8 +195,7 @@ module SCE (                // DO NOT modify interface
 
     always @(posedge i_clk) begin
         icen <= icen_c;
-        iwen <= iwen_c;
-        ia   <= ia_c;
+        for (ig = 0; ig < 4; ig = ig + 1) begin iwen[ig] <= iwen_c; ia[ig] <= ia_c; end
         idat <= idat_c;
         iqr  <= iq;
     end
@@ -204,7 +203,7 @@ module SCE (                // DO NOT modify interface
     genvar g;
     generate
         for (g = 0; g < 24; g = g + 1) begin : G_IMG
-            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), .CLK(i_clk), .CEN(icen[g]), .WEN(iwen), .A(ia), .D(idat[8*g +: 8]));
+            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), .CLK(i_clk), .CEN(icen[g]), .WEN(iwen[g / 6]), .A(ia[g / 6]), .D(idat[8*g +: 8]));
         end
     endgenerate
 
@@ -216,7 +215,7 @@ module SCE (                // DO NOT modify interface
     reg  [23:0] isL, isR, bl_n;
     reg         lft, rgt;
     wire [7:0]  bcm = bcol - 8'd1, bcp = bcol + 8'd1;
-    integer r0;
+    integer r0, pg;
 
     wire        bt     = (st == S_BT);
     wire        dec    = bt && tv2;
@@ -242,14 +241,16 @@ module SCE (                // DO NOT modify interface
 
     always @(posedge i_clk) begin
         pqr    <= pq;
-        pa_r   <= bt ? {row_i, chk_i} : {s2row, s2k};
-        pcen_r <= bt ? !issue : !s2v;
-        pwen_r <= bt ? 1'b1   : !s2v;
+        for (pg = 0; pg < 2; pg = pg + 1) begin
+            pa_r[pg]   <= bt ? {row_i, chk_i} : {s2row, s2k};
+            pcen_r[pg] <= bt ? !issue : !s2v;
+            pwen_r[pg] <= bt ? 1'b1   : !s2v;
+        end
     end
 
     generate
         for (g = 0; g < 6; g = g + 1) begin : G_PTR
-            sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), .CLK(i_clk), .CEN(pcen_r), .WEN(pwen_r), .A(pa_r), .D(pd[8*g +: 8]));
+            sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), .CLK(i_clk), .CEN(pcen_r[g / 3]), .WEN(pwen_r[g / 3]), .A(pa_r[g / 3]), .D(pd[8*g +: 8]));
         end
     endgenerate
 
@@ -490,42 +491,23 @@ module SCE (                // DO NOT modify interface
             rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; v0 <= 1'b0; v1 <= 1'b0; v2 <= 1'b0; v3 <= 1'b0; v4 <= 1'b0; v5 <= 1'b0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
-            rdk_p1 <= rd_k;   rdk_p2 <= rdk_p1;   rdk_d <= rdk_p2;
             q0v   <= c1;
-            q0k   <= t[2:0];
-            q0row <= si[6:0] - 7'd1;
             qav   <= q0v;
-            qak   <= q0k;
-            qarow <= q0row;
-            qaz   <= (q0row == 7'd1);
-            qaoh  <= 8'd1 << q0k;
             s1v   <= qav;
-            s1k   <= qak;
-            s1row <= qarow;
-            s1oh  <= qaoh;
             s2v   <= s1v;
-            s2k   <= s1k;
-            s2oh  <= s1oh;
-            s2row <= s1row;
             s3v   <= s2v;
-            s3oh  <= s2oh;
             tv0   <= issue;
-            tr0   <= row_i;
             tv1   <= tv0 && !flush;
-            tr1   <= tr0;
             tv2   <= tv1 && !flush;
-            tr2   <= tr1;
             if (issue) begin ra <= row_i - 7'd1; iss <= (row_i != 7'd1); end
             tup   <= (st == S_DRN && dn == 3'd5) || dec;
-            v0 <= (st == S_ARG); tk0 <= ak; v1 <= v0; tk1 <= tk0; v2 <= v1; tk2 <= tk1; v3 <= v2; tk3 <= tk2;
-            v4 <= v3; tk4 <= tk3; v5 <= v4; tk5 <= tk4;
+            v0 <= (st == S_ARG); v1 <= v0; v2 <= v1; v3 <= v2;
+            v4 <= v3; v5 <= v4;
             if (v5 && t5v < bval) begin
-                bval <= t5v; bc <= tk5; bl <= 24'd1 << t5i;
-                bcol <= {tk5, 4'd0} + {1'b0, tk5, 3'd0} + {3'd0, t5i};
+                bval <= t5v;
             end
             ov    <= 1'b0;
             in_v  <= i_in_valid && (st == S_IN);
-            in_d  <= i_in_data;
             isw   <= (st == S_IN) && in_v && ic == 3'd7 && il == 3'd4;
             case (st)
                 S_IN: begin
@@ -572,7 +554,6 @@ module SCE (                // DO NOT modify interface
                     if (dn == 3'd5) begin st <= S_BT; iss <= 1'b1; ra <= 7'd127; end
                 end
                 S_BT: begin
-                    if (dec) begin bc <= nc; bl <= bl_n; bcol <= ncol; end
 `ifdef SCE_DBG
                     if (dec) $display("SEAM p=%0d row=%0d col=%0d", p, tr2, ncol);
 `endif
@@ -588,9 +569,9 @@ module SCE (                // DO NOT modify interface
                     if (!cur_vld) begin
                         if (nb_full) begin rem <= wdp; cur_vld <= 1'b1; nb_full <= 1'b0; end
                     end else if (rem >= 8'd4) begin
-                        ov <= 1'b1; od <= {prv[0], prv[1], prv[2], prv[3]}; rem <= rem - 8'd4;
+                        ov <= 1'b1; rem <= rem - 8'd4;
                     end else if (nb_full) begin
-                        ov <= 1'b1; od <= mixw; rem <= wdp - (8'd4 - rem); nb_full <= 1'b0;
+                        ov <= 1'b1; rem <= wdp - (8'd4 - rem); nb_full <= 1'b0;
                     end else if (rem == 8'd0 && orow == 8'd128 && !rbusy) st <= S_END;
                 end
                 default: ;
@@ -599,6 +580,39 @@ module SCE (                // DO NOT modify interface
                 if (isw) begin t <= 5'd0; si <= si + 8'd1; end
                 else if (t != {1'b0, nC}) t <= t + 5'd1;
             end
+        end
+    end
+
+    // ------------------------------------------------------------------ registers with no reset value
+    // (kept out of the reset block so i_rst does not gate every one of them)
+    always @(posedge i_clk) begin
+        rdk_p1 <= rd_k;   rdk_p2 <= rdk_p1;   rdk_d <= rdk_p2;
+        q0k   <= t[2:0];
+        q0row <= si[6:0] - 7'd1;
+        qak   <= q0k;
+        qarow <= q0row;
+        qaz   <= (q0row == 7'd1);
+        qaoh  <= 8'd1 << q0k;
+        s1k   <= qak;
+        s1row <= qarow;
+        s1oh  <= qaoh;
+        s2k   <= s1k;
+        s2oh  <= s1oh;
+        s2row <= s1row;
+        s3oh  <= s2oh;
+        tr0   <= row_i;
+        tr1   <= tr0;
+        tr2   <= tr1;
+        tk0 <= ak; tk1 <= tk0; tk2 <= tk1; tk3 <= tk2; tk4 <= tk3; tk5 <= tk4;
+        if (v5 && t5v < bval) begin
+            bc <= tk5; bl <= 24'd1 << t5i;
+            bcol <= {tk5, 4'd0} + {1'b0, tk5, 3'd0} + {3'd0, t5i};
+        end
+        if (st == S_BT && dec) begin bc <= nc; bl <= bl_n; bcol <= ncol; end
+        in_d  <= i_in_data;
+        if (st == S_OUT && cur_vld) begin
+            if (rem >= 8'd4) od <= {prv[0], prv[1], prv[2], prv[3]};
+            else if (nb_full) od <= mixw;
         end
     end
 
