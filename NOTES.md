@@ -143,9 +143,17 @@ Same RTL family (6-bank 2-bit pointers, padding-lane mask kept). "old RTL" = bef
 | 3.0 | old | 3,075,891 | -0.60 | +0.07 | not met | |
 | 2.8 | old | 3,095,878 | -0.86 | +0.07 | not met | |
 | 3.2 | async p/bi | 3,200,559 | MET 0.00 | +0.17 | 1.134e12 | |
-| **3.1 (chosen)** | async p/bi | 3,194,114 | MET 0.00 | +0.19 | **1.097e12** | gate sim: see below |
+| 3.1 | async p/bi only (pre-dn fix) | 3,194,114 | MET 0.00 | +0.19 | 1.097e12 | gate sim hangs (dn X); superseded, not reproducible with the dn-fixed RTL |
+| 3.1 | async p/bi/dn (d4926f4) | 3,226,110 | -0.03 | +0.19 | not met at 3.1 | DC variance vs the row above; reported at 3.15 below |
+| 3.1 + `sync_set_reset` directive | async p/bi/dn | 3,276,808 | -0.04 | +0.20 | not met | dropped: area +1.6%, no timing gain |
+| **3.15 (chosen)** | async p/bi/dn, netlist synthesized at 3.1 | 3,226,110 | **MET +0.02** | +0.19 | **1.126e12** | PAT2 + PAT5 gate sims PASS at testbench PERIOD 3.15 with the SDF as-is |
+| 3.15 / 3.2 re-synth | async p/bi/dn | pending | | | | b3.15 / b3.2 DC runs; switch only if better A x T and gate sim passes |
 | 5-bank base-3 pointers, 3.2 | old | 3,068,271 | -0.39 | | not met | parked; would also need the p/bi fix |
 
 **Second X-pessimism bug (gate sim ran out of cycles at 3.2 ns).** With the 3.2 netlist, PAT2/PAT5 reset fine but `st` went X near cycle 27k and the testbench hit 2.5M cycles. Root cause: DC implemented the synchronous reset of `p[4]` and `bi[5]` as `x ^ x` inside the incrementer. RTL treats that as 0; the 3-valued gate sim keeps it X, it reaches the backtrace/`st` control and everything after is X. Same mechanism hit `dn` (argmin drain counter, never reset: `dn <= 0` came out as `0x0`, so `dn == 5` was X at the first S_DRN, cycle 6045, and st/bi/bfirst went X; found by a first-X probe on the SDF netlist; it hung at PERIOD 4.0 too, so not timing). The 3.1 gate sim with p/bi fixed only still hung for this reason. Fix: `p`, `bi` and `dn` get their own `always @(posedge i_clk or posedge i_rst)` block (16 flops, area change in the noise). Cycles unchanged (PAT2 53,562, PAT5 57,220, all six RTL sims PASS). Rule of thumb: control counters that feed state decisions should use an async reset so the netlist has a real clear on every bit.
 
-Risks: only PAT2 was gated (PAT5 and hidden PAT7 use other widths/seam counts, same padding logic); 4.0 closes at slack exactly 0.00, so any RTL edit needs a re-synthesis and re-gate-sim at the same period.
+**Reported period 3.15 for a 3.1-synthesized netlist.** The 3.1 synthesis missed setup by 0.03 ns (DC run-to-run variance; an earlier near-identical RTL met 0.00 at 3.1). The same netlist (`SCE_syn.ddc/.v/.sdf` from the 3.1 run) re-timed at CYCLE 3.15 gives setup MET +0.02, hold MET +0.19. PAT2 and PAT5 gate sims (VCS, SDF back-annotated, testbench PERIOD 3.15) both PASS. First-X probe on the same netlist: the only X registers are `bc bl bcol pd pl_n pl_c msave` at cycle 41 in idle state (before the first image data), and `st` never goes X. The `sync_set_reset` directive was tried and dropped (worse area, no slack gain).
+
+Cycles are +192 vs the 4.0 baseline (110,782 vs 110,590) because this RTL has the deeper argmin/split-cost pipeline (about +96 cycles per 32-seam pattern); the period gain (4.0 -> 3.15) outweighs it. A x T 1.126e12 vs 1.373e12 at 4.0 (-18%).
+
+Risks: PAT2 and PAT5 gated, hidden PAT7 not (other widths/seam counts, same padding logic); slack at 3.15 is only +0.02, so any RTL edit needs a re-synthesis and re-gate-sim at the same period; DC variance means re-synthesizing the same RTL may land at a different slack.
