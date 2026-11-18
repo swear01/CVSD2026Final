@@ -20,7 +20,7 @@ module SCE (                // DO NOT modify interface
 );
 
     localparam NL = 3;          // seams that may be pending (not yet written back) per row
-    localparam S_IN = 3'd0, S_PREP = 3'd1, S_DP = 3'd2, S_ARG = 3'd3, S_BT = 3'd4, S_OUT = 3'd5, S_END = 3'd6, S_TAIL = 3'd7, S_DRN = 4'd8;
+    localparam S_IN = 3'd0, S_PREP = 3'd1, S_DP = 3'd2, S_ARG = 3'd3, S_BT = 3'd4, S_OUT = 3'd5, S_END = 3'd6, S_TAIL = 3'd7, S_DRN = 4'd8, S_PRE = 4'd9;
 
     function [3:0] nck;     // ceil(x / 24) for x in 121..188
         input [7:0] x;
@@ -105,20 +105,31 @@ module SCE (                // DO NOT modify interface
     // ------------------------------------------------------------------ slot control
     wire        dp        = (st == S_DP);
     wire        last_slot = si[7];
-    wire [4:0]  Rs        = last_slot ? 5'd0 : {1'b0, nR};
+    // Slot schedule (nR = chunks per row): reads of row si chunks 2..nR-1 at t = 0..Rm-1 (chunks 0..1 were issued at the end of
+    // the previous slot), then the write-back (starts at wst: chunk k0p comes from prv, or from nb in the cycle it is consumed), then the next row's chunks 0..1 at
+    // the end (one idle cycle if there is no write, then 2 chunks). A chunk issued at x is in nb from x+4, so row si chunk c is visible at slot time c+2:
+    // after the DP consumed chunk c (time c) and its left neighbour c-1 (time c). A no-write slot is nR+1 cycles, a write slot nR+Wd+Wn.
+    wire [4:0]  Rm        = last_slot ? 5'd0 : {1'b0, nR} - 5'd2;
     wire [4:0]  Wn        = (wrp && si != 8'd0 && k0p < nC) ? {1'b0, nC - k0p} : 5'd0;
-    wire [4:0]  Rl        = last_slot ? 5'd0 : Rs + 5'd2;       // last chunk read lands 3 cycles after issue
-    wire        slot_end  = dp && (t >= Rl) && (t + 5'd1 >= Rs + Wn) && (t >= {1'b0, nC});
-    wire        dp_rd     = dp && (t < Rs);
-    wire        dp_wr     = dp && (t >= Rs) && (t < Rs + Wn);
-    wire [4:0]  wk5       = {1'b0, k0p} + t - Rs;
+    wire [4:0]  Wd        = (!last_slot && Wn != 5'd0 && ({1'b0, k0p} + 5'd2 > {1'b0, nR})) ? {1'b0, k0p} + 5'd2 - {1'b0, nR} : 5'd0;
+    wire [4:0]  wst       = Rm + Wd;
+    wire [4:0]  wend      = wst + Wn;
+    wire [4:0]  wpre      = (Wn == 5'd0) ? wend + 5'd1 : wend;   // first pre-read: one idle cycle only when no write fills the wait for the last chunk
+    wire        slot_end  = dp && (last_slot ? (t + 5'd1 >= wend && t >= {1'b0, nC}) : (t >= wpre + 5'd1));
+    wire        pre_ph    = (st == S_PRE);
+    wire        pre_rd    = !last_slot && (si != 8'd127) && (t >= wpre) && (t < wpre + 5'd2);
+    wire        dp_rd     = dp && ((t < Rm) || pre_rd);
+    wire        dp_wr     = dp && (t >= wst) && (t < wend);
+    wire [4:0]  wk5       = {1'b0, k0p} + t - wst;
     wire [2:0]  wk        = wk5[2:0];
     wire        in_ph     = (st == S_IN) || (st == S_TAIL);
     wire        c1        = (dp || in_ph) && (si >= 8'd2) && (t < {1'b0, nC});
     wire        out_rd    = (st == S_OUT) && rbusy && (rt < nR);
-    wire        img_rd    = dp_rd | out_rd;
-    wire [9:0]  rd_addr   = dp ? {si[6:0], t[2:0]} : {orow[6:0], rt[2:0]};
-    wire [2:0]  rd_k      = dp ? t[2:0] : rt[2:0];
+    wire        img_rd    = dp_rd | out_rd | pre_ph;
+    wire [4:0]  dk5       = (t < Rm) ? t + 5'd2 : t - wpre;
+    wire [2:0]  rd_k      = pre_ph ? t[2:0] : dp ? dk5[2:0] : rt[2:0];
+    wire [6:0]  rd_row    = pre_ph ? 7'd0 : dp ? ((t < Rm) ? si[6:0] : si[6:0] + 7'd1) : orow[6:0];
+    wire [9:0]  rd_addr   = {rd_row, rd_k};
     reg  [7:0]  th [0:NL-1];                // thresholds of the row being read, 255 = unused
     reg  [7:0]  ti [0:NL-1];                // thresholds of the row being backtraced (before the new seam)
     integer     ti0;
@@ -153,7 +164,7 @@ module SCE (                // DO NOT modify interface
         wdat = 192'd0;
         for (a0 = 0; a0 < 8; a0 = a0 + 1)
             if (wk == a0)
-                for (a1 = 0; a1 < 24; a1 = a1 + 1) wdat[8*a1 +: 8] = last_slot ? nb[24*a0 + a1] : prv[24*a0 + a1];
+                for (a1 = 0; a1 < 24; a1 = a1 + 1) wdat[8*a1 +: 8] = (last_slot || wk5 == t) ? nb[24*a0 + a1] : prv[24*a0 + a1];
     end
 
     always @* begin
@@ -519,13 +530,17 @@ module SCE (                // DO NOT modify interface
                     si <= 8'd0; t <= 5'd0;
                     orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; nb_full <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
                     wrp   <= (pend == NL) && ({2'd0, p} != nseam);
-                    st <= ({2'd0, p} == nseam) ? S_OUT : S_DP;
+                    st <= ({2'd0, p} == nseam) ? S_OUT : S_PRE;
+                end
+                S_PRE: begin           // row 0 chunks 0..1 (the first slot's lead)
+                    t <= (t == 5'd1) ? 5'd0 : t + 5'd1;
+                    if (t == 5'd1) st <= S_DP;
                 end
                 S_DP: begin
                     t <= slot_end ? 5'd0 : t + 5'd1;
                     if (slot_end) begin
                         si  <= si + 8'd1;
-                        k0p <= div24(th[0]);
+                        k0p <= div24((pend != 3'd0) ? T[127][7:0] : 8'd255);
                         if (last_slot) begin st <= S_ARG; ak <= 3'd0; bval <= 16'hFFFF; end
                     end
                 end
@@ -611,14 +626,14 @@ module SCE (                // DO NOT modify interface
                 endcase
         end
         if (slot_end || isw) begin
-            for (j0 = 0; j0 < 4; j0 = j0 + 1) hd[j0] <= isw ? nb[j0] : nb_n[j0];
+            for (j0 = 0; j0 < 4; j0 = j0 + 1) hd[j0] <= nb[j0];
             pl_c <= pl_nn;
         end
         pl_n <= pl_nn;
         if (tup) begin
             T[0] <= tnew;
             for (j0 = 1; j0 < 128; j0 = j0 + 1) T[j0] <= T[j0 - 1];
-        end else if ((slot_end && !last_slot) || out_rowend) begin
+        end else if ((dp && !last_slot && t + 5'd1 == Rm) || out_rowend) begin
             for (j0 = 0; j0 < 127; j0 = j0 + 1) T[j0] <= T[j0 + 1];
             T[127] <= T[0];
         end
