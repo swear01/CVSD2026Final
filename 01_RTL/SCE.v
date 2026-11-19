@@ -90,9 +90,9 @@ module SCE (                // DO NOT modify interface
                                 // legal and dRL <= 255, so M <= 255 r and every candidate <= 32,640 < 15'h7fff
     reg  [14:0] msave;
     reg  [4:0]  T [0:127];      // per row: base-3 steps of the pending seams (slot k = trit k: 0 none, 1 col+1, 2 col-1 going down)
-    reg  [7:0]  qcu [0:23];     // qa: cost of U = dRL, of L = dRL + dUL, of R = dRL + dUR
-    reg  [8:0]  qcl [0:23];
-    reg  [8:0]  qcr [0:23];
+    reg  [7:0]  qcu [0:23];     // qa: |R-L| (cost of U), |U-L|, |U-R| (L costs qcu + qdl, R qcu + qdr)
+    reg  [7:0]  qdl [0:23];
+    reg  [7:0]  qdr [0:23];
 
     reg         rdy;            // o_in_ready straight from a flop (== st == S_IN, from the shadow's next state)
     assign o_in_ready  = rdy;
@@ -320,8 +320,8 @@ module SCE (                // DO NOT modify interface
     end
 
     // ------------------------------------------------------------------ DP stage 2a: M neighbours (mux, registered) + cost sums
-    // pipeline: t cw mux -> q0 (Lr/Ur/Rr) -> qb (signed diffs; M line tap) -> qa (costs qc*, mwr)
-    //   -> s1 (sums sU/sL/sR) -> s2 (min, 2-operand compares; ltl/ltr; M line push) -> s3 (dirr)
+    // pipeline: t cw mux -> q0 (Lr/Ur/Rr) -> qb (signed diffs; M line tap) -> qa (abs diffs qcu/qdl/qdr, mwr)
+    //   -> s1 (sums sU = m + qcu, sL/sR = m + qcu + qdl/qdr) -> s2 (min, 2-operand compares; ltl/ltr; M line push) -> s3 (dirr)
     // M line: every valid chunk is pushed into ML[0] at the end of s2 (the line shifts by one chunk). Chunk k of row i+1, read at qb,
     // needs chunk k of row i: nC - 1 chunks were issued in between, F of them (the valid ones at qa, s1, s2) not yet pushed, so it is
     // entry nC - 1 - F (3..7 as nC >= 7, width >= 156) and chunk k+1 is entry nC - 2 - F. Needs a slot >= 3 + 2 cycles (chunk k+1 pushed).
@@ -1027,11 +1027,11 @@ module SCE (                // DO NOT modify interface
             dUL9[j0] <= {1'b0, Ur[j0]} - {1'b0, Lr[j0]};
             dUR9[j0] <= {1'b0, Ur[j0]} - {1'b0, Rr[j0]};
             qcu[j0] <= absn(dRL9[j0]);
-            qcl[j0] <= {1'b0, absn(dRL9[j0])} + {1'b0, absn(dUL9[j0])};
-            qcr[j0] <= {1'b0, absn(dRL9[j0])} + {1'b0, absn(dUR9[j0])};
+            qdl[j0] <= absn(dUL9[j0]);
+            qdr[j0] <= absn(dUR9[j0]);
             sU_r[j0] <= mwr[j0] + {7'd0, qcu[j0]};
-            sL_r[j0] <= ((j0 == 0) ? msave : mwr[j0 - 1]) + {6'd0, qcl[j0]};
-            sR_r[j0] <= mwr[j0 + 1] + {6'd0, qcr[j0]};
+            sL_r[j0] <= ((j0 == 0) ? msave : mwr[j0 - 1]) + {7'd0, qcu[j0]} + {7'd0, qdl[j0]};
+            sR_r[j0] <= mwr[j0 + 1] + {7'd0, qcu[j0]} + {7'd0, qdr[j0]};
             bs2[j0]  <= best_n[j0] | {15{pad1[j0]}};
         end
         for (j0 = 0; j0 < 24; j0 = j0 + 1) dirr[2*j0 +: 2] <= dir_n[j0];
