@@ -22,6 +22,7 @@ set compile_enable_register_merging false
 # [course template lines removed]
 compile_ultra -no_autoungroup -incremental ;# two incremental passes clean up the last few ps of slack (one pass leaves -0.01)
 compile_ultra -no_autoungroup -incremental
+optimize_netlist -area   ;# area recovery at unchanged timing: -20.3k on final-int2 at 2.0 (WNS 0.00, hold +0.07)
 
 # [course template lines removed]
 report_timing -delay max -max_paths 4000 -nworst 1 -path_type end > "./Report/${DESIGN}_syn.endpoints"
