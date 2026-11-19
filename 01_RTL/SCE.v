@@ -69,7 +69,7 @@ module SCE (                // DO NOT modify interface
     reg  [3:0]  rt;
     reg  [7:0]  rem;
     reg  [3:0]  dn;             // drain counter for the argmin pipeline
-    localparam  DN = 4'd9;      // last S_DRN cycle: the merged argmin (bc/bl/bcol) is registered at its end
+    localparam  DN = 4'd8;      // last S_DRN cycle: the merged argmin (bc/bl/bcol) is registered at its end
     reg  [2:0]  bc;
     reg  [23:0] bl;            // one-hot lane inside chunk bc
     reg  [7:0]  bcol;
@@ -80,9 +80,9 @@ module SCE (                // DO NOT modify interface
     reg         rdv_p1, rdv_p2, rdv_d;          // read issued 3 cycles ago (pin flop, SRAM, iqr)
     reg  [2:0]  rdk_p1, rdk_p2, rdk_d;
     reg         k7p2;                           // rdk_p2 == 7
-    reg         q0v, qbv, qav, s1v, s2v, s3v;
-    reg  [2:0]  q0k, qbk, qak, s1k, s2k, s3k;
-    reg  [6:0]  q0row, qbrow, qarow, s1row, s2row, s3row;
+    reg         q0v, qav, s1v, s2v, s3v;
+    reg  [2:0]  q0k, qak, s1k, s2k, s3k;
+    reg  [6:0]  q0row, qarow, s1row, s2row, s3row;
     reg  [9:0]  pa_r [0:1];     // pointer SRAM pins, all registered, one copy per group of 3 macros
     reg         pcen_r [0:1], pwen_r [0:1];
     reg  [39:0] pqr;
@@ -314,9 +314,9 @@ module SCE (                // DO NOT modify interface
     integer e0, e1;
 
     // ------------------------------------------------------------------ DP stage 2a: M neighbours (mux, registered) + cost sums
-    // pipeline: t cw mux -> q0 (Lr/Ur/Rr) -> qb (signed diffs; M line tap) -> qa (abs diffs qcu/qdl/qdr, mwr)
+    // pipeline: fire cw mux -> q0 (Lr/Ur/Rr; M line tap) -> qa (abs diffs qcu/qdl/qdr, mwr)
     //   -> s1 (sums sU = m + qcu, sL/sR = m + qcu + qdl/qdr) -> s2 (min, 2-operand compares; ltl/ltr; M line push) -> s3 (dirr)
-    // M line: every valid chunk is pushed into ML[0] at the end of s2 (the line shifts by one chunk). Chunk k of row i+1, read at qb,
+    // M line: every valid chunk is pushed into ML[0] at the end of s2 (the line shifts by one chunk). Chunk k of row i+1, read at q0,
     // needs chunk k of row i: nC - 1 chunks were issued in between, F of them (the valid ones at qa, s1, s2) not yet pushed, so it is
     // entry nC - 1 - F (3..7 as nC >= 7, width >= 156) and chunk k+1 is entry nC - 2 - F. Needs a slot >= 3 + 2 cycles (chunk k+1 pushed).
     reg  [14:0] mwr [0:24];                 // M row i-1, chunks k (24 lanes) and k+1 (lane 0), k = qak, registered (zero for row 1)
@@ -326,14 +326,13 @@ module SCE (                // DO NOT modify interface
     reg  [14:0] mwn [0:24];
     reg  [34:0] tpR;                         // one-hot read tap per group of 4 lanes of mwn: [5g + e - 3] = entry e (lane 24, g = 6:
                                              // entry e - 1); all 0 for row 1 (row 0 has M = 0)
-    wire [2:0]  tap_n = nC[2:0] - 3'd1 - ({2'd0, qbv} + {2'd0, qav} + {2'd0, s1v});   // in-flight count one cycle ahead (q0)
+    wire [2:0]  tap_n = nC[2:0] - 3'd1 - ({2'd0, q0v} + {2'd0, qav} + {2'd0, s1v});   // in-flight count one cycle ahead (fire)
     reg         aL0;                         // s1k != 0
     reg  [23:0] aRm, pad1, padm;             // s1k == lastk && lane == lastl / s1k == lastk && lane > lastl / same at s2
     reg         p0x;                         // s1: chunk 0 of row 127 (column 0 leaves the argmin stream, see argmin)
-    reg         czq;                         // qb: chunk 0 of a row >= 2 (M(row - 1, 0) gets the missing cz)
+    reg         czq;                         // q0: chunk 0 of a row >= 2 (M(row - 1, 0) gets the missing cz)
     reg  [47:0] lwR;                         // s1v (push at the end of s2), per entry and group of 4 lanes of ML: [6e + lane / 4]
     integer     mq;
-    reg  [8:0]  dRL9 [0:23], dUL9 [0:23], dUR9 [0:23];  // qb: R-L, U-L, U-R (two's complement)
     integer f0, f1;
 
     function [7:0] absn; input [8:0] d; absn = (d[7:0] ^ {8{d[8]}}) + {7'd0, d[8]}; endfunction   // |d| of a 9-bit two's complement diff
@@ -375,7 +374,6 @@ module SCE (                // DO NOT modify interface
     reg  [14:0] c0v;   reg c0lE, c0lO;
     reg  [5:0]  f4 [0:5];                    // 01 02 03 12 13 23: later lane strictly less
     reg  [3:0]  bvp;         reg [2:0] bkp [0:3];   // bottom-row chunk tag: bvp[i] / bkp[i] = chunk at f4 + i
-    reg  [14:0] v1 [0:23];
     reg  [14:0] w4 [0:5];    reg [4:0] w4i [0:5];
     reg  [14:0] f6;                          // pairs (i < j) of w4, row-major
     reg  [14:0] w6 [0:5];    reg [4:0] w6i [0:5];
@@ -400,7 +398,7 @@ module SCE (                // DO NOT modify interface
             wsel[q0][3] =  f4[q0][2] &&  f4[q0][4] &&  f4[q0][5];
             w4n[q0] = 15'd0; w4in[q0] = 5'd0;
             for (q1 = 0; q1 < 4; q1 = q1 + 1)
-                if (wsel[q0][q1]) begin w4n[q0] = w4n[q0] | v1[4*q0 + q1]; w4in[q0] = w4in[q0] | (4*q0 + q1); end
+                if (wsel[q0][q1]) begin w4n[q0] = w4n[q0] | ML[4*q0 + q1]; w4in[q0] = w4in[q0] | (4*q0 + q1); end
         end
         for (q0 = 0; q0 < 6; q0 = q0 + 1) begin
             ysel[q0] = 1'b1;
@@ -554,12 +552,11 @@ module SCE (                // DO NOT modify interface
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
             bE <= 15'h7FFF; bO <= 15'h7FFF;
-            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; q0v <= 1'b0; qbv <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
+            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
             q0v   <= fd;
-            qbv   <= q0v;
-            qav   <= qbv;
+            qav   <= q0v;
             s1v   <= qav;
             s2v   <= s1v;
             s3v   <= s2v;
@@ -651,11 +648,9 @@ module SCE (                // DO NOT modify interface
         rdk_p1 <= rd_k;   rdk_p2 <= rdk_p1;   rdk_d <= rdk_p2;   k7p2 <= (rdk_p1 == 3'd7);
         q0k   <= fk;
         q0row <= frw;
-        qbk   <= q0k;
-        qbrow <= q0row;
-        qak   <= qbk;
-        qarow <= qbrow;
-        for (mq = 0; mq < 35; mq = mq + 1) tpR[mq] <= (q0row != 7'd1) && (tap_n == mq % 5 + 3);
+        qak   <= q0k;
+        qarow <= q0row;
+        for (mq = 0; mq < 35; mq = mq + 1) tpR[mq] <= (frw != 7'd1) && (tap_n == mq % 5 + 3);   // read at q0 of the chunk firing now
         s1k   <= qak;
         s1row <= qarow;
         s2k   <= s1k;
@@ -1052,12 +1047,9 @@ module SCE (                // DO NOT modify interface
             Lr[j0] <= Ln[j0];
             Ur[j0] <= Un[j0];
             Rr[j0] <= Rn[j0];
-            dRL9[j0] <= {1'b0, Rr[j0]} - {1'b0, Lr[j0]};
-            dUL9[j0] <= {1'b0, Ur[j0]} - {1'b0, Lr[j0]};
-            dUR9[j0] <= {1'b0, Ur[j0]} - {1'b0, Rr[j0]};
-            qcu[j0] <= absn(dRL9[j0]);
-            qdl[j0] <= absn(dUL9[j0]);
-            qdr[j0] <= absn(dUR9[j0]);
+            qcu[j0] <= absn({1'b0, Rr[j0]} - {1'b0, Lr[j0]});   // straight from the q0 registers (no mux in front)
+            qdl[j0] <= absn({1'b0, Ur[j0]} - {1'b0, Lr[j0]});
+            qdr[j0] <= absn({1'b0, Ur[j0]} - {1'b0, Rr[j0]});
             sU_r[j0] <= mwr[j0] + {7'd0, qcu[j0]};
             sL_r[j0] <= ((j0 == 0) ? msave : mwr[j0 - 1]) + {7'd0, qcu[j0]} + {7'd0, qdl[j0]};
             sR_r[j0] <= mwr[j0 + 1] + {7'd0, qcu[j0]} + {7'd0, qdr[j0]};
@@ -1073,7 +1065,7 @@ module SCE (                // DO NOT modify interface
             w4[j0] <= w4n[j0]; w4i[j0] <= w4in[j0];
             w6[j0] <= w4[j0];  w6i[j0] <= w4i[j0];
         end
-        for (j0 = 0; j0 < 24; j0 = j0 + 1) v1[j0] <= bs2[j0];
+        // (v1 = bs2 one stage on is ML[0..23]: the row-127 chunk is pushed at the same edge, the next push comes after w4 reads it)
         for (j0 = 0; j0 < 6; j0 = j0 + 1)
             for (j1 = j0 + 1; j1 < 6; j1 = j1 + 1) f6[fidx(j0, j1)] <= w4[j1] < w4[j0];
         yv <= yvn; yi <= yin;
@@ -1089,7 +1081,7 @@ module SCE (                // DO NOT modify interface
         ltlr <= ltl_n; ltrr <= ltr_n;
         for (j0 = 1; j0 < 25; j0 = j0 + 1) mwr[j0] <= mwn[j0];
         mwr[0] <= mwn[0] + (czq ? {7'd0, cz} : 15'd0);       // M(i-1, 0) was stored without its |R-L| (cz of row i-1)
-        czq <= q0v && (q0k == 3'd0) && (q0row != 7'd1);
+        czq <= fd && (fk == 3'd0) && (frw != 7'd1);
         // column 0's missing |R-L|: |p1 - plast| once the last chunk is at q0 (plast = lane lastl = Lr[lastl + 1], or Rr[22] for lane 23)
         if (q0v && q0k == lastk) cz <= absn({1'b0, plq} - {1'b0, p1r});
         if (qav) msave <= mwr[23];
@@ -1166,6 +1158,8 @@ module SCE (                // DO NOT modify interface
     // M loop check: every read must see the previous row's chunk k at the tap (and chunk k+1 next to it); the line carries row/chunk tags.
     // Argmin check: every row-127 chunk has been reduced (and none is still in flight) when S_DRN registers the result.
     reg [6:0] lrow [0:7]; reg [2:0] lchk [0:7]; integer mk, tp, ntp;
+    reg [14:0] bs2_d [0:23];
+    always @(posedge i_clk) for (mk = 0; mk < 24; mk = mk + 1) bs2_d[mk] <= bs2[mk];
     always @(posedge i_clk) begin
         if (s2v) begin
             for (mk = 7; mk > 0; mk = mk - 1) begin lrow[mk] <= lrow[mk - 1]; lchk[mk] <= lchk[mk - 1]; end
@@ -1173,12 +1167,14 @@ module SCE (                // DO NOT modify interface
         end
         tp = 0; ntp = 0;
         for (mk = 0; mk < 5; mk = mk + 1) begin if (tpR[mk]) tp = tp | (mk + 3); if (tpR[30 + mk]) ntp = ntp | (mk + 2); end
-        for (mk = 5; mk < 30; mk = mk + 1) if (qbv && tpR[mk] != tpR[mk % 5]) $display("M TAP SPLIT @%0t", $time);
-        if (qbv && qbrow >= 7'd2 && (tp != {nC} - 1 - qav - s1v - s2v || ntp != tp - 1 || lrow[tp] != qbrow - 7'd1 || lchk[tp] != qbk ||
-            (qbk < lastk && (lrow[tp - 1] != qbrow - 7'd1 || lchk[tp - 1] != qbk + 3'd1))))
-            $display("M HAZARD row %0d chunk %0d @%0t", qbrow, qbk, $time);
-        if (qbv && qbrow == 7'd1 && tpR != 35'd0) $display("M HAZARD row 1 not zero @%0t", $time);
-        if (st == S_DRN && dn == DN && (bvp != 4'd0 || gE || gO || qbv || qav || s1v || s2v)) $display("M HAZARD argmin @%0t", $time);
+        for (mk = 5; mk < 30; mk = mk + 1) if (q0v && tpR[mk] != tpR[mk % 5]) $display("M TAP SPLIT @%0t", $time);
+        if (q0v && q0row >= 7'd2 && (tp != {nC} - 1 - qav - s1v - s2v || ntp != tp - 1 || lrow[tp] != q0row - 7'd1 || lchk[tp] != q0k ||
+            (q0k < lastk && (lrow[tp - 1] != q0row - 7'd1 || lchk[tp - 1] != q0k + 3'd1))))
+            $display("M HAZARD row %0d chunk %0d @%0t", q0row, q0k, $time);
+        if (q0v && q0row == 7'd1 && tpR != 35'd0) $display("M HAZARD row 1 not zero @%0t", $time);
+        // bE / bO must be final one cycle before DN (mlt / c0lE are registered from them)
+        if (st == S_DRN && dn >= DN - 4'd1 && (bvp != 4'd0 || gE || gO || q0v || qav || s1v || s2v)) $display("M HAZARD argmin @%0t", $time);
+        if (bvp[0] && (ML[0] != bs2_d[0] || ML[23] != bs2_d[23])) $display("M HAZARD v1 @%0t", $time);
     end
     integer nbot;
     always @(posedge i_clk) begin
