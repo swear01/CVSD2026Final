@@ -131,25 +131,33 @@ module SCE (                // DO NOT modify interface
     wire        img_rd    = frd;
     wire [2:0]  rd_k      = rdA[2:0];
     wire [9:0]  rd_addr   = rdA;
-    // Thresholds of the row at T[0] (out[O] = stored[O + #{t_i <= O}], 255 = unused), rebuilt from the raw seam columns tc
-    // of that row: insert the pending seams in the order they were found (each column is in the coordinates it was found in).
+    // Thresholds of the row at T[0] (out[O] = stored[O + #{t_i <= O}], 255 = unused). They are rebuilt from the raw seam
+    // columns by inserting the pending seams in the order they were found (each column is in the coordinates it was found in).
+    // th is a register loaded at each rotate from the next row's columns tc (one row ahead), sorted in two stages (h1 after
+    // seams 0..1, then seam 2); at S_PREP row 0 gets the new seam inserted into the old row-0 thresholds still in th.
     reg  [7:0]  th [0:NL-1];
-    reg  [7:0]  tc [0:NL-1];                // column of pending seam k in row ar (255 = slot unused)
+    reg  [7:0]  tc [0:NL-1];                // column of pending seam k in row ar + 1 (255 = slot unused)
     reg  [7:0]  tanc [0:NL-1];              // column of pending seam k in row 0
     reg  [6:0]  ar;                         // row at T[0]
-    reg  [7:0]  tl [0:NL-1];
-    reg  [NL-1:0] tle;
-    integer     ti0, n0;
-    always @* begin
-        for (ti0 = 0; ti0 < NL; ti0 = ti0 + 1) th[ti0] = 8'd255;
-        for (n0 = 0; n0 < NL; n0 = n0 + 1) begin
-            for (ti0 = 0; ti0 < NL; ti0 = ti0 + 1) begin tl[ti0] = (ti0 < n0) ? th[ti0] : 8'd255; tle[ti0] = (tl[ti0] <= tc[n0]); end
-            for (ti0 = 0; ti0 < NL; ti0 = ti0 + 1)
-                if (tle[ti0])                        th[ti0] = tl[ti0];
-                else if (ti0 == 0 || tle[ti0 - 1])   th[ti0] = tc[n0];
-                else                                 th[ti0] = tl[ti0 - 1] - 8'd1;
+    reg  [7:0]  h1 [0:NL-1];                // seams 0..1 of tc sorted (slot 2 = 255)
+    function [8*NL-1:0] tins;               // insert column c into sorted thresholds l (slots >= m treated as unused)
+        input [8*NL-1:0] l; input [7:0] c; input [2:0] m;
+        reg [8*NL-1:0] tl; reg [NL-1:0] tle; integer i;
+        begin
+            for (i = 0; i < NL; i = i + 1) begin tl[8*i +: 8] = (i < m) ? l[8*i +: 8] : 8'd255; tle[i] = (tl[8*i +: 8] <= c); end
+            for (i = 0; i < NL; i = i + 1)
+                if (tle[i])                     tins[8*i +: 8] = tl[8*i +: 8];
+                else if (i == 0 || tle[i - 1])  tins[8*i +: 8] = c;
+                else                            tins[8*i +: 8] = tl[8*(i - 1) +: 8] - 8'd1;
         end
-    end
+    endfunction
+    function [7:0] tstep;                   // column one row down: trit 1 = +1, 2 = -1
+        input [7:0] c; input [1:0] d;
+        tstep = (d == 2'd1) ? c + 8'd1 : (d == 2'd2) ? c - 8'd1 : c;
+    endfunction
+    wire [8*NL-1:0] h1n = tins(tins({8*NL{1'b1}}, tc[0], 3'd0), tc[1], 3'd1);
+    wire [8*NL-1:0] thn = tins({h1[2], h1[1], h1[0]}, tc[2], 3'd2);
+    wire [8*NL-1:0] th0 = tins({th[2], th[1], th[0]}, bcol, pins);
     wire        out_rowend = (st == S_OUT) && rbusy && (rt == nR);
 
     reg  [23:0] olR, shR, mxR, cpR;          // prv selects per 8 bytes (j / 8): out_load, out_sh4, out_mix, cp_en && chunk t
@@ -958,7 +966,11 @@ module SCE (                // DO NOT modify interface
     integer j0, j1;
     reg [4:0]      tnew;                    // row entry leaving T[127] with the new seam's step in slot pins (higher slots cleared)
     reg [1:0]      tdd;                     // step of the row being pushed: 1 = lft, 2 = rgt
-    reg            rq_t;
+    reg            rq_t, prep_d;
+    reg  [1:0]     tsd [0:NL-1];
+    reg  [1:0]     tm3;                     // T[127] % 3 / % 9, registered from the value T[127] takes at this edge
+    reg  [3:0]     tm9;
+    wire [4:0]     tnx127 = tupR[15] ? T[126] : rotR[15] ? T[0] : T[127];
     integer        k1;
 
     always @(posedge i_clk) begin
@@ -1031,30 +1043,47 @@ module SCE (                // DO NOT modify interface
             else if (rotR[j0 / 8]) T[j0] <= T[(j0 + 1) % 128];
         // seam trajectories: the push of row r (cycle after its dec) stores col(r) - col(r + 1) as a trit; row 127 stores 0
         tdd <= dec ? {rgt, lft && !rgt} : 2'd0;
-        if (bt_done) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= ncol;
+        if (so[S_PREP]) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= bcol;   // bcol = row 0 of the new seam
         rq_t <= i_rst;
+        prep_d <= !rq_t && so[S_PREP];
+        // decoded steps for the next tc update: in S_PREP those of row 0's entry being pushed (tnew), else those of T[1]
+        // (stable for >= 7 cycles before a rotate, and row 1's entry from the first S_PRE cycle on)
+        for (k1 = 0; k1 < NL; k1 = k1 + 1) tsd[k1] <= trit(T[1], k1);
+        if (so[S_PREP]) begin
+            tsd[0] <= (pins == 3'd0) ? tdd : tm3;
+            tsd[1] <= (pins == 3'd1) ? tdd : (pins == 3'd0) ? 2'd0 : trit({1'b0, tm9}, 2'd1);
+            tsd[2] <= (pins == 3'd2) ? tdd : 2'd0;
+        end
+        for (k1 = 0; k1 < NL; k1 = k1 + 1) h1[k1] <= h1n[8*k1 +: 8];
+        // tc: next row's columns. S_PREP: row 0, then + step(T[0]) = row 1 (first S_PRE cycle, before any rotate); rotate: + step(T[1]); rows 128 / 129 wrap to rows 0 / 1
         if (rq_t) begin
             ar <= 7'd0;
-            for (k1 = 0; k1 < NL; k1 = k1 + 1) tc[k1] <= 8'd255;
-        end else if (so[S_PREP] || (rotR[0] && ar == 7'd127)) begin
+            for (k1 = 0; k1 < NL; k1 = k1 + 1) begin tc[k1] <= 8'd255; th[k1] <= 8'd255; end
+        end else if (so[S_PREP]) begin
             ar <= 7'd0;
-            for (k1 = 0; k1 < NL; k1 = k1 + 1) tc[k1] <= (k1 < pend) ? tanc[k1] : 8'd255;
+            for (k1 = 0; k1 < NL; k1 = k1 + 1) begin
+                th[k1] <= (k1 < pend) ? th0[8*k1 +: 8] : 8'd255;
+                tc[k1] <= (k1 >= pend) ? 8'd255 : (pins == k1) ? bcol : tanc[k1];   // row 0; stepped to row 1 next cycle (row 0's entry is pushed at this edge)
+            end
+        end else if (prep_d) begin
+            for (k1 = 0; k1 < NL; k1 = k1 + 1) if (k1 < pend) tc[k1] <= tstep(tc[k1], tsd[k1]);
         end else if (rotR[0]) begin
             ar <= ar + 7'd1;
-            for (k1 = 0; k1 < NL; k1 = k1 + 1)
+            for (k1 = 0; k1 < NL; k1 = k1 + 1) begin
+                th[k1] <= thn[8*k1 +: 8];
                 if (k1 < pend)
-                    case (trit(T[0], k1))
-                        2'd1:    tc[k1] <= tc[k1] + 8'd1;
-                        2'd2:    tc[k1] <= tc[k1] - 8'd1;
-                        default: tc[k1] <= tc[k1];
-                    endcase
+                    tc[k1] <= (ar == 7'd126) ? tanc[k1] : tstep((ar == 7'd127) ? tanc[k1] : tc[k1], tsd[k1]);
+            end
         end
+        // remainders of the entry that will sit in T[127] after this edge (for the push re-encode)
+        tm3 <= tnx127 % 5'd3;
+        tm9 <= tnx127 % 5'd9;
     end
     always @*
         case (pins)
             3'd0:    tnew = {3'd0, tdd};
-            3'd1:    tnew = {3'd0, trit(T[127], 2'd0)} + 5'd3 * {3'd0, tdd};
-            default: tnew = {3'd0, trit(T[127], 2'd0)} + 5'd3 * {3'd0, trit(T[127], 2'd1)} + 5'd9 * {3'd0, tdd};
+            3'd1:    tnew = {3'd0, tm3} + 5'd3 * {3'd0, tdd};
+            default: tnew = {1'd0, tm9} + 5'd9 * {3'd0, tdd};
         endcase
 
 `ifdef SCE_DBG
