@@ -102,9 +102,10 @@ module SCE (                // DO NOT modify interface
                                 // legal and dRL <= 255, so M <= 255 r and every candidate <= 32,640 < 15'h7fff
     reg  [14:0] msave;
     reg  [TW-1:0] T [0:127];    // per row: base-3 steps of the pending seams (seam k = trit k % 3 of group k / 3: 0 none, 1 col+1, 2 col-1 going down)
-    reg  [7:0]  qcu [0:23];     // qa: |R-L| (cost of U), |U-L|, |U-R| (L costs qcu + qdl, R qcu + qdr)
-    reg  [7:0]  qdl [0:23];
+    reg  [7:0]  qcu [0:23];     // qa: R-L, U-L, U-R in ones' complement magnitude (d ^ sign); |d| = q + sign, the signs are
+    reg  [7:0]  qdl [0:23];     // carry-ins of the s1 sums (L costs |R-L| + |U-L|, R |R-L| + |U-R|)
     reg  [7:0]  qdr [0:23];
+    reg  [23:0] qcs, qls, qrs;
 
     reg         rdy;            // o_in_ready straight from a flop (== st == S_IN, from the shadow's next state)
     assign o_in_ready  = rdy;
@@ -306,8 +307,9 @@ module SCE (                // DO NOT modify interface
     // ------------------------------------------------------------------ DP stage 0: neighbour mux (registered raw into Lr/Ur/Rr; see stream chunk)
     reg  [7:0] cw [0:25];                   // row[24k-1 .. 24k+24] of the firing chunk k = fk
     reg  [7:0] pw [0:23];                   // prv chunk k (row above); S_OUT: the output word
-    reg  [7:0] Ln [0:23], Un [0:23], Rn [0:23];    // stage 0: the three neighbours, registered raw (the abs diffs + sums are stage 1)
-    reg  [7:0] Lr [0:23], Ur [0:23], Rr [0:23];
+    reg  [7:0] Un [0:23];                   // stage 0: U neighbours, registered raw (the abs diffs + sums are stage 1)
+    reg  [7:0] cwr [0:25];                  // q0: cw registered (lane lastl + 2 of the last chunk replaced by pixel 0: R wraps)
+    reg  [7:0] Lr [0:23], Ur [0:23], Rr [0:23];    // Lr / Rr are views of cwr (L = cwr[e], R = cwr[e + 2])
     reg  [55:0] tsR;                        // fk == e, per 4 lanes: [7e + lane / 4]; S_OUT: prv word one-hot ([7e + 6] unused)
     reg  [23:0] rpz;                        // fk == lastk && lane == lastl (R neighbour wraps to pixel 0)
     reg         c0f, fxe;                   // fk == 0 / read fire: iqr holds stored chunk fk + 1 (patches the last lanes)
@@ -336,6 +338,7 @@ module SCE (                // DO NOT modify interface
     integer f0, f1;
 
     function [7:0] absn; input [8:0] d; absn = (d[7:0] ^ {8{d[8]}}) + {7'd0, d[8]}; endfunction   // |d| of a 9-bit two's complement diff
+    function [8:0] sgx;  input [8:0] d; sgx = {d[8], d[7:0] ^ {8{d[8]}}}; endfunction              // {sign, |d| - sign}
 
     always @* begin
         for (f1 = 0; f1 < 25; f1 = f1 + 1) mwn[f1] = 15'd0;
@@ -480,7 +483,7 @@ module SCE (                // DO NOT modify interface
         for (e0 = 0; e0 < 8; e0 = e0 + 1)
             for (e1 = 0; e1 < 24; e1 = e1 + 1) pw[e1] = pw[e1] | ({8{tsR[7*e0 + e1 / 4]}} & prv[24*e0 + e1]);
         for (e1 = 0; e1 < 24; e1 = e1 + 1) begin
-            Ln[e1] = cw[e1]; Un[e1] = pw[e1]; Rn[e1] = rpz[e1] ? p0r : cw[e1 + 2];
+            Un[e1] = pw[e1]; Lr[e1] = cwr[e1]; Rr[e1] = cwr[e1 + 2];
         end
     end
 
@@ -1043,16 +1046,15 @@ module SCE (                // DO NOT modify interface
     reg  [14:0]    c0s;                     // c0v + cz, registered (both settle long before the final merge)
 
     always @(posedge i_clk) begin
+        for (j0 = 0; j0 < 26; j0 = j0 + 1) cwr[j0] <= (j0 >= 2 && j0 < 26 && rpz[(j0 + 22) % 24]) ? p0r : cw[j0];
         for (j0 = 0; j0 < 24; j0 = j0 + 1) begin
-            Lr[j0] <= Ln[j0];
             Ur[j0] <= Un[j0];
-            Rr[j0] <= Rn[j0];
-            qcu[j0] <= absn({1'b0, Rr[j0]} - {1'b0, Lr[j0]});   // straight from the q0 registers (no mux in front)
-            qdl[j0] <= absn({1'b0, Ur[j0]} - {1'b0, Lr[j0]});
-            qdr[j0] <= absn({1'b0, Ur[j0]} - {1'b0, Rr[j0]});
-            sU_r[j0] <= mwr[j0] + {7'd0, qcu[j0]};
-            sL_r[j0] <= ((j0 == 0) ? msave : mwr[j0 - 1]) + {7'd0, qcu[j0]} + {7'd0, qdl[j0]};
-            sR_r[j0] <= mwr[j0 + 1] + {7'd0, qcu[j0]} + {7'd0, qdr[j0]};
+            {qcs[j0], qcu[j0]} <= sgx({1'b0, Rr[j0]} - {1'b0, Lr[j0]});   // straight from the q0 registers (no mux in front)
+            {qls[j0], qdl[j0]} <= sgx({1'b0, Ur[j0]} - {1'b0, Lr[j0]});
+            {qrs[j0], qdr[j0]} <= sgx({1'b0, Ur[j0]} - {1'b0, Rr[j0]});
+            sU_r[j0] <= mwr[j0] + {7'd0, qcu[j0]} + {14'd0, qcs[j0]};
+            sL_r[j0] <= ((j0 == 0) ? msave : mwr[j0 - 1]) + {7'd0, qcu[j0]} + {7'd0, qdl[j0]} + {14'd0, qcs[j0]} + {14'd0, qls[j0]};
+            sR_r[j0] <= mwr[j0 + 1] + {7'd0, qcu[j0]} + {7'd0, qdr[j0]} + {14'd0, qcs[j0]} + {14'd0, qrs[j0]};
             bs2[j0]  <= best_n[j0] | {15{pad1[j0] || (j0 == 0 && p0x)}};
         end
         for (j0 = 0; j0 < 24; j0 = j0 + 1) dirr[2*j0 +: 2] <= dir_n[j0];
