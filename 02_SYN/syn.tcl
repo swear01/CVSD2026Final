@@ -7,6 +7,22 @@ link
 # [course template lines removed]
 if {[info exists ::env(EXTRA_SDC)] && $::env(EXTRA_SDC) ne ""} { source -echo $::env(EXTRA_SDC) } ;# diagnostics only (tools/syn.sh EXTRA_SDC=...)
 
+# one path group per register family (all sequential base names) so DC optimizes each family's worst path, not just the global worst
+set _fam {}
+foreach_in_collection c [get_cells -hierarchical -filter "is_sequential==true"] {
+    set n [get_object_name $c]
+    if {[regsub {_reg.*$} $n {} b]} { lappend _fam $b }
+}
+foreach f [lsort -unique $_fam] {
+    set c [get_cells -quiet -hierarchical "${f}_reg*"]
+    if {[sizeof_collection $c] > 0} { group_path -name g_$f -to $c }
+}
+set compile_enable_register_merging false
+
+# [course template lines removed]
+compile_ultra -no_autoungroup -incremental ;# two incremental passes clean up the last few ps of slack (one pass leaves -0.01)
+compile_ultra -no_autoungroup -incremental
+
 # [course template lines removed]
 report_timing -delay max -max_paths 4000 -nworst 1 -path_type end > "./Report/${DESIGN}_syn.endpoints"
 # [course template lines removed]
