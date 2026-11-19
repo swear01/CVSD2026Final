@@ -89,7 +89,7 @@ module SCE (                // DO NOT modify interface
     reg  [7:0]  prv [0:191];
     reg  [15:0] M   [0:191];
     reg  [15:0] msave;
-    reg  [8*NL-1:0] T [0:127];  // per row: sorted thresholds t_i, out[O] = stored[O + #{t_i <= O}]
+    reg  [4:0]  T [0:127];      // per row: base-3 steps of the pending seams (slot k = trit k: 0 none, 1 col+1, 2 col-1 going down)
     reg  [7:0]  s1cu [0:23];
     reg  [8:0]  s1cl [0:23];
     reg  [8:0]  s1cr [0:23];
@@ -131,18 +131,30 @@ module SCE (                // DO NOT modify interface
     wire        img_rd    = frd;
     wire [2:0]  rd_k      = rdA[2:0];
     wire [9:0]  rd_addr   = rdA;
-    reg  [7:0]  th [0:NL-1];                // thresholds of the row being read, 255 = unused
-    reg  [7:0]  ti [0:NL-1];                // thresholds of the row being backtraced (before the new seam)
-    integer     ti0;
-    always @* for (ti0 = 0; ti0 < NL; ti0 = ti0 + 1) begin
-        th[ti0] = (ti0 < pend) ? T[0][8*ti0 +: 8]   : 8'd255;
-        ti[ti0] = (ti0 < pins) ? T[127][8*ti0 +: 8] : 8'd255;
+    // Thresholds of the row at T[0] (out[O] = stored[O + #{t_i <= O}], 255 = unused), rebuilt from the raw seam columns tc
+    // of that row: insert the pending seams in the order they were found (each column is in the coordinates it was found in).
+    reg  [7:0]  th [0:NL-1];
+    reg  [7:0]  tc [0:NL-1];                // column of pending seam k in row ar (255 = slot unused)
+    reg  [7:0]  tanc [0:NL-1];              // column of pending seam k in row 0
+    reg  [6:0]  ar;                         // row at T[0]
+    reg  [7:0]  tl [0:NL-1];
+    reg  [NL-1:0] tle;
+    integer     ti0, n0;
+    always @* begin
+        for (ti0 = 0; ti0 < NL; ti0 = ti0 + 1) th[ti0] = 8'd255;
+        for (n0 = 0; n0 < NL; n0 = n0 + 1) begin
+            for (ti0 = 0; ti0 < NL; ti0 = ti0 + 1) begin tl[ti0] = (ti0 < n0) ? th[ti0] : 8'd255; tle[ti0] = (tl[ti0] <= tc[n0]); end
+            for (ti0 = 0; ti0 < NL; ti0 = ti0 + 1)
+                if (tle[ti0])                        th[ti0] = tl[ti0];
+                else if (ti0 == 0 || tle[ti0 - 1])   th[ti0] = tc[n0];
+                else                                 th[ti0] = tl[ti0 - 1] - 8'd1;
+        end
     end
     wire        out_rowend = (st == S_OUT) && rbusy && (rt == nR);
 
     reg  [23:0] olR, shR, mxR, cpR;          // prv selects per 8 bytes (j / 8): out_load, out_sh4, out_mix, cp_en && chunk t
     reg  [1:0]  rmR [0:23];                  // rem[1:0] for out_mix, per 8 bytes
-    reg  [63:0] tupR, rotR;                  // T push (tup) / rotate (not tup), per 2 rows
+    reg  [15:0] tupR, rotR;                  // T push (tup) / rotate (not tup), per 8 rows
 
     // S_PREP constants, precomputed during S_BT from the values w_img / pend take at bt_done (stable for >= 127 cycles before it)
     reg  [7:0]  pp_wn0, pp_wn, pp_wl0, pp_wl, pp_ll;   reg [3:0] pp_nR0, pp_nR, pp_nC, pp_lk;
@@ -809,8 +821,8 @@ module SCE (                // DO NOT modify interface
             wsR[k0] <= (wkN == k0 / 3) && wnb_n;
             wpR[k0] <= (wkN == k0 / 3) && !wnb_n;
         end
-        if (rqx[1]) tupR <= 64'd0; else tupR <= {64{(so[S_DRN] && dn == DN) || dec}};
-        if (rqx[2]) rotR <= 64'd0; else rotR <= {64{(dpL && !siN[7] && (tN == aN_rot)) || (out_n && rb_n && (rt_n == nR))}};
+        if (rqx[1]) tupR <= 16'd0; else tupR <= {16{(so[S_DRN] && dn == DN) || dec}};
+        if (rqx[2]) rotR <= 16'd0; else rotR <= {16{(dpL && !siN[7] && (tN == aN_rot)) || (out_n && rb_n && (rt_n == nR))}};
         if (rqx[3]) begin
             olR <= 24'd0; shR <= 24'd0; mxR <= 24'd0; cpR <= 24'd0;
         end else begin
@@ -910,7 +922,7 @@ module SCE (                // DO NOT modify interface
             n_Rm <= 5'd0; n_rot <= 5'd0; n_wst <= 5'd0; n_wend <= 5'd0; n_wpre <= 5'd0; n_se <= 5'd0; n_dko <= 5'd0; n_wko <= 5'd0; n_wsel <= 1'b0; n_pre <= 1'b0;
             a_Rm <= 5'd0; a_rot <= 5'd0; a_wst <= 5'd0; a_wend <= 5'd0; a_wpre <= 5'd0; a_se <= 5'd0; a_dko <= 5'd0; a_wko <= 5'd0; a_wsel <= 1'b0; a_pre <= 1'b0;
         end else begin
-            if (dp && t < 5'd2) knx <= div24((pend != 3'd0) ? T[0][7:0] : 8'd255);
+            if (dp && t < 5'd2) knx <= div24(th[0]);
             // A: from knx / nR / nC / wrp / si
             A_Wn  <= (wrp && {1'b0, knx} < {1'b0, nC}) ? {1'b0, nC} - {1'b0, knx} : 5'd0;
             A_Wd  <= ({1'b0, knx} + 5'd2 > {1'b0, nR}) ? {1'b0, knx} + 5'd2 - {1'b0, nR} : 5'd0;
@@ -944,9 +956,10 @@ module SCE (                // DO NOT modify interface
 
     // ------------------------------------------------------------------ datapath registers
     integer j0, j1;
-    reg [8*NL-1:0] tnew;
-    reg [NL-1:0]   tle;
-    integer        n0;
+    reg [4:0]      tnew;                    // row entry leaving T[127] with the new seam's step in slot pins (higher slots cleared)
+    reg [1:0]      tdd;                     // step of the row being pushed: 1 = lft, 2 = rgt
+    reg            rq_t;
+    integer        k1;
 
     always @(posedge i_clk) begin
         for (j0 = 0; j0 < 24; j0 = j0 + 1) begin
@@ -1014,18 +1027,35 @@ module SCE (                // DO NOT modify interface
         end
         pl_n <= pl_nn;
         for (j0 = 0; j0 < 128; j0 = j0 + 1)
-            if (tupR[j0 / 2])      T[j0] <= (j0 == 0) ? tnew : T[(j0 + 127) % 128];
-            else if (rotR[j0 / 2]) T[j0] <= T[(j0 + 1) % 128];
+            if (tupR[j0 / 8])      T[j0] <= (j0 == 0) ? tnew : T[(j0 + 127) % 128];
+            else if (rotR[j0 / 8]) T[j0] <= T[(j0 + 1) % 128];
+        // seam trajectories: the push of row r (cycle after its dec) stores col(r) - col(r + 1) as a trit; row 127 stores 0
+        tdd <= dec ? {rgt, lft && !rgt} : 2'd0;
+        if (bt_done) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= ncol;
+        rq_t <= i_rst;
+        if (rq_t) begin
+            ar <= 7'd0;
+            for (k1 = 0; k1 < NL; k1 = k1 + 1) tc[k1] <= 8'd255;
+        end else if (so[S_PREP] || (rotR[0] && ar == 7'd127)) begin
+            ar <= 7'd0;
+            for (k1 = 0; k1 < NL; k1 = k1 + 1) tc[k1] <= (k1 < pend) ? tanc[k1] : 8'd255;
+        end else if (rotR[0]) begin
+            ar <= ar + 7'd1;
+            for (k1 = 0; k1 < NL; k1 = k1 + 1)
+                if (k1 < pend)
+                    case (trit(T[0], k1))
+                        2'd1:    tc[k1] <= tc[k1] + 8'd1;
+                        2'd2:    tc[k1] <= tc[k1] - 8'd1;
+                        default: tc[k1] <= tc[k1];
+                    endcase
+        end
     end
-
-    // insert the new seam (column bcol of the row leaving T[127]) into the sorted thresholds
-    always @* begin
-        for (n0 = 0; n0 < NL; n0 = n0 + 1) tle[n0] = (ti[n0] <= bcol);
-        for (n0 = 0; n0 < NL; n0 = n0 + 1)
-            if (tle[n0])                         tnew[8*n0 +: 8] = ti[n0];
-            else if (n0 == 0 || tle[n0 - 1])     tnew[8*n0 +: 8] = bcol;
-            else                                 tnew[8*n0 +: 8] = ti[n0 - 1] - 8'd1;
-    end
+    always @*
+        case (pins)
+            3'd0:    tnew = {3'd0, tdd};
+            3'd1:    tnew = {3'd0, trit(T[127], 2'd0)} + 5'd3 * {3'd0, tdd};
+            default: tnew = {3'd0, trit(T[127], 2'd0)} + 5'd3 * {3'd0, trit(T[127], 2'd1)} + 5'd9 * {3'd0, tdd};
+        endcase
 
 `ifdef SCE_DBG
     // M loop budget check: every M read must see the previous row in the chunk it reads (and in the next one)
