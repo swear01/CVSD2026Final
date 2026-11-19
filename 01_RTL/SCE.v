@@ -108,8 +108,8 @@ module SCE (                // DO NOT modify interface
     wire        last_slot = si[7];
     // Slot schedule (nR = chunks per row): reads of row si chunks 2..nR-1 at t = 0..Rm-1 (chunks 0..1 were issued at the end of
     // the previous slot), then the write-back (starts at wst: chunk k0p comes from prv, or from nb in the cycle it is consumed), then the next row's chunks 0..1 at
-    // the end (one idle cycle if there is no write, then 2 chunks). A chunk issued at x is in nb from x+4, so row si chunk c is visible at slot time c+2:
-    // after the DP consumed chunk c (time c) and its left neighbour c-1 (time c). A no-write slot is nR+1 cycles, a write slot nR+Wd+Wn.
+    // the end (2 chunks). A chunk issued at x is in nb from x+4, so row si chunk c is visible at slot time c+2:
+    // after the DP consumed chunk c (time c) and its left neighbour c-1 (time c). A no-write slot is nR cycles, a write slot nR+Wd+Wn.
     // The per-slot constants are registers: knx (first chunk changed by the seam, from T[0] before it rotates) is taken in t = 0..1,
     // then three small stages (A, B, C) derive the next slot's schedule, and slot_end copies it into the active set (a_*).
     // slot_end is at t >= 5 and the last C stage is visible at t = 4. Slot 0 gets its constants in S_PRE (no write-back).
@@ -269,6 +269,9 @@ module SCE (                // DO NOT modify interface
 
     // ------------------------------------------------------------------ DP stage 0: mux + absolute differences (stage 1, the cost sums, is in the register block)
     reg  [7:0] cw [0:25];                   // row[24k-1 .. 24k+24]
+    // left wrap of chunk 0: the row's last chunk (issued at t = nR - 3) reaches iqr at t = 0 of the slot that computes it
+    // (a no-write slot is nR cycles), after pl_c latched at slot_end, so take it from iqr in that cycle
+    wire [7:0] pl_cw;
     reg  [7:0] pw [0:23];
     reg  [7:0] Ln [0:23], Un [0:23], Rn [0:23];    // stage 0: the three neighbours, registered raw (the abs diffs + sums are stage 1)
     reg  [7:0] Lr [0:23], Ur [0:23], Rr [0:23];
@@ -284,7 +287,7 @@ module SCE (                // DO NOT modify interface
         for (e1 = 0; e1 < 24; e1 = e1 + 1) pw[e1] = 8'd0;
         for (e0 = 0; e0 < 8; e0 = e0 + 1)
             for (e1 = 0; e1 < 26; e1 = e1 + 1) begin
-                if (e0 == 0) cs = (e1 == 0) ? pl_c : (e1 < 5) ? hd[(e1 + 3) % 4] : nb[(e1 + 191) % 192];
+                if (e0 == 0) cs = (e1 == 0) ? pl_cw : (e1 < 5) ? hd[(e1 + 3) % 4] : nb[(e1 + 191) % 192];
                 else         cs = (e1 == 25 && e0 == 7) ? hd[0] : nb[(24*e0 + e1 - 1) % 192];
                 cw[e1] = cw[e1] | ({8{tsR[7*e0 + (e1 < 24 ? e1 / 4 : 6)]}} & cs);
                 if (e1 < 24) pw[e1] = pw[e1] | ({8{tsR[7*e0 + e1 / 4]}} & prv[24*e0 + e1]);
@@ -301,7 +304,7 @@ module SCE (                // DO NOT modify interface
     // pipeline: t cw mux -> q0 (Lr/Ur/Rr) -> qb (signed diffs) -> qa (abs diffs; M mux of chunk k) -> s1 (cost sums s1c*, mwr)
     //   -> s2 (M sums + compare flags) -> s3 (best; M write)
     // M loop: chunk k of row i is read at qa and written at s3 (3 cycles later); row i+1 reads it at qa one slot later, so a slot must be
-    // >= 3 + 2 cycles (chunk k+1 lane 0 is read by chunk k). Slots are >= nR + 1 >= 8 cycles (width >= 188 - 32 = 156 -> nR >= 7).
+    // >= 3 + 2 cycles (chunk k+1 lane 0 is read by chunk k). Slots are >= nR >= 7 cycles (width >= 188 - 32 = 156 -> nR >= 7).
     // The compares do not wait for the sums: sL < sU  <=>  mL + dUL - mU < 0,  sR < sU  <=>  mR + dUR - mU < 0,
     // sR < sL  <=>  mR - mL + (dUR - dUL) < 0 (cl = cu + dUL, cr = cu + dUR), each a sign-only 3-operand sum next to the adders.
     reg  [15:0] mwr [0:24];                 // M[24k .. 24k+24] (zero for row 1), k = s1k, registered; in S_ARG: chunk akd, padding 0xFFFF
@@ -487,6 +490,7 @@ module SCE (                // DO NOT modify interface
         plen  <= rdv_p2 && (rdk_p2 == lastk || (rdk_p2 == lastk + 3'd1 && rdk_p2 != 3'd0 && lastl + plc >= 24));
     end
     reg  [7:0]  pl_sel, pl_nn;
+    assign      pl_cw = plen ? pl_sel : pl_c;
     integer     pk2;
     always @* begin
         pl_sel = 8'd0;
@@ -724,9 +728,9 @@ module SCE (                // DO NOT modify interface
         a_Rm_n   = pre_ph ? {1'b0, nR} - 5'd2 : slot_end ? n_Rm   : a_Rm;
         a_wst_n  = pre_ph ? {1'b0, nR} - 5'd2 : slot_end ? n_wst  : a_wst;
         a_wend_n = pre_ph ? {1'b0, nR} - 5'd2 : slot_end ? n_wend : a_wend;
-        a_wpre_n = pre_ph ? {1'b0, nR} - 5'd1 : slot_end ? n_wpre : a_wpre;
-        a_se_n   = pre_ph ? {1'b0, nR}        : slot_end ? n_se   : a_se;
-        a_dko_n  = pre_ph ? 5'd1 - {1'b0, nR} : slot_end ? n_dko  : a_dko;
+        a_wpre_n = pre_ph ? {1'b0, nR} - 5'd2 : slot_end ? n_wpre : a_wpre;
+        a_se_n   = pre_ph ? {1'b0, nR} - 5'd1 : slot_end ? n_se   : a_se;
+        a_dko_n  = pre_ph ? 5'd2 - {1'b0, nR} : slot_end ? n_dko  : a_dko;
         a_pre_n  = pre_ph ? 1'b1              : slot_end ? n_pre  : a_pre;
     end
     // next-phase flags from the one-hot so and flops (== st_n == S_*, checked under SCE_DBG); pnq = (p == nseam), registered from p's next value
@@ -779,7 +783,7 @@ module SCE (                // DO NOT modify interface
             wkN <= seN ? n_wko[2:0] : wkN + 3'd1;
             if (pre_n) begin
                 aN_Rm <= nR5_n - 5'd2; aN_rot <= nR5_n - 5'd3; aN_wst <= nR5_n - 5'd2; aN_wend <= nR5_n - 5'd2;
-                aN_wpre <= nR5_n - 5'd1; aN_se <= nR5_n; aN_dko <= 5'd1 - nR5_n; aN_wko <= 3'd0; aN_wsel <= 1'b0; aN_pre <= 1'b1;
+                aN_wpre <= nR5_n - 5'd2; aN_se <= nR5_n - 5'd1; aN_dko <= 5'd2 - nR5_n; aN_wko <= 3'd0; aN_wsel <= 1'b0; aN_pre <= 1'b1;
             end else if (seN) begin
                 aN_Rm <= n_Rm; aN_rot <= n_rot; aN_wst <= n_wst; aN_wend <= n_wend; aN_wpre <= n_wpre; aN_se <= n_se;
                 aN_dko <= n_dko; aN_wko <= n_wko[2:0]; aN_wsel <= n_wsel; aN_pre <= n_pre;
@@ -802,9 +806,9 @@ module SCE (                // DO NOT modify interface
             V_prd[jv] <= n_pre && (jv >= n_wpre);
             V_wr[jv]  <= (jv >= n_wst) && (jv < n_wend);
             V_rot[jv] <= (jv == n_rot);
-            P_se[jv]  <= (jv >= nR5_n);
+            P_se[jv]  <= (jv + 1 >= nR5_n);
             P_tlr[jv] <= (jv + 2 < nR5_n);
-            P_prd[jv] <= (jv + 1 >= nR5_n);
+            P_prd[jv] <= (jv + 2 >= nR5_n);
             P_rot[jv] <= (jv + 3 == nR5_n);
             CPM[jv]   <= (jv < nCL);
         end
@@ -982,15 +986,15 @@ module SCE (                // DO NOT modify interface
             n_rot  <= B_Rm - 5'd1;
             n_wst  <= B_wst;
             n_wend <= B_wend;
-            n_wpre <= (B_Wn == 5'd0) ? B_wend + 5'd1 : B_wend;
-            n_se   <= B_ls ? {1'b0, nC} : ((B_Wn == 5'd0) ? B_wend + 5'd1 : B_wend) + 5'd1;
-            n_dko  <= 5'd0 - ((B_Wn == 5'd0) ? B_wend + 5'd1 : B_wend);
+            n_wpre <= B_wend;
+            n_se   <= B_ls ? {1'b0, nC} : B_wend + 5'd1;
+            n_dko  <= 5'd0 - B_wend;
             n_wko  <= {1'b0, knx} - B_wst;
             n_wsel <= ({1'b0, knx} == B_wst);
             n_pre  <= B_pre;
             if (st == S_PRE) begin          // slot 0: no write-back
                 a_Rm <= {1'b0, nR} - 5'd2; a_rot <= {1'b0, nR} - 5'd3; a_wst <= {1'b0, nR} - 5'd2; a_wend <= {1'b0, nR} - 5'd2;
-                a_wpre <= {1'b0, nR} - 5'd1; a_se <= {1'b0, nR}; a_dko <= 5'd1 - {1'b0, nR}; a_wko <= 5'd0; a_wsel <= 1'b0; a_pre <= 1'b1;
+                a_wpre <= {1'b0, nR} - 5'd2; a_se <= {1'b0, nR} - 5'd1; a_dko <= 5'd2 - {1'b0, nR}; a_wko <= 5'd0; a_wsel <= 1'b0; a_pre <= 1'b1;
             end else if (slot_end) begin
                 a_Rm <= n_Rm; a_rot <= n_rot; a_wst <= n_wst; a_wend <= n_wend; a_wpre <= n_wpre; a_se <= n_se;
                 a_dko <= n_dko; a_wko <= n_wko; a_wsel <= n_wsel; a_pre <= n_pre;
