@@ -161,8 +161,7 @@ module SCE (                // DO NOT modify interface
     wire [8*NL-1:0] th0 = tins({th[2], th[1], th[0]}, bcol, pins);
     wire        out_rowend = (st == S_OUT) && rbusy && (rt == nR);
 
-    reg  [23:0] olR, shR, mxR, cpR;          // prv selects per 8 bytes (j / 8): out_load, out_sh4, out_mix, cp_en && chunk t
-    reg  [1:0]  rmR [0:23];                  // rem[1:0] for out_mix, per 8 bytes
+    reg  [23:0] cpR;                         // prv load per 8 bytes (j / 8): cp_en && chunk t, or (S_OUT) the output row load
     reg  [15:0] tupR, rotR;                  // T push (tup) / rotate (not tup), per 8 rows
 
     // S_PREP constants, precomputed during S_BT from the values w_img / pend take at bt_done (stable for >= 127 cycles before it)
@@ -514,16 +513,34 @@ module SCE (                // DO NOT modify interface
     end
 
     // ------------------------------------------------------------------ output word
-    reg  [31:0] mixw;
+    // The row being output stays in prv (loaded from nb like a DP chunk copy) and is read 4 aligned bytes per cycle through
+    // pw (tsR = word one-hot in S_OUT). The row's bytes pos.. sit in oC (aligned word pos / 4) and oR (the next one); the
+    // output word is {oC, oR} shifted by oh = pos % 4 (fixed per row). The two leading words of a row come straight from nb.
+    reg  [31:0] mixw, ow;
     reg  [7:0]  mb;
-    integer x0, x1;
+    reg  [7:0]  oC [0:3], oR [0:3], oP [0:3];
+    reg  [1:0]  oh;
+    reg  [5:0]  oidx;                       // aligned prv word read this cycle (tsR)
+    reg  [5:0]  oidx_n;
+    integer x0, x1, x2;
 
     always @* begin
         for (x0 = 0; x0 < 4; x0 = x0 + 1) begin
-            mb = prv[x0];
+            oP[x0] = 8'd0;
+            for (x1 = 0; x1 < 6; x1 = x1 + 1) oP[x0] = oP[x0] | pw[4*x1 + x0];
+        end
+        for (x0 = 0; x0 < 4; x0 = x0 + 1) begin
+            mb = (x0 + oh < 4) ? oC[(x0 + oh) % 4] : oR[(x0 + oh) % 4];
+            ow[31 - 8*x0 -: 8] = mb;
             for (x1 = 0; x1 < 4; x1 = x1 + 1)
                 if (x0 >= rem[1:0] && x0 - rem[1:0] == x1) mb = nb[x1];
             mixw[31 - 8*x0 -: 8] = mb;
+        end
+        oidx_n = oidx;
+        if (st == S_OUT) begin
+            if (!cur_vld) begin if (nb_full) oidx_n = 6'd2; end
+            else if (rem >= 8'd4) oidx_n = oidx + 6'd1;
+            else if (nb_full) oidx_n = (rem[1:0] == 2'd0) ? 6'd3 : 6'd2;
         end
     end
 
@@ -680,8 +697,25 @@ module SCE (                // DO NOT modify interface
         if (st == S_BT && dec) begin bc <= nc; bl <= bl_n; bcol <= ncol; end
         in_d  <= i_in_data;
         if (st == S_OUT && cur_vld) begin
-            if (rem >= 8'd4) od <= {prv[0], prv[1], prv[2], prv[3]};
+            if (rem >= 8'd4) od <= ow;
             else if (nb_full) od <= mixw;
+        end
+        // output gearbox (see output word)
+        if (rq_c) begin oidx <= 6'd0; oh <= 2'd0; end
+        else begin
+            oidx <= oidx_n;
+            if (st == S_OUT) begin
+                if (!cur_vld) begin
+                    if (nb_full) begin oh <= 2'd0; for (x2 = 0; x2 < 4; x2 = x2 + 1) begin oC[x2] <= nb[x2]; oR[x2] <= nb[4 + x2]; end end
+                end else if (rem >= 8'd4) begin
+                    for (x2 = 0; x2 < 4; x2 = x2 + 1) begin oC[x2] <= oR[x2]; oR[x2] <= oP[x2]; end
+                end else if (nb_full) begin
+                    oh <= 2'd0 - rem[1:0];
+                    for (x2 = 0; x2 < 4; x2 = x2 + 1)
+                        if (rem[1:0] == 2'd0) begin oC[x2] <= nb[4 + x2]; oR[x2] <= nb[8 + x2]; end
+                        else                  begin oC[x2] <= nb[x2];     oR[x2] <= nb[4 + x2]; end
+                end
+            end
         end
     end
 
@@ -873,14 +907,10 @@ module SCE (                // DO NOT modify interface
             for (k0 = 0; k0 < 16; k0 = k0 + 1) rotR[k0] <= rot_pre[k0 / 2];
         end
         if (rqx[3]) begin
-            olR <= 24'd0; shR <= 24'd0; mxR <= 24'd0; cpR <= 24'd0;
+            cpR <= 24'd0;
         end else begin
-            olR <= {24{out_n && !cv_n && nbf_n}};
-            shR <= {24{out_n && cv_n && (rem_n >= 8'd4)}};
-            mxR <= {24{out_n && cv_n && (rem_n < 8'd4) && nbf_n}};
-            for (k0 = 0; k0 < 24; k0 = k0 + 1) cpR[k0] <= cp_n && (tN[2:0] == k0 / 3);
+            for (k0 = 0; k0 < 24; k0 = k0 + 1) cpR[k0] <= (cp_n && (tN[2:0] == k0 / 3)) || (out_n && nbf_n && (!cv_n || rem_n < 8'd4));
         end
-        for (k0 = 0; k0 < 24; k0 = k0 + 1) rmR[k0] <= rem_n[1:0];
         if (rqx[4]) begin
             ldw <= 48'd0; inqR <= 6'd0; fxs <= 7'd0; inpos <= 47'd1; irl <= 1'b0;
         end else begin
@@ -893,7 +923,7 @@ module SCE (                // DO NOT modify interface
         end
         if (rqx[5]) lwR <= 48'd0;
         else lwR <= {48{s1v}};
-        for (k0 = 0; k0 < 56; k0 = k0 + 1) tsR[k0] <= (tN[2:0] == k0 / 7);
+        for (k0 = 0; k0 < 56; k0 = k0 + 1) tsR[k0] <= out_n ? (k0 % 7 != 6 && oidx_n == 6 * (k0 / 7) + k0 % 7) : (tN[2:0] == k0 / 7);
         for (k0 = 0; k0 < 24; k0 = k0 + 1) begin
             rpz[k0]  <= (tN[2:0] == lastk) && lm_eq[k0];
             aRm[k0]  <= (qak == lastk) && lm_eq[k0];
@@ -932,15 +962,12 @@ module SCE (                // DO NOT modify interface
         if (so != (10'd1 << st) || se_r != (r_dp && t >= a_se) || se_d != se_r || frd != r_rd || fwr != r_wr || finR != {7{st == S_IN}}) cbad = 1'b1;
         if (r_rd && rdA != r_ra) cbad = 1'b1;
         if (r_wr && (wra != {si[6:0] - 7'd1, r_wk[2:0]})) cbad = 1'b1;
-        if (olR != {24{(st == S_OUT) && !cur_vld && nb_full}} || shR != {24{(st == S_OUT) && cur_vld && (rem >= 8'd4)}} ||
-            mxR != {24{(st == S_OUT) && cur_vld && (rem < 8'd4) && nb_full}}) cbad = 1'b1;
         if ((in_v && st == S_IN) && rdv_d) cbad = 1'b1;
-        if (olR[0] && rdv_d) cbad = 1'b1;
+        if ((st == S_OUT) && nb_full && (!cur_vld || rem < 8'd4) && rdv_d) cbad = 1'b1;
         if (st == S_PREP && (pp_wn != w_img - {5'd0, pend} || pp_wl != pp_wn - 8'd1 || pp_nR != nck(w_img) || pp_nC != nck(pp_wn) ||
             {1'b0, pp_lk, 4'd0} + {2'd0, pp_lk, 3'd0} + {4'd0, pp_ll} != {1'b0, pp_wl} || pp_ll >= 8'd24)) cbad = 1'b1;
         for (kd = 0; kd < 24; kd = kd + 1) begin
-            if (cpR[kd] != (r_cp && t[2:0] == kd / 3)) cbad = 1'b1;
-            if (mxR[kd] && rmR[kd] != rem[1:0]) cbad = 1'b1;
+            if (cpR[kd] != ((r_cp && t[2:0] == kd / 3) || ((st == S_OUT) && nb_full && (!cur_vld || rem < 8'd4)))) cbad = 1'b1;
             if (q0v && rpz[kd] != ((t[2:0] == lastk) && lm_eq[kd])) cbad = 1'b1;
             if (s1v && aRm[kd] != (s1k == lastk && lm_eq[kd])) cbad = 1'b1;
             if (s2v && padm[kd] != (s2k == lastk && lm_gt[kd])) cbad = 1'b1;
@@ -952,7 +979,7 @@ module SCE (                // DO NOT modify interface
             if (lwR[kd] != s2v) cbad = 1'b1;
         end
         for (kd = 0; kd < 56; kd = kd + 1) begin
-            if (tsR[kd] != (t[2:0] == kd / 7)) cbad = 1'b1;
+            if (tsR[kd] != ((st == S_OUT) ? (kd % 7 != 6 && oidx == 6 * (kd / 7) + kd % 7) : (t[2:0] == kd / 7))) cbad = 1'b1;
         end
         if (s1v && aL0 != (s1k != 3'd0)) cbad = 1'b1;
         if (rotR != {16{(r_dp && !si[7] && t == a_rot) || (st == S_OUT && rbusy && rt == nR)}}) cbad = 1'b1;
@@ -1064,16 +1091,9 @@ module SCE (                // DO NOT modify interface
         for (j0 = 0; j0 < 192; j0 = j0 + 1) if (lwR[6*(j0 / 24) + (j0 % 24) / 4]) ML[j0] <= (j0 < 24) ? bs2[j0] : ML[j0 - 24];
         for (j0 = 0; j0 < 192; j0 = j0 + 1) begin
             nb[j0] <= nb_n[j0];
-            if (cpR[j0 / 8]) prv[j0] <= (j0 < 4) ? hd[j0] : nb[j0];   // old row chunk moves to prv as it is consumed
-            else if (olR[j0 / 8]) prv[j0] <= nb[j0];                        // no read lands in the load cycle (rbusy restarts after it)
-            else if (shR[j0 / 8]) prv[j0] <= prv[(j0 + 4) % 192];
-            else if (mxR[j0 / 8])
-                case (rmR[j0 / 8])
-                    2'd0: prv[j0] <= nb[(j0 + 4) % 192];
-                    2'd1: prv[j0] <= nb[(j0 + 3) % 192];
-                    2'd2: prv[j0] <= nb[(j0 + 2) % 192];
-                    2'd3: prv[j0] <= nb[(j0 + 1) % 192];
-                endcase
+            // old row chunk moves to prv as it is consumed; S_OUT: the output row load (bytes 0..7 are never read from prv there,
+            // no read lands in the load cycle: rbusy restarts after it)
+            if (cpR[j0 / 8]) prv[j0] <= (j0 < 4) ? hd[j0] : nb[j0];
         end
         if (se_d || isw) begin
             for (j0 = 0; j0 < 4; j0 = j0 + 1) hd[j0] <= nb[j0];
