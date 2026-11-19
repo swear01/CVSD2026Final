@@ -1,6 +1,6 @@
 // Seam Carving Engine, architecture v1 (see final/NOTES.md).
 // Image: 24 banks of 1024x8, column j -> bank j%24, address row*8 + j/24.
-// Back pointers: 6 banks of 1024x8, 2 bits per cell (0 = up, 1 = left, 2 = right), same address map.
+// Back pointers: 5 banks of 1024x8, base-3: 3 cells (trits 0 = up, 1 = left, 2 = right) per 5 bits, same address map.
 // One DP pass per seam, one "slot" per row i:
 //   - read row i, dropping the previous seam's pixel on the fly into nb
 //   - write the compacted row i-1 (prv) back from the seam chunk onwards
@@ -65,17 +65,18 @@ module SCE (                // DO NOT modify interface
     reg  [7:0]  bcol;
     reg         iss;            // backtrace: still issuing pointer reads
     reg  [6:0]  ra;             // next row to issue (always in chunk bc until a decode crosses a chunk boundary)
-    reg         tv0, tv1, tv2;  // tags of the three pointer-read stages (address reg / SRAM Q / pqr)
-    reg  [6:0]  tr0, tr1, tr2;
+    reg         tv0, tv1, tv2, tv3;  // tags of the four pointer-read stages (address reg / SRAM Q / pqr / isL+isR)
+    reg  [6:0]  tr0, tr1, tr2, tr3;
     reg         rdv_p1, rdv_p2, rdv_d;          // read issued 3 cycles ago (pin flop, SRAM, iqr)
     reg  [2:0]  rdk_p1, rdk_p2, rdk_d;
     reg         q0v, qbv, qav, s1v, s2v, s3v;
-    reg  [2:0]  q0k, qbk, qak, s1k, s2k;
+    reg  [2:0]  q0k, qbk, qak, s1k, s2k, s3k;
     reg  [6:0]  q0row, qbrow, qarow, s1row, s2row, s3row;
     reg  [9:0]  pa_r [0:1];     // pointer SRAM pins, all registered, one copy per group of 3 macros
     reg         pcen_r [0:1], pwen_r [0:1];
-    reg  [47:0] pqr;
-    reg  [47:0] pd;
+    reg  [39:0] pqr;
+    reg  [39:0] pd;             // packed write data (from dirr, one stage after dir_n)
+    reg  [47:0] dirr;           // dir_n registered (s3), 2 bits per lane
     reg  [31:0] od;
     reg  [31:0] in_d;           // input registered once: the testbench drives on the clock edge
     reg         in_v;
@@ -210,31 +211,41 @@ module SCE (                // DO NOT modify interface
     endgenerate
 
     // ------------------------------------------------------------------ back-pointer SRAM
-    // Pins are flops (pa_r/pcen_r/pwen_r/pd) and Q goes straight into pqr. The backtrace issues one row per cycle with the
-    // chunk assumed unchanged (bc); a decode that crosses a chunk boundary (lane 0 going L / lane 23 going R) flushes the
-    // two reads in flight and re-issues the next row at the right chunk.
-    wire [47:0] pq;
+    // Pins are flops (pa_r/pcen_r/pwen_r/pd) and Q goes straight into pqr; the trits of pqr are decoded into the registered
+    // per-lane isL/isR. The backtrace issues one row per cycle with the chunk assumed unchanged (bc); a decode that crosses
+    // a chunk boundary (lane 0 going L / lane 23 going R) flushes the three reads in flight and re-issues the next row at
+    // the right chunk. Write side: dir_n -> dirr (s3) -> pd packed (pins, s4), so writes are one cycle after s3.
+    wire [39:0] pq;
     reg  [23:0] isL, isR, bl_n;
     reg         lft, rgt;
     wire [7:0]  bcm = bcol - 8'd1, bcp = bcol + 8'd1;
     integer r0, pg;
 
     wire        bt     = so[S_BT];
-    wire        dec    = bt && tv2;
+    wire        dec    = bt && tv3;
     wire        xl     = bl[0]  && isL[0];
     wire        xr     = bl[23] && isR[23];
-    wire        flush  = dec && (tr2 != 7'd1) && (xl || xr);    // rows 127..1 are read, row 1 decodes the column of row 0
-    wire        bt_done = dec && (tr2 == 7'd1);
+    wire        flush  = dec && (tr3 != 7'd1) && (xl || xr);    // rows 127..1 are read, row 1 decodes the column of row 0
+    wire        bt_done = dec && (tr3 == 7'd1);
     wire [2:0]  nc     = bc - {2'd0, xl} + {2'd0, xr};
     wire        issue  = bt && (flush || iss);
-    wire [6:0]  row_i  = flush ? tr2 - 7'd1 : ra;
+    wire [6:0]  row_i  = flush ? tr3 - 7'd1 : ra;
     wire [2:0]  chk_i  = flush ? nc : bc;
 
-    always @* begin                         // decode lane bl of the registered pointer chunk
+    function [1:0] trit;                    // trit ps (0..2) of a 5-bit base-3 group v = d0 + 3 d1 + 9 d2
+        input [4:0] v; input [1:0] ps;
+        case (ps)
+            2'd0:    trit = v % 5'd3;
+            2'd1:    trit = (v / 5'd3) % 5'd3;
+            default: trit = v / 5'd9;
+        endcase
+    endfunction
+    always @(posedge i_clk)                 // unpack stage: pqr -> per-lane direction flags
         for (r0 = 0; r0 < 24; r0 = r0 + 1) begin
-            isL[r0] = (pqr[2*r0 +: 2] == 2'd1);
-            isR[r0] = (pqr[2*r0 +: 2] == 2'd2);
+            isL[r0] <= (trit(pqr[5*(r0 / 3) +: 5], r0 % 3) == 2'd1);
+            isR[r0] <= (trit(pqr[5*(r0 / 3) +: 5], r0 % 3) == 2'd2);
         end
+    always @* begin                         // decode lane bl of the registered direction flags
         lft  = (bl & isL) != 24'd0;
         rgt  = (bl & isR) != 24'd0;
         bl_n = lft ? {bl[0], bl[23:1]} : rgt ? {bl[22:0], bl[23]} : bl;
@@ -244,14 +255,14 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) begin
         pqr    <= pq;
         for (pg = 0; pg < 2; pg = pg + 1) begin
-            pa_r[pg]   <= bt ? {row_i, chk_i} : {s2row, s2k};
-            pcen_r[pg] <= bt ? !issue : !s2v;
-            pwen_r[pg] <= bt ? 1'b1   : !s2v;
+            pa_r[pg]   <= bt ? {row_i, chk_i} : {s3row, s3k};
+            pcen_r[pg] <= bt ? !issue : !s3v;
+            pwen_r[pg] <= bt ? 1'b1   : !s3v;
         end
     end
 
     generate
-        for (g = 0; g < 6; g = g + 1) begin : G_PTR
+        for (g = 0; g < 5; g = g + 1) begin : G_PTR
             sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), .CLK(i_clk), .CEN(pcen_r[g / 3]), .WEN(pwen_r[g / 3]), .A(pa_r[g / 3]), .D(pd[8*g +: 8]));
         end
     endgenerate
@@ -520,7 +531,7 @@ module SCE (                // DO NOT modify interface
             st <= S_IN; nseam <= 8'd0;
             ir <= 7'd0; ic <= 3'd0; il <= 3'd0;
             w_img <= 8'd188; pend <= 3'd0; pins <= 3'd0; wrp <= 1'b0; iss <= 1'b0; ra <= 7'd0;
-            tv0 <= 1'b0; tv1 <= 1'b0; tv2 <= 1'b0;
+            tv0 <= 1'b0; tv1 <= 1'b0; tv2 <= 1'b0; tv3 <= 1'b0;
             si <= 8'd0; t <= 5'd8; isw <= 1'b0;
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; nb_full <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
@@ -537,6 +548,7 @@ module SCE (                // DO NOT modify interface
             tv0   <= issue;
             tv1   <= tv0 && !flush;
             tv2   <= tv1 && !flush;
+            tv3   <= tv2 && !flush;
             if (issue) begin ra <= row_i - 7'd1; iss <= (row_i != 7'd1); end
             avp   <= {avp[5:0], so[S_ARG]};
             // running minima of the chunk winners (even / odd chunks), see argmin
@@ -592,7 +604,7 @@ module SCE (                // DO NOT modify interface
                 end
                 S_BT: begin
 `ifdef SCE_DBG
-                    if (dec) $display("SEAM p=%0d row=%0d col=%0d", p, tr2, ncol);
+                    if (dec) $display("SEAM p=%0d row=%0d col=%0d", p, tr3, ncol);
 `endif
                     if (bt_done) begin if (wrp) w_img <= wdp; pend <= (wrp ? 3'd0 : pend) + 3'd1; st <= S_PREP; end
                 end
@@ -641,10 +653,12 @@ module SCE (                // DO NOT modify interface
         s2oh  <= s1oh;
         s2row <= s1row;
         s3row <= s2row;
+        s3k   <= s2k;
         s3oh  <= s2v ? s2oh : 8'd0;
         tr0   <= row_i;
         tr1   <= tr0;
         tr2   <= tr1;
+        tr3   <= tr2;
         if (st == S_DRN) begin
             bc   <= (mlt || (meq && mkl)) ? kO : kE;
             bl   <= 24'd1 << ((mlt || (meq && mkl)) ? iO : iE);
@@ -897,8 +911,9 @@ module SCE (                // DO NOT modify interface
             s1ur[j0] <= dUR[j0];
             s1e[j0]  <= {1'b0, dUR[j0]} - {1'b0, dUL[j0]};
         end
-        for (j0 = 0; j0 < 24; j0 = j0 + 1)          // 2 bits per cell, 6 banks
-            pd[2*j0 +: 2] <= dir_n[j0];
+        for (j0 = 0; j0 < 24; j0 = j0 + 1) dirr[2*j0 +: 2] <= dir_n[j0];
+        for (j0 = 0; j0 < 8; j0 = j0 + 1)           // 3 trits per 5 bits, 5 banks (padding lanes are 0 in dir_n)
+            pd[5*j0 +: 5] <= {3'd0, dirr[6*j0 +: 2]} + 5'd3 * {3'd0, dirr[6*j0 + 2 +: 2]} + 5'd9 * {3'd0, dirr[6*j0 + 4 +: 2]};
         // argmin stages (see argmin)
         for (j0 = 0; j0 < 6; j0 = j0 + 1) begin
             f4[j0] <= {mwr[4*j0 + 3] < mwr[4*j0 + 2], mwr[4*j0 + 3] < mwr[4*j0 + 1], mwr[4*j0 + 2] < mwr[4*j0 + 1],
