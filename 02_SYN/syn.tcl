@@ -4,6 +4,7 @@ set search_path       ". /path/to/cell_library/SynopsysDC/db /path/to/cell_libra
 # [course template lines removed]
 link
 
+set enable_recovery_removal_arcs true ;# time the rq_p -> p/dn async reset release
 # [course template lines removed]
 if {[info exists ::env(EXTRA_SDC)] && $::env(EXTRA_SDC) ne ""} { source -echo $::env(EXTRA_SDC) } ;# diagnostics only (tools/syn.sh EXTRA_SDC=...)
 

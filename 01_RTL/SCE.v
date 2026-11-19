@@ -521,9 +521,13 @@ module SCE (                // DO NOT modify interface
     end
 
     // p / dn: async reset so the gate netlist clears every bit (a sync reset gets merged into
-    // the incrementer as x^x, which 3-valued gate sim leaves X and spreads into st)
-    always @(posedge i_clk or posedge i_rst) begin
-        if (i_rst) begin p <= 6'd0; dn <= 4'd0; end
+    // the incrementer as x^x, which 3-valued gate sim leaves X and spreads into st).
+    // The async reset comes from a flop (rq_p), not the port: its release is then a timed flop-to-RN
+    // recovery/removal path instead of a race between the port edge and the propagated clock.
+    reg rq_p;
+    always @(posedge i_clk) rq_p <= i_rst;
+    always @(posedge i_clk or posedge rq_p) begin
+        if (rq_p) begin p <= 6'd0; dn <= 4'd0; end
         else begin
             if (st == S_ARG) dn <= 4'd0;
             else if (st == S_DRN) dn <= dn + 4'd1;
@@ -531,7 +535,7 @@ module SCE (                // DO NOT modify interface
         end
     end
 
-    // registered reset copies (i_rst arrives late: input delay 1.0); the async p/dn block keeps i_rst
+    // registered reset copies (i_rst arrives late: input delay 1.0)
     reg rq_c, rq_s, rq_k;
     // synopsys sync_set_reset "rq_c, rq_s, rq_k"
     // (DC keeps these resets in front of D: otherwise a rebuilt hold mux, e.g. rem[2] ? a : b with a == b, keeps the power-up X in gate sim)
