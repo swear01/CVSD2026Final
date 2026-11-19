@@ -417,7 +417,8 @@ module SCE (                // DO NOT modify interface
     // ------------------------------------------------------------------ nb fill with on-the-fly seam removal
     // out[O] = stored[O + cnt(O)], cnt(O) = #{i: th[i] <= O}; lane c of chunk rdk_d is output O = 24 rdk_d + c.
     // Sources past lane 23 belong to the next chunk and are patched into lanes 24-NL..23 when that chunk is read.
-    reg  [7:0]  cq [0:23];
+    reg  [7:0]  cq [0:23];                  // chunk to load into nb: SRAM read (seams removed) or, in S_IN, the input word
+    reg  [5:0]  inqR;                       // in_v && st == S_IN, per 4 lanes of cq
     reg  [7:0]  fixq [0:NL-1];
     reg         fixv [0:NL-1];
     wire [7:0]  qbase = {rdk_p1, 4'd0} + {1'b0, rdk_p1, 3'd0};   // chunk issued one cycle ago
@@ -457,6 +458,7 @@ module SCE (                // DO NOT modify interface
             cq[c0] = iqr[8*23 +: 8];
             for (ci = 0; ci <= NL; ci = ci + 1)
                 if (cn_r[c0] == ci && c0 + ci <= 23) cq[c0] = iqr[8*(c0 + ci) +: 8];
+            if (inqR[c0 / 4]) cq[c0] = in_d[31 - 8*(c0 % 4) -: 8];   // S_IN: the input word (no SRAM read lands then)
         end
         for (cm = 0; cm < NL; cm = cm + 1) begin
             fixq[cm] = 8'd0;
@@ -467,15 +469,14 @@ module SCE (                // DO NOT modify interface
     end
 
     reg  [7:0]  nb_n [0:191];               // nb after this edge: the last chunk read is forwarded into cur
-    reg  [47:0] inw;                        // in_v && st == S_IN && ic == j / 24 && il == (j % 24) / 4, per 4 bytes: [j / 4]
-    reg  [23:0] ldR;                        // rdv_d && rdk_d == j / 24, per 8 bytes: [j / 8]
+    reg  [47:0] ldw;                        // load cq into nb byte j, per 4 bytes [j / 4]: input word (in_v && st == S_IN && ic == j / 24 &&
+                                            // il == (j % 24) / 4) or SRAM read (rdv_d && rdk_d == j / 24)
     reg  [6:0]  fxs;                        // rdv_d && rdk_d == k + 1 (fix lanes 21..23 of chunk k)
     integer c1i;
     always @* begin
         for (c1i = 0; c1i < 192; c1i = c1i + 1) begin
             nb_n[c1i] = nb[c1i];
-            if (inw[c1i / 4]) nb_n[c1i] = in_d[31 - 8*(c1i % 4) -: 8];
-            else if (ldR[c1i / 8]) nb_n[c1i] = cq[c1i % 24];
+            if (ldw[c1i / 4]) nb_n[c1i] = cq[c1i % 24];
             else if (c1i % 24 >= 24 - NL && c1i / 24 < 7 && fxs[(c1i / 24) % 7] && fixv[c1i % 24 - (24 - NL)]) nb_n[c1i] = fixq[c1i % 24 - (24 - NL)];
         end
     end
@@ -877,13 +878,13 @@ module SCE (                // DO NOT modify interface
         end
         for (k0 = 0; k0 < 24; k0 = k0 + 1) rmR[k0] <= rem_n[1:0];
         if (rqx[4]) begin
-            inw <= 48'd0; ldR <= 24'd0; fxs <= 7'd0; inpos <= 47'd1; irl <= 1'b0;
+            ldw <= 48'd0; inqR <= 6'd0; fxs <= 7'd0; inpos <= 47'd1; irl <= 1'b0;
         end else begin
-            for (k0 = 0; k0 < 47; k0 = k0 + 1) inw[k0] <= i_in_valid && (in_n && inpos_n[k0]);
-            inw[47] <= 1'b0;
+            for (k0 = 0; k0 < 48; k0 = k0 + 1)
+                ldw[k0] <= (i_in_valid && in_n && (k0 < 47) && inpos_n[k0 % 47]) || (rdv_p2 && (rdk_p2 == k0 / 6));
+            inqR <= {6{i_in_valid && in_n}};
             if (so[S_IN]) inpos <= inpos_n;
             irl <= (ir == 7'd127);
-            for (k0 = 0; k0 < 24; k0 = k0 + 1) ldR[k0] <= rdv_p2 && (rdk_p2 == k0 / 3);
             for (k0 = 0; k0 < 7; k0 = k0 + 1)  fxs[k0] <= rdv_p2 && (rdk_p2 == k0 + 1);
         end
         if (rqx[5]) lwR <= 48'd0;
@@ -936,7 +937,6 @@ module SCE (                // DO NOT modify interface
         for (kd = 0; kd < 24; kd = kd + 1) begin
             if (cpR[kd] != (r_cp && t[2:0] == kd / 3)) cbad = 1'b1;
             if (mxR[kd] && rmR[kd] != rem[1:0]) cbad = 1'b1;
-            if (ldR[kd] != (rdv_d && rdk_d == kd / 3)) cbad = 1'b1;
             if (q0v && rpz[kd] != ((t[2:0] == lastk) && lm_eq[kd])) cbad = 1'b1;
             if (s1v && aRm[kd] != (s1k == lastk && lm_eq[kd])) cbad = 1'b1;
             if (s2v && padm[kd] != (s2k == lastk && lm_gt[kd])) cbad = 1'b1;
@@ -944,7 +944,7 @@ module SCE (                // DO NOT modify interface
         for (kd = 0; kd < 7; kd = kd + 1) if (fxs[kd] != (rdv_d && rdk_d == kd + 1)) cbad = 1'b1;
         for (kd = 0; kd < 48; kd = kd + 1) begin
             if (r_wr && (wsR[kd] != (r_wk[2:0] == kd / 6 && r_wnb) || wpR[kd] != (r_wk[2:0] == kd / 6 && !r_wnb))) cbad = 1'b1;
-            if (inw[kd] != (in_v && st == S_IN && ic * 6 + il == kd)) cbad = 1'b1;
+            if (ldw[kd] != ((in_v && st == S_IN && ic * 6 + il == kd) || (rdv_d && rdk_d == kd / 6))) cbad = 1'b1;
             if (lwR[kd] != s2v) cbad = 1'b1;
         end
         for (kd = 0; kd < 56; kd = kd + 1) begin
@@ -953,6 +953,7 @@ module SCE (                // DO NOT modify interface
         if (s1v && aL0 != (s1k != 3'd0)) cbad = 1'b1;
         if (rotR != {16{(r_dp && !si[7] && t == a_rot) || (st == S_OUT && rbusy && rt == nR)}}) cbad = 1'b1;
         if (st == S_IN && inpos != (47'd1 << (ic * 6 + il))) cbad = 1'b1;
+        if (inqR != {6{in_v && st == S_IN}} || (inqR[0] && rdv_d)) cbad = 1'b1;
         if (r_dp && t > 5'd15) cbad = 1'b1;
         if (siN1 != siN[6:0] + 7'd1 || siNm1 != siN[6:0] - 7'd1) cbad = 1'b1;
         if (tN != t_n || siN != si_n || nCL != nC_n || dpL != dp_n || aN_Rm != a_Rm_n || aN_rot != a_rot_n || aN_wst != a_wst_n ||
