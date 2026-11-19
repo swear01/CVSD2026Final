@@ -314,6 +314,8 @@ module SCE (                // DO NOT modify interface
     reg  [15:0] mwn [0:24];
     reg  [7:0]  qaoh, s1oh, s2oh, s3oh;      // one-hot chunk index at qa (0 for row 1: row 0 has M = 0) / s1 / s2 / s3 (0 if not valid)
     reg  [55:0] mwR;                         // qaoh[k], per 4 lanes of mwn: [7k + lane / 4] (lane 24 in group 6)
+    reg  [6:0]  avp;                         // S_ARG read tag: avp[i] = chunk akp[i] is i+1 cycles after its S_ARG cycle
+    reg  [2:0]  akp [0:6];
     wire [7:0]  qaoh_n = avp[0] ? (8'd1 << akp[0]) : (qbrow == 7'd1) ? 8'd0 : (8'd1 << qbk);
     reg  [23:0] amask;                       // argmin read: padding lanes of chunk lastk read as 0xFFFF
     reg         aL0;                         // s2k != 0
@@ -360,8 +362,6 @@ module SCE (                // DO NOT modify interface
     // in the cycle after S_ARG starts); per chunk: mwr -> f4 (pairwise compares in 6 groups of 4) -> w (group winners) -> f6 (pairwise
     // compares of the 6) -> y (chunk winner). Chunk winners alternate between two running minima (even / odd chunks: compare one
     // cycle, update the next), merged in S_DRN (equal values: lower chunk wins).
-    reg  [6:0]  avp;                         // S_ARG read tag: avp[i] = chunk akp[i] is i+1 cycles after its S_ARG cycle
-    reg  [2:0]  akp [0:6];
     reg  [5:0]  f4 [0:5];                    // 01 02 03 12 13 23: later lane strictly less
     reg  [15:0] v1 [0:23];
     reg  [15:0] w4 [0:5];    reg [4:0] w4i [0:5];
@@ -554,7 +554,6 @@ module SCE (                // DO NOT modify interface
             // running minima of the chunk winners (even / odd chunks), see argmin
             if (gE && fE) begin bE <= ycv; iE <= yci; kE <= yck; cE <= ycc; end
             if (gO && fO) begin bO <= ycv; iO <= yci; kO <= yck; cO <= ycc; end
-            end
             ov    <= 1'b0;
             in_v  <= i_in_valid && (st == S_IN);
             isw   <= (st == S_IN) && in_v && ic == 3'd7 && il == 3'd4;
