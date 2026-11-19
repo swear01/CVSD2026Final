@@ -57,7 +57,6 @@ module SCE (                // DO NOT modify interface
     reg         rbusy, nb_full, cur_vld;
     reg  [3:0]  rt;
     reg  [7:0]  rem;
-    reg  [2:0]  ak;
     reg  [3:0]  dn;             // drain counter for the argmin pipeline
     localparam  DN = 4'd9;      // last S_DRN cycle: the merged argmin (bc/bl/bcol) is registered at its end
     reg  [2:0]  bc;
@@ -87,12 +86,13 @@ module SCE (                // DO NOT modify interface
     reg  [7:0]  hd  [0:3];      // bytes 0..3 of the row being computed (nb chunk 0 is overwritten first)
     reg  [7:0]  pl_n, pl_c;     // last pixel of the row being filled / computed
     reg  [7:0]  prv [0:191];
-    reg  [15:0] M   [0:191];
-    reg  [15:0] msave;
+    reg  [14:0] ML  [0:191];    // M line: entry e (lanes 24e..24e+23) = the e-th most recently written chunk. 15 bits: U is always
+                                // legal and dRL <= 255, so M <= 255 r and every candidate <= 32,640 < 15'h7fff
+    reg  [14:0] msave;
     reg  [8*NL-1:0] T [0:127];  // per row: sorted thresholds t_i, out[O] = stored[O + #{t_i <= O}]
-    reg  [7:0]  s1cu [0:23];
-    reg  [8:0]  s1cl [0:23];
-    reg  [8:0]  s1cr [0:23];
+    reg  [7:0]  qcu [0:23];     // qa: cost of U = dRL, of L = dRL + dUL, of R = dRL + dUR
+    reg  [8:0]  qcl [0:23];
+    reg  [8:0]  qcr [0:23];
 
     reg         rdy;            // o_in_ready straight from a flop (== st == S_IN, from the shadow's next state)
     assign o_in_ready  = rdy;
@@ -279,7 +279,6 @@ module SCE (                // DO NOT modify interface
     reg  [55:0] tsR;                        // t[2:0] == e, per 4 lanes: [7e + lane / 4], [7e + 6] = cw[24..25]
     reg  [23:0] rpz;                        // t[2:0] == lastk && lane == lastl (R neighbour wraps to hd[0])
     reg  [7:0]  cs;
-    function [7:0] absn; input [8:0] d; absn = (d[7:0] ^ {8{d[8]}}) + {7'd0, d[8]}; endfunction   // |d| of a 9-bit two's complement diff
     integer e0, e1;
 
     always @* begin
@@ -301,84 +300,76 @@ module SCE (                // DO NOT modify interface
     end
 
     // ------------------------------------------------------------------ DP stage 2a: M neighbours (mux, registered) + cost sums
-    // pipeline: t cw mux -> q0 (Lr/Ur/Rr) -> qb (signed diffs) -> qa (abs diffs; M mux of chunk k) -> s1 (cost sums s1c*, mwr)
-    //   -> s2 (M sums + compare flags) -> s3 (best; M write)
-    // M loop: chunk k of row i is read at qa and written at s3 (3 cycles later); row i+1 reads it at qa one slot later, so a slot must be
-    // >= 3 + 2 cycles (chunk k+1 lane 0 is read by chunk k). Slots are >= nR >= 7 cycles (width >= 188 - 32 = 156 -> nR >= 7).
-    // The compares do not wait for the sums: sL < sU  <=>  mL + dUL - mU < 0,  sR < sU  <=>  mR + dUR - mU < 0,
-    // sR < sL  <=>  mR - mL + (dUR - dUL) < 0 (cl = cu + dUL, cr = cu + dUR), each a sign-only 3-operand sum next to the adders.
-    reg  [15:0] mwr [0:24];                 // M[24k .. 24k+24] (zero for row 1), k = s1k, registered; in S_ARG: chunk akd, padding 0xFFFF
-    reg  [15:0] sU_n [0:23], sL_n [0:23], sR_n [0:23];
-    reg  [15:0] sU_r [0:23], sL_r [0:23], sR_r [0:23];  // s2
-    reg  [23:0] cLU, cRL, cRU;                           // s2: sL < sU, sR < sL, sR < sU
-    reg  [7:0]  s1ul [0:23], s1ur [0:23];                // s1: dUL, dUR
-    reg  [8:0]  s1e  [0:23];                             // s1: dUR - dUL
-    reg  [17:0] tLU, tRU, tRL;
-    reg  [15:0] mwn [0:24];
-    reg  [7:0]  qaoh, s1oh, s2oh, s3oh;      // one-hot chunk index at qa (0 for row 1: row 0 has M = 0) / s1 / s2 / s3 (0 if not valid)
-    reg  [55:0] mwR;                         // qaoh[k], per 4 lanes of mwn: [7k + lane / 4] (lane 24 in group 6)
-    reg  [6:0]  avp;                         // S_ARG read tag: avp[i] = chunk akp[i] is i+1 cycles after its S_ARG cycle
-    reg  [2:0]  akp [0:6];
-    wire [7:0]  qaoh_n = avp[0] ? (8'd1 << akp[0]) : (qbrow == 7'd1) ? 8'd0 : (8'd1 << qbk);
-    reg  [23:0] amask;                       // argmin read: padding lanes of chunk lastk read as 0xFFFF
-    reg         aL0;                         // s2k != 0
-    reg  [23:0] aRm, padm;                   // s2k == lastk && lane == lastl / lane > lastl
+    // pipeline: t cw mux -> q0 (Lr/Ur/Rr) -> qb (signed diffs; M line tap) -> qa (costs qc*, mwr)
+    //   -> s1 (sums sU/sL/sR) -> s2 (min, 2-operand compares; ltl/ltr; M line push) -> s3 (dirr)
+    // M line: every valid chunk is pushed into ML[0] at the end of s2 (the line shifts by one chunk). Chunk k of row i+1, read at qb,
+    // needs chunk k of row i: nC - 1 chunks were issued in between, F of them (the valid ones at qa, s1, s2) not yet pushed, so it is
+    // entry nC - 1 - F (3..7 as nC >= 7, width >= 156) and chunk k+1 is entry nC - 2 - F. Needs a slot >= 3 + 2 cycles (chunk k+1 pushed).
+    reg  [14:0] mwr [0:24];                 // M row i-1, chunks k (24 lanes) and k+1 (lane 0), k = qak, registered (zero for row 1)
+    reg  [14:0] sU_r [0:23], sL_r [0:23], sR_r [0:23];  // s1
+    reg  [14:0] bs2 [0:23];                              // s2: min(sU, sL, sR) = the new M
+    reg  [23:0] ltlr, ltrr;                              // s2: L / R won (masked)
+    reg  [14:0] mwn [0:24];
+    reg  [34:0] tpR;                         // one-hot read tap per group of 4 lanes of mwn: [5g + e - 3] = entry e (lane 24, g = 6:
+                                             // entry e - 1); all 0 for row 1 (row 0 has M = 0)
+    wire [2:0]  tap_n = nC[2:0] - 3'd1 - ({2'd0, qbv} + {2'd0, qav} + {2'd0, s1v});   // in-flight count one cycle ahead (q0)
+    reg         aL0;                         // s1k != 0
+    reg  [23:0] aRm, pad1, padm;             // s1k == lastk && lane == lastl / s1k == lastk && lane > lastl / same at s2
+    reg  [47:0] lwR;                         // s1v (push at the end of s2), per entry and group of 4 lanes of ML: [6e + lane / 4]
     integer     mq;
     reg  [8:0]  dRL9 [0:23], dUL9 [0:23], dUR9 [0:23];  // qb: R-L, U-L, U-R (two's complement)
-    reg  [7:0]  dRL [0:23], dUL [0:23], dUR [0:23];
-    integer f0, f1, h;
+    integer f0, f1;
+
+    function [7:0] absn; input [8:0] d; absn = (d[7:0] ^ {8{d[8]}}) + {7'd0, d[8]}; endfunction   // |d| of a 9-bit two's complement diff
 
     always @* begin
-        for (f1 = 0; f1 < 25; f1 = f1 + 1) mwn[f1] = 16'd0;
-        for (f0 = 0; f0 < 8; f0 = f0 + 1)
-            for (f1 = 0; f1 < 24; f1 = f1 + 1) begin
-                mwn[f1] = mwn[f1] | ({16{mwR[7*f0 + f1 / 4]}} & M[24*f0 + f1]);
-                if (f1 == 0 && f0 != 7) mwn[24] = mwn[24] | ({16{mwR[7*f0 + 6]}} & M[(24*f0 + 24) % 192]);
-            end
-        for (f1 = 0; f1 < 24; f1 = f1 + 1) if (amask[f1]) mwn[f1] = 16'hFFFF;
-        for (h = 0; h < 24; h = h + 1) begin
-            sU_n[h] = mwr[h] + s1cu[h];
-            sL_n[h] = ((h == 0) ? msave : mwr[h - 1]) + s1cl[h];
-            sR_n[h] = mwr[h + 1] + s1cr[h];
+        for (f1 = 0; f1 < 25; f1 = f1 + 1) mwn[f1] = 15'd0;
+        for (f0 = 0; f0 < 5; f0 = f0 + 1) begin
+            for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = mwn[f1] | ({15{tpR[5*(f1 / 4) + f0]}} & ML[24*(f0 + 3) + f1]);
+            mwn[24] = mwn[24] | ({15{tpR[30 + f0]}} & ML[24*(f0 + 2)]);
         end
     end
 
-    // ------------------------------------------------------------------ DP stage 2b: min / direction (s2), M write (s3)
-    reg  [15:0] best_n [0:23], bestr [0:23];
+    // ------------------------------------------------------------------ DP stage 2b: min / direction (s2, M push), dirr (s3)
+    reg  [14:0] best_n [0:23];
+    reg  [23:0] ltl_n, ltr_n;
     reg  [1:0]  dir_n  [0:23];
     integer g2;
 
     reg ltl, ltr, aL, aR;
-    always @* begin                         // min(U, L, R), ties U, L, R, from the registered compares
+    always @* begin                         // min(U, L, R), ties U, L, R, from 2-operand compares of the registered sums
         for (g2 = 0; g2 < 24; g2 = g2 + 1) begin
             aL  = (g2 != 0) || aL0;
             aR  = !aRm[g2];
-            ltl = aL && cLU[g2];
-            ltr = aR && (ltl ? cRL[g2] : cRU[g2]);
+            ltl = aL && (sL_r[g2] < sU_r[g2]);
+            ltr = aR && (ltl ? (sR_r[g2] < sL_r[g2]) : (sR_r[g2] < sU_r[g2]));
+            ltl_n[g2]  = ltl;
+            ltr_n[g2]  = ltr;
             best_n[g2] = ltr ? sR_r[g2] : ltl ? sL_r[g2] : sU_r[g2];
-            dir_n[g2]  = ltr ? 2'd2 : ltl ? 2'd1 : 2'd0;
+            dir_n[g2]  = ltrr[g2] ? 2'd2 : ltlr[g2] ? 2'd1 : 2'd0;
             if (padm[g2]) dir_n[g2] = 2'd0;       // padding lanes (X from the unwritten SRAM cells) (kept: written as defined 0)
         end
     end
 
-    // argmin over the bottom row (leftmost minimum). S_ARG reads chunk ak through the DP M mux one cycle later (the DP's last read is
-    // in the cycle after S_ARG starts); per chunk: mwr -> f4 (pairwise compares in 6 groups of 4) -> w (group winners) -> f6 (pairwise
+    // argmin over the bottom row (leftmost minimum), streamed: each row-127 chunk is reduced as it leaves s2 (the last one in the
+    // second cycle of S_DRN); per chunk: bs2 -> f4 (pairwise compares in 6 groups of 4) -> w (group winners) -> f6 (pairwise
     // compares of the 6) -> y (chunk winner). Chunk winners alternate between two running minima (even / odd chunks: compare one
     // cycle, update the next), merged in S_DRN (equal values: lower chunk wins).
     reg  [5:0]  f4 [0:5];                    // 01 02 03 12 13 23: later lane strictly less
-    reg  [15:0] v1 [0:23];
-    reg  [15:0] w4 [0:5];    reg [4:0] w4i [0:5];
+    reg  [3:0]  bvp;         reg [2:0] bkp [0:3];   // bottom-row chunk tag: bvp[i] / bkp[i] = chunk at f4 + i
+    reg  [14:0] v1 [0:23];
+    reg  [14:0] w4 [0:5];    reg [4:0] w4i [0:5];
     reg  [14:0] f6;                          // pairs (i < j) of w4, row-major
-    reg  [15:0] w6 [0:5];    reg [4:0] w6i [0:5];
-    reg  [15:0] yv;          reg [4:0] yi;
-    reg  [15:0] ycv;         reg [4:0] yci;  reg [2:0] yck;  reg [7:0] ycc;
+    reg  [14:0] w6 [0:5];    reg [4:0] w6i [0:5];
+    reg  [14:0] yv;          reg [4:0] yi;
+    reg  [14:0] ycv;         reg [4:0] yci;  reg [2:0] yck;  reg [7:0] ycc;
     reg         fE, fO, gE, gO;
-    reg  [15:0] bE, bO;      reg [4:0] iE, iO;  reg [2:0] kE, kO;  reg [7:0] cE, cO;
+    reg  [14:0] bE, bO;      reg [4:0] iE, iO;  reg [2:0] kE, kO;  reg [7:0] cE, cO;
     reg         mlt, meq, mkl;
     reg  [3:0]  wsel [0:5];
     reg  [5:0]  ysel;
-    reg  [15:0] w4n [0:5];   reg [4:0] w4in [0:5];
-    reg  [15:0] yvn;         reg [4:0] yin;
+    reg  [14:0] w4n [0:5];   reg [4:0] w4in [0:5];
+    reg  [14:0] yvn;         reg [4:0] yin;
     integer q0, q1, q2;
 
     function integer fidx; input integer i, j; fidx = 5*i - (i*(i-1))/2 + j - i - 1; endfunction   // index of pair (i<j) of 6
@@ -389,7 +380,7 @@ module SCE (                // DO NOT modify interface
             wsel[q0][1] =  f4[q0][0] && !f4[q0][3] && !f4[q0][4];
             wsel[q0][2] =  f4[q0][1] &&  f4[q0][3] && !f4[q0][5];
             wsel[q0][3] =  f4[q0][2] &&  f4[q0][4] &&  f4[q0][5];
-            w4n[q0] = 16'd0; w4in[q0] = 5'd0;
+            w4n[q0] = 15'd0; w4in[q0] = 5'd0;
             for (q1 = 0; q1 < 4; q1 = q1 + 1)
                 if (wsel[q0][q1]) begin w4n[q0] = w4n[q0] | v1[4*q0 + q1]; w4in[q0] = w4in[q0] | (4*q0 + q1); end
         end
@@ -399,7 +390,7 @@ module SCE (                // DO NOT modify interface
                 if (q1 < q0)      ysel[q0] = ysel[q0] &&  f6[fidx(q1, q0)];
                 else if (q1 > q0) ysel[q0] = ysel[q0] && !f6[fidx(q0, q1)];
         end
-        yvn = 16'd0; yin = 5'd0;
+        yvn = 15'd0; yin = 5'd0;
         for (q0 = 0; q0 < 6; q0 = q0 + 1) if (ysel[q0]) begin yvn = yvn | w6[q0]; yin = yin | w6i[q0]; end
     end
 
@@ -517,7 +508,7 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk or posedge i_rst) begin
         if (i_rst) begin p <= 6'd0; dn <= 4'd0; end
         else begin
-            if (st == S_ARG && ak == lastk) dn <= 4'd0;
+            if (st == S_ARG) dn <= 4'd0;
             else if (st == S_DRN) dn <= dn + 4'd1;
             if (bt_done) p <= p + 6'd1;
         end
@@ -539,7 +530,7 @@ module SCE (                // DO NOT modify interface
             si <= 8'd0; t <= 5'd8; isw <= 1'b0;
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; nb_full <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
-            ak <= 3'd0; bE <= 16'hFFFF; bO <= 16'hFFFF; avp <= 7'd0;
+            bE <= 15'h7FFF; bO <= 15'h7FFF;
             rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; q0v <= 1'b0; qbv <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
@@ -554,7 +545,6 @@ module SCE (                // DO NOT modify interface
             tv2   <= tv1 && !flush;
             tv3   <= tv2 && !flush;
             if (issue) begin ra <= row_i - 7'd1; iss <= (row_i != 7'd1); end
-            avp   <= {avp[5:0], so[S_ARG]};
             // running minima of the chunk winners (even / odd chunks), see argmin
             if (gE && fE) begin bE <= ycv; iE <= yci; kE <= yck; cE <= ycc; end
             if (gO && fO) begin bO <= ycv; iO <= yci; kO <= yck; cO <= ycc; end
@@ -573,7 +563,7 @@ module SCE (                // DO NOT modify interface
                         end else il <= il + 3'd1;
                     end
                 end
-                S_TAIL: if (t == {1'b0, nC} && s1v) begin st <= S_ARG; ak <= 3'd0; bE <= 16'hFFFF; bO <= 16'hFFFF; end
+                S_TAIL: if (t == {1'b0, nC} && s1v) st <= S_ARG;
                 S_PREP: begin
                     wdp   <= pp_wn;
                     lastj <= pp_wl;
@@ -587,6 +577,7 @@ module SCE (                // DO NOT modify interface
                     st <= ({2'd0, p} == nseam) ? S_OUT : S_PRE;
                 end
                 S_PRE: begin           // row 0 chunks 0..1 (the first slot's lead)
+                    bE <= 15'h7FFF; bO <= 15'h7FFF;    // argmin minima (row 127 streams in during the last slot)
                     t <= (t == 5'd1) ? 5'd0 : t + 5'd1;
                     if (t == 5'd1) st <= S_DP;
                 end
@@ -594,13 +585,12 @@ module SCE (                // DO NOT modify interface
                     t <= slot_end ? 5'd0 : t + 5'd1;
                     if (slot_end) begin
                         si  <= si + 8'd1;
-                        if (last_slot) begin st <= S_ARG; ak <= 3'd0; bE <= 16'hFFFF; bO <= 16'hFFFF; end
+                        if (last_slot) st <= S_ARG;
                     end
                 end
                 S_ARG: begin
                     pins <= wrp ? 3'd0 : pend;
-                    ak <= ak + 3'd1;
-                    if (ak == lastk) st <= S_DRN;
+                    st <= S_DRN;
                 end
                 S_DRN: begin
                     if (dn == DN) begin st <= S_BT; iss <= 1'b1; ra <= 7'd127; end
@@ -645,19 +635,13 @@ module SCE (                // DO NOT modify interface
         qbrow <= q0row;
         qak   <= qbk;
         qarow <= qbrow;
-        qaoh  <= qaoh_n;
-        for (mq = 0; mq < 56; mq = mq + 1) mwR[mq] <= qaoh_n[mq / 7];
-        for (jc = 0; jc < 24; jc = jc + 1) amask[jc] <= avp[0] && akp[0] == lastk && lm_gt[jc];
-        akp[0] <= ak; for (jc = 1; jc < 7; jc = jc + 1) akp[jc] <= akp[jc - 1];
+        for (mq = 0; mq < 35; mq = mq + 1) tpR[mq] <= (q0row != 7'd1) && (tap_n == mq % 5 + 3);
         s1k   <= qak;
         s1row <= qarow;
-        s1oh  <= 8'd1 << qak;
         s2k   <= s1k;
-        s2oh  <= s1oh;
         s2row <= s1row;
         s3row <= s2row;
         s3k   <= s2k;
-        s3oh  <= s2v ? s2oh : 8'd0;
         tr0   <= row_i;
         tr1   <= tr0;
         tr2   <= tr1;
@@ -701,7 +685,7 @@ module SCE (                // DO NOT modify interface
             end
             S_PRE:  begin t_n = (t == 5'd1) ? 5'd0 : t + 5'd1; if (t == 5'd1) st_n = S_DP; end
             S_DP:   begin t_n = slot_end ? 5'd0 : t + 5'd1; if (slot_end) begin si_n = si + 8'd1; if (last_slot) st_n = S_ARG; end end
-            S_ARG:  if (ak == lastk) st_n = S_DRN;
+            S_ARG:  st_n = S_DRN;
             S_DRN:  if (dn == DN) st_n = S_BT;
             S_BT:   if (bt_done) st_n = S_PREP;
             S_OUT: begin
@@ -837,7 +821,6 @@ module SCE (                // DO NOT modify interface
     wire [6:0] rdr_n = pre_n ? 7'd0 : dpL ? (tlr_n ? siN[6:0] : siN1) : orow_n[6:0];
     wire       ord_n = so[S_OUT] && ((rbusy && rt < nRm1) || (!rbusy && !nb_full && !orow[7]));   // out_n && rb_n && rt_n < nR
     reg        se_d;                       // slot_end copy for hd / pl_c
-    reg  [47:0] m3R;                       // s3v && s3oh[k], per 4 lanes of M: [j / 4]
     integer    k0;
     always @(posedge i_clk) rqx <= {8{i_rst}};
     always @(posedge i_clk) begin
@@ -883,15 +866,16 @@ module SCE (                // DO NOT modify interface
             for (k0 = 0; k0 < 24; k0 = k0 + 1) ldR[k0] <= rdv_p2 && (rdk_p2 == k0 / 3);
             for (k0 = 0; k0 < 7; k0 = k0 + 1)  fxs[k0] <= rdv_p2 && (rdk_p2 == k0 + 1);
         end
-        if (rqx[5]) m3R <= 48'd0;
-        else for (k0 = 0; k0 < 48; k0 = k0 + 1) m3R[k0] <= s2v && s2oh[k0 / 6];
+        if (rqx[5]) lwR <= 48'd0;
+        else lwR <= {48{s1v}};
         for (k0 = 0; k0 < 56; k0 = k0 + 1) tsR[k0] <= (tN[2:0] == k0 / 7);
         for (k0 = 0; k0 < 24; k0 = k0 + 1) begin
             rpz[k0]  <= (tN[2:0] == lastk) && lm_eq[k0];
-            aRm[k0]  <= (s1k == lastk) && lm_eq[k0];
-            padm[k0] <= (s1k == lastk) && lm_gt[k0];
+            aRm[k0]  <= (qak == lastk) && lm_eq[k0];
+            pad1[k0] <= (qak == lastk) && lm_gt[k0];
+            padm[k0] <= pad1[k0];
         end
-        aL0 <= (s1k != 3'd0);
+        aL0 <= (qak != 3'd0);
     end
     always @(posedge i_clk) begin
         seam_q <= i_seam_num;
@@ -934,19 +918,19 @@ module SCE (                // DO NOT modify interface
             if (mxR[kd] && rmR[kd] != rem[1:0]) cbad = 1'b1;
             if (ldR[kd] != (rdv_d && rdk_d == kd / 3)) cbad = 1'b1;
             if (q0v && rpz[kd] != ((t[2:0] == lastk) && lm_eq[kd])) cbad = 1'b1;
-            if (s2v && (aRm[kd] != (s2k == lastk && lm_eq[kd]) || padm[kd] != (s2k == lastk && lm_gt[kd]))) cbad = 1'b1;
+            if (s1v && aRm[kd] != (s1k == lastk && lm_eq[kd])) cbad = 1'b1;
+            if (s2v && padm[kd] != (s2k == lastk && lm_gt[kd])) cbad = 1'b1;
         end
         for (kd = 0; kd < 7; kd = kd + 1) if (fxs[kd] != (rdv_d && rdk_d == kd + 1)) cbad = 1'b1;
         for (kd = 0; kd < 48; kd = kd + 1) begin
             if (r_wr && (wsR[kd] != (r_wk[2:0] == kd / 6 && r_wnb) || wpR[kd] != (r_wk[2:0] == kd / 6 && !r_wnb))) cbad = 1'b1;
             if (inw[kd] != (in_v && st == S_IN && ic * 6 + il == kd)) cbad = 1'b1;
-            if (m3R[kd] != s3oh[kd / 6]) cbad = 1'b1;
+            if (lwR[kd] != s2v) cbad = 1'b1;
         end
         for (kd = 0; kd < 56; kd = kd + 1) begin
             if (tsR[kd] != (t[2:0] == kd / 7)) cbad = 1'b1;
-            if (mwR[kd] != qaoh[kd / 7]) cbad = 1'b1;
         end
-        if (s2v && aL0 != (s2k != 3'd0)) cbad = 1'b1;
+        if (s1v && aL0 != (s1k != 3'd0)) cbad = 1'b1;
         if (rotR != {64{(r_dp && !si[7] && t == a_rot) || (st == S_OUT && rbusy && rt == nR)}}) cbad = 1'b1;
         if (st == S_IN && inpos != (47'd1 << (ic * 6 + il))) cbad = 1'b1;
         if (r_dp && t > 5'd15) cbad = 1'b1;
@@ -1016,45 +1000,37 @@ module SCE (                // DO NOT modify interface
             dRL9[j0] <= {1'b0, Rr[j0]} - {1'b0, Lr[j0]};
             dUL9[j0] <= {1'b0, Ur[j0]} - {1'b0, Lr[j0]};
             dUR9[j0] <= {1'b0, Ur[j0]} - {1'b0, Rr[j0]};
-            dRL[j0] <= absn(dRL9[j0]);
-            dUL[j0] <= absn(dUL9[j0]);
-            dUR[j0] <= absn(dUR9[j0]);
-            s1cu[j0] <= dRL[j0];
-            s1cl[j0] <= {1'b0, dRL[j0]} + {1'b0, dUL[j0]};
-            s1cr[j0] <= {1'b0, dRL[j0]} + {1'b0, dUR[j0]};
-            s1ul[j0] <= dUL[j0];
-            s1ur[j0] <= dUR[j0];
-            s1e[j0]  <= {1'b0, dUR[j0]} - {1'b0, dUL[j0]};
+            qcu[j0] <= absn(dRL9[j0]);
+            qcl[j0] <= {1'b0, absn(dRL9[j0])} + {1'b0, absn(dUL9[j0])};
+            qcr[j0] <= {1'b0, absn(dRL9[j0])} + {1'b0, absn(dUR9[j0])};
+            sU_r[j0] <= mwr[j0] + {7'd0, qcu[j0]};
+            sL_r[j0] <= ((j0 == 0) ? msave : mwr[j0 - 1]) + {6'd0, qcl[j0]};
+            sR_r[j0] <= mwr[j0 + 1] + {6'd0, qcr[j0]};
+            bs2[j0]  <= best_n[j0] | {15{pad1[j0]}};
         end
         for (j0 = 0; j0 < 24; j0 = j0 + 1) dirr[2*j0 +: 2] <= dir_n[j0];
         for (j0 = 0; j0 < 8; j0 = j0 + 1)           // 3 trits per 5 bits, 5 banks (padding lanes are 0 in dir_n)
             pd[5*j0 +: 5] <= {3'd0, dirr[6*j0 +: 2]} + 5'd3 * {3'd0, dirr[6*j0 + 2 +: 2]} + 5'd9 * {3'd0, dirr[6*j0 + 4 +: 2]};
         // argmin stages (see argmin)
         for (j0 = 0; j0 < 6; j0 = j0 + 1) begin
-            f4[j0] <= {mwr[4*j0 + 3] < mwr[4*j0 + 2], mwr[4*j0 + 3] < mwr[4*j0 + 1], mwr[4*j0 + 2] < mwr[4*j0 + 1],
-                       mwr[4*j0 + 3] < mwr[4*j0],     mwr[4*j0 + 2] < mwr[4*j0],     mwr[4*j0 + 1] < mwr[4*j0]};
+            f4[j0] <= {bs2[4*j0 + 3] < bs2[4*j0 + 2], bs2[4*j0 + 3] < bs2[4*j0 + 1], bs2[4*j0 + 2] < bs2[4*j0 + 1],
+                       bs2[4*j0 + 3] < bs2[4*j0],     bs2[4*j0 + 2] < bs2[4*j0],     bs2[4*j0 + 1] < bs2[4*j0]};
             w4[j0] <= w4n[j0]; w4i[j0] <= w4in[j0];
             w6[j0] <= w4[j0];  w6i[j0] <= w4i[j0];
         end
-        for (j0 = 0; j0 < 24; j0 = j0 + 1) v1[j0] <= mwr[j0];
+        for (j0 = 0; j0 < 24; j0 = j0 + 1) v1[j0] <= bs2[j0];
         for (j0 = 0; j0 < 6; j0 = j0 + 1)
             for (j1 = j0 + 1; j1 < 6; j1 = j1 + 1) f6[fidx(j0, j1)] <= w4[j1] < w4[j0];
         yv <= yvn; yi <= yin;
-        ycv <= yv; yci <= yi; yck <= akp[6]; ycc <= {akp[6], 4'd0} + {1'b0, akp[6], 3'd0} + {3'd0, yi};
+        bvp <= {bvp[2:0], s2v && s2row == 7'd127}; bkp[0] <= s2k; for (j0 = 1; j0 < 4; j0 = j0 + 1) bkp[j0] <= bkp[j0 - 1];
+        ycv <= yv; yci <= yi; yck <= bkp[3]; ycc <= {bkp[3], 4'd0} + {1'b0, bkp[3], 3'd0} + {3'd0, yi};
         fE <= yv < bE; fO <= yv < bO;
-        gE <= avp[6] && !akp[6][0]; gO <= avp[6] && akp[6][0];
+        gE <= bvp[3] && !bkp[3][0]; gO <= bvp[3] && bkp[3][0];
         mlt <= bO < bE; meq <= bO == bE; mkl <= kO < kE;
-        for (j0 = 0; j0 < 24; j0 = j0 + 1) begin sU_r[j0] <= sU_n[j0]; sL_r[j0] <= sL_n[j0]; sR_r[j0] <= sR_n[j0]; end
-        for (j0 = 0; j0 < 24; j0 = j0 + 1) begin
-            tLU = {2'd0, (j0 == 0) ? msave : mwr[j0 - 1]} + {10'd0, s1ul[j0]} - {2'd0, mwr[j0]};
-            tRU = {2'd0, mwr[j0 + 1]} + {10'd0, s1ur[j0]} - {2'd0, mwr[j0]};
-            tRL = {2'd0, mwr[j0 + 1]} - {2'd0, (j0 == 0) ? msave : mwr[j0 - 1]} + {{9{s1e[j0][8]}}, s1e[j0]};
-            cLU[j0] <= tLU[17]; cRU[j0] <= tRU[17]; cRL[j0] <= tRL[17];
-        end
+        ltlr <= ltl_n; ltrr <= ltr_n;
         for (j0 = 0; j0 < 25; j0 = j0 + 1) mwr[j0] <= mwn[j0];
-        for (j0 = 0; j0 < 24; j0 = j0 + 1) bestr[j0] <= best_n[j0];
-        if (s1v) msave <= mwr[23];
-        for (j0 = 0; j0 < 192; j0 = j0 + 1) if (m3R[j0 / 4]) M[j0] <= bestr[j0 % 24];
+        if (qav) msave <= mwr[23];
+        for (j0 = 0; j0 < 192; j0 = j0 + 1) if (lwR[6*(j0 / 24) + (j0 % 24) / 4]) ML[j0] <= (j0 < 24) ? bs2[j0] : ML[j0 - 24];
         for (j0 = 0; j0 < 192; j0 = j0 + 1) begin
             nb[j0] <= nb_n[j0];
             if (cpR[j0 / 8]) prv[j0] <= (j0 < 4) ? hd[j0] : nb[j0];   // old row chunk moves to prv as it is consumed
@@ -1088,25 +1064,37 @@ module SCE (                // DO NOT modify interface
     end
 
 `ifdef SCE_DBG
-    // M loop budget check: every M read must see the previous row in the chunk it reads (and in the next one)
-    reg [6:0] mrow [0:7]; integer mk;
+    // M loop check: every read must see the previous row's chunk k at the tap (and chunk k+1 next to it); the line carries row/chunk tags.
+    // Argmin check: every row-127 chunk has been reduced (and none is still in flight) when S_DRN registers the result.
+    reg [6:0] lrow [0:7]; reg [2:0] lchk [0:7]; integer mk, tp, ntp;
     always @(posedge i_clk) begin
-        for (mk = 0; mk < 8; mk = mk + 1) if (s3oh[mk]) mrow[mk] <= s3row;
-        if (qav && qarow >= 7'd2 && (mrow[qak] != qarow - 7'd1 || (qak < lastk && mrow[qak + 1] != qarow - 7'd1)))
-            $display("M HAZARD row %0d chunk %0d @%0t", qarow, qak, $time);
-        if (avp[1] && mrow[akp[1]] != 7'd127) $display("M HAZARD argmin chunk %0d @%0t", akp[1], $time);
+        if (s2v) begin
+            for (mk = 7; mk > 0; mk = mk - 1) begin lrow[mk] <= lrow[mk - 1]; lchk[mk] <= lchk[mk - 1]; end
+            lrow[0] <= s2row; lchk[0] <= s2k;
+        end
+        tp = 0; ntp = 0;
+        for (mk = 0; mk < 5; mk = mk + 1) begin if (tpR[mk]) tp = tp | (mk + 3); if (tpR[30 + mk]) ntp = ntp | (mk + 2); end
+        for (mk = 5; mk < 30; mk = mk + 1) if (qbv && tpR[mk] != tpR[mk % 5]) $display("M TAP SPLIT @%0t", $time);
+        if (qbv && qbrow >= 7'd2 && (tp != {nC} - 1 - qav - s1v - s2v || ntp != tp - 1 || lrow[tp] != qbrow - 7'd1 || lchk[tp] != qbk ||
+            (qbk < lastk && (lrow[tp - 1] != qbrow - 7'd1 || lchk[tp - 1] != qbk + 3'd1))))
+            $display("M HAZARD row %0d chunk %0d @%0t", qbrow, qbk, $time);
+        if (qbv && qbrow == 7'd1 && tpR != 35'd0) $display("M HAZARD row 1 not zero @%0t", $time);
+        if (st == S_DRN && dn == DN && (bvp != 4'd0 || gE || gO || qbv || qav || s1v || s2v)) $display("M HAZARD argmin @%0t", $time);
+    end
+    integer nbot;
+    always @(posedge i_clk) begin
+        if (st == S_PRE || st == S_IN) nbot = 0;
+        if (gE || gO) nbot = nbot + 1;
+        if (st == S_DRN && dn == DN && nbot != nC) $display("M HAZARD argmin count %0d @%0t", nbot, $time);
     end
     integer dq;
     always @(posedge i_clk) begin
-        if (st == S_ARG && ak == 3'd0 && p == 6'd0) begin
-            $write("MROW"); for (dq = 0; dq < 188; dq = dq + 1) $write(" %0d", M[dq]); $write("\n");
-        end
         if (slot_end && si == 8'd2 && p == 6'd0) begin
             $write("CUR1"); for (dq = 0; dq < 188; dq = dq + 1) $write(" %0d", nb[dq]); $write("\n");
             $write("PRV0"); for (dq = 0; dq < 188; dq = dq + 1) $write(" %0d", prv[dq]); $write("\n");
         end
         if (s2v && s2row == 7'd1 && p == 6'd0) begin
-            $write("M1K%0d", s2k); for (dq = 0; dq < 24; dq = dq + 1) $write(" %0d/%0d", best_n[dq], dir_n[dq]); $write("\n");
+            $write("M1K%0d", s2k); for (dq = 0; dq < 24; dq = dq + 1) $write(" %0d/%0d", bs2[dq], dir_n[dq]); $write("\n");
         end
     end
 `endif
