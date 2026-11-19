@@ -823,18 +823,21 @@ module SCE (                // DO NOT modify interface
     reg        nRC;                         // nR == nC: no stored chunk after the last one
     wire       frm_n = rdv_p2 && (rdk_p2 != 3'd0);                 // stored chunk rdk_p2 lands: chunk rdk_p2 - 1 fires
     wire       frl_n = rdv_d && (rdk_d == lastk) && nRC;           // the last chunk landed with nothing after it
-    reg        fim_n;   reg [2:0] fic_n;   reg [5:0] ilg_n;
+    // fim_q: a word 6 kf is next in S_IN (in_end only ever precedes word 0); the fire itself waits for i_in_valid, but the chunk
+    // selects (fk / rpz / tsR / c0f) take fic_n from fim_q alone so the 1 ns input delay only reaches the enables
+    reg        fim_q, fim_n;   reg [2:0] fic_n;   reg [5:0] ilg_n;
     always @* begin
-        fim_n = 1'b0; fic_n = 3'd0;
-        for (kf = 1; kf < 8; kf = kf + 1) if (inpos_n[6*kf]) begin fim_n = 1'b1; fic_n = kf - 1; end
-        fim_n = fim_n && i_in_valid && in_n;
+        fim_q = 1'b0; fic_n = 3'd0;
+        for (kf = 1; kf < 8; kf = kf + 1) if (inpos_n[6*kf]) begin fim_q = 1'b1; fic_n = kf - 1; end
+        fim_q = fim_q && so[S_IN];
+        fim_n = fim_q && i_in_valid;
         for (kg = 0; kg < 6; kg = kg + 1) begin
             ilg_n[kg] = 1'b0;
             for (kf = 0; kf < 8; kf = kf + 1) if (6*kf + kg < 47) ilg_n[kg] = ilg_n[kg] | inpos_n[6*kf + kg];
         end
     end
     wire       fire_n = frm_n || frl_n || fim_n || iswN;
-    wire [2:0] fk_n   = frm_n ? rdk_p2 - 3'd1 : fim_n ? fic_n : lastk;
+    wire [2:0] fk_n   = frm_n ? rdk_p2 - 3'd1 : (fim_q && !frl_n) ? fic_n : lastk;
     wire [6:0] frw_n  = frm_n ? rdr_p2 : frl_n ? rdr_d : ir;
     always @(posedge i_clk) begin
         if (rqx[0]) begin
@@ -1032,12 +1035,13 @@ module SCE (                // DO NOT modify interface
     wire [TW-1:0]  tnx127 = tupR[15] ? T[126] : rotR[15] ? T[0] : T[127];
     integer        g1;
     integer        k1;
-    reg  [7:0]     plq;                     // q0: the row's last pixel (lane lastl of the last chunk)
+    reg  [7:0]     plq_n, plq;              // the row's last pixel (lane lastl = cw[lastl + 1] at the fire), registered with Lr for q0
     integer        kp;
     always @* begin
-        plq = 8'd0;
-        for (kp = 0; kp < 24; kp = kp + 1) if (lm_eq[kp]) plq = plq | ((kp < 23) ? Lr[(kp + 1) % 24] : Rr[22]);
+        plq_n = 8'd0;
+        for (kp = 0; kp < 24; kp = kp + 1) if (lm_eq[kp]) plq_n = plq_n | cw[kp + 1];
     end
+    reg  [14:0]    c0s;                     // c0v + cz, registered (both settle long before the final merge)
 
     always @(posedge i_clk) begin
         for (j0 = 0; j0 < 24; j0 = j0 + 1) begin
@@ -1076,7 +1080,8 @@ module SCE (                // DO NOT modify interface
         gE <= !rqx[5] && bvp[3] && !bkp[3][0]; gO <= !rqx[5] && bvp[3] && bkp[3][0];
         mlt <= bO < bE; meq <= bO == bE; mkl <= kO < kE;
         if (p0x) c0v <= best_n[0];
-        c0lE <= ((c0v + {7'd0, cz}) <= bE); c0lO <= ((c0v + {7'd0, cz}) <= bO);
+        c0s  <= c0v + {7'd0, cz};   plq <= plq_n;
+        c0lE <= (c0s <= bE); c0lO <= (c0s <= bO);
         ltlr <= ltl_n; ltrr <= ltr_n;
         for (j0 = 1; j0 < 25; j0 = j0 + 1) mwr[j0] <= mwn[j0];
         mwr[0] <= mwn[0] + (czq ? {7'd0, cz} : 15'd0);       // M(i-1, 0) was stored without its |R-L| (cz of row i-1)
