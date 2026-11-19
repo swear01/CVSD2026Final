@@ -808,7 +808,11 @@ module SCE (                // DO NOT modify interface
     wire       prep_n = bt_done;
     wire       in_n   = so[S_IN] && !in_end;
     wire       inph_n = so[S_IN] || (so[S_TAIL] && !(t[3] && s1v));    // nC == 8 and t <= 8 in S_IN / S_TAIL
-    wire       out_n  = (st_n == S_OUT);
+    // == (st_n == S_OUT), written from the flops (the st_n case pulls t's compares into the tsR / cpR selects)
+    wire       out_n  = (so[S_PREP] && pnq) || (so[S_OUT] && !(cur_vld && !nb_full && rem == 8'd0 && orow == 8'd128 && !rbusy));
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (!rq_c && out_n != (st_n == S_OUT)) $display("OUT_N MISMATCH st %0d @%0t", st, $time);
+`endif
 
     // ------------------------------------------------------------------ one-cycle lookahead of the slot counter
     // tN / siN / aN_* / nCL / dpL / wkN are flops holding the values t_n / si_n / a_*_n / nC_n / dp_n / (t_n + a_wko_n)[2:0] (the next
