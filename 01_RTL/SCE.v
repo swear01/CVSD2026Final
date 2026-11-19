@@ -729,15 +729,57 @@ module SCE (                // DO NOT modify interface
         a_dko_n  = pre_ph ? 5'd1 - {1'b0, nR} : slot_end ? n_dko  : a_dko;
         a_pre_n  = pre_ph ? 1'b1              : slot_end ? n_pre  : a_pre;
     end
-    wire [4:0] wk_n  = t_n + a_wko_n;
-    wire       cp_n  = ((st_n == S_DP) || (st_n == S_IN) || (st_n == S_TAIL)) && (si_n >= 8'd1) && (t_n < {1'b0, nC_n});
-    wire       wnb_n = si_n[7] || a_wsel_n;
     wire       dp_n  = (st_n == S_DP), pre_n = (st_n == S_PRE), out_n = (st_n == S_OUT);
-    wire       tlr_n = (t_n < a_Rm_n);
-    wire [4:0] dk5_n = tlr_n ? t_n + 5'd2 : t_n + a_dko_n;
-    wire [2:0] rdk_n = pre_n ? t_n[2:0] : dp_n ? dk5_n[2:0] : rt_n[2:0];
-    wire [6:0] rdr_n = pre_n ? 7'd0 : dp_n ? (tlr_n ? si_n[6:0] : si_n[6:0] + 7'd1) : orow_n[6:0];
+    wire       inph_n = (st_n == S_IN) || (st_n == S_TAIL), prep_n = (st_n == S_PREP);
+
     reg  [7:0] rqx;                        // reset copies for the flag groups below
+    // ------------------------------------------------------------------ one-cycle lookahead of the slot counter
+    // tN / siN / aN_* / nCL / dpL / wkN are flops holding the values t_n / si_n / a_*_n / nC_n / dp_n / (t_n + a_wko_n)[2:0] (the next
+    // cycle's t, si, ...), so the wide selects below are a compare of two flops instead of the t_n / a_*_n chain. Their own next values
+    // are the shadow's next-next state: seN (slot_end in the next cycle) replaces se_r, iswN is isw's next value, n_* are stable from
+    // t = 4 up to slot_end (a_se >= 6). wkN is only exact from slot 1 on (slot 0 has no write-back). Checked against the shadow under SCE_DBG.
+    reg  [4:0] tN, tN_d;   reg [7:0] siN, siN_d;   reg [3:0] nCL;   reg dpL;   reg [2:0] wkN;
+    reg  [4:0] aN_Rm, aN_rot, aN_wst, aN_wend, aN_wpre, aN_se, aN_dko;   reg [2:0] aN_wko;   reg aN_wsel, aN_pre;
+    wire       seN   = dpL && (tN >= aN_se);
+    wire       iswN  = so[S_IN] && in_v && ic == 3'd7 && il == 3'd4;
+    wire [4:0] nR5_n = {1'b0, so[S_PREP] ? pp_nR : nR};
+    always @* begin
+        tN_d = tN;
+        if (dpL)         tN_d = seN ? 5'd0 : tN + 5'd1;
+        else if (pre_n)  tN_d = (tN == 5'd1) ? 5'd0 : tN + 5'd1;
+        else if (prep_n) tN_d = 5'd0;
+        else if (inph_n) tN_d = iswN ? 5'd0 : (tN != {1'b0, nCL}) ? tN + 5'd1 : tN;
+        siN_d = siN;
+        if (prep_n)                siN_d = 8'd0;
+        else if (dpL && seN)       siN_d = siN + 8'd1;
+        else if (inph_n && iswN)   siN_d = siN + 8'd1;
+    end
+    always @(posedge i_clk) begin
+        if (rqx[6]) begin
+            tN <= 5'd8; siN <= 8'd0; nCL <= 4'd8; dpL <= 1'b0; wkN <= 3'd0;
+            aN_Rm <= 5'd0; aN_rot <= 5'd0; aN_wst <= 5'd0; aN_wend <= 5'd0; aN_wpre <= 5'd0; aN_se <= 5'd0; aN_dko <= 5'd0;
+            aN_wko <= 3'd0; aN_wsel <= 1'b0; aN_pre <= 1'b0;
+        end else begin
+            tN  <= tN_d;
+            siN <= siN_d;
+            nCL <= prep_n ? pp_nC : nCL;
+            dpL <= (pre_n && tN == 5'd1) || (dpL && !(seN && siN[7]));
+            wkN <= seN ? n_wko[2:0] : wkN + 3'd1;
+            if (pre_n) begin
+                aN_Rm <= nR5_n - 5'd2; aN_rot <= nR5_n - 5'd3; aN_wst <= nR5_n - 5'd2; aN_wend <= nR5_n - 5'd2;
+                aN_wpre <= nR5_n - 5'd1; aN_se <= nR5_n; aN_dko <= 5'd1 - nR5_n; aN_wko <= 3'd0; aN_wsel <= 1'b0; aN_pre <= 1'b1;
+            end else if (seN) begin
+                aN_Rm <= n_Rm; aN_rot <= n_rot; aN_wst <= n_wst; aN_wend <= n_wend; aN_wpre <= n_wpre; aN_se <= n_se;
+                aN_dko <= n_dko; aN_wko <= n_wko[2:0]; aN_wsel <= n_wsel; aN_pre <= n_pre;
+            end
+        end
+    end
+    wire       wnb_n = siN[7] || aN_wsel;
+    wire       cp_n  = (dpL || inph_n) && (siN != 8'd0) && (tN < {1'b0, nCL});
+    wire       tlr_n = (tN < aN_Rm);
+    wire [2:0] dk3_n = tlr_n ? tN[2:0] + 3'd2 : tN[2:0] + aN_dko[2:0];
+    wire [2:0] rdk_n = pre_n ? tN[2:0] : dpL ? dk3_n : rt_n[2:0];
+    wire [6:0] rdr_n = pre_n ? 7'd0 : dpL ? (tlr_n ? siN[6:0] : siN[6:0] + 7'd1) : orow_n[6:0];
     reg        se_d;                       // slot_end copy for hd / pl_c
     reg  [47:0] m3R;                       // s3v && s3oh[k], per 4 lanes of M: [j / 4]
     integer    k0;
@@ -747,27 +789,27 @@ module SCE (                // DO NOT modify interface
             so <= 10'd1 << S_IN; se_r <= 1'b0; se_d <= 1'b0; finR <= 4'hF; frd <= 1'b0; fwr <= 1'b0; rdA <= 10'd0;
         end else begin
             so    <= 10'd1 << st_n;
-            se_r  <= dp_n && (t_n >= a_se_n);
-            se_d  <= dp_n && (t_n >= a_se_n);
+            se_r  <= seN;
+            se_d  <= seN;
             finR  <= {4{st_n == S_IN}};
-            frd   <= (dp_n && (tlr_n || (a_pre_n && t_n >= a_wpre_n))) || (out_n && rb_n && (rt_n < nR)) || pre_n;
-            fwr   <= dp_n && (t_n >= a_wst_n) && (t_n < a_wend_n);
+            frd   <= (dpL && (tlr_n || (aN_pre && tN >= aN_wpre))) || (out_n && rb_n && (rt_n < nR)) || pre_n;
+            fwr   <= dpL && (tN >= aN_wst) && (tN < aN_wend);
             rdA   <= {rdr_n, rdk_n};
         end
-        wra <= {si_n[6:0] - 7'd1, wk_n[2:0]};
+        wra <= {siN[6:0] - 7'd1, wkN};
         for (k0 = 0; k0 < 24; k0 = k0 + 1) begin
-            wsR[k0] <= (wk_n[2:0] == k0 / 3) && wnb_n;
-            wpR[k0] <= (wk_n[2:0] == k0 / 3) && !wnb_n;
+            wsR[k0] <= (wkN == k0 / 3) && wnb_n;
+            wpR[k0] <= (wkN == k0 / 3) && !wnb_n;
         end
         if (rqx[1]) tupR <= 64'd0; else tupR <= {64{(so[S_DRN] && dn == DN) || dec}};
-        if (rqx[2]) rotR <= 64'd0; else rotR <= {64{(dp_n && !si_n[7] && (t_n == a_rot_n)) || (out_n && rb_n && (rt_n == nR))}};
+        if (rqx[2]) rotR <= 64'd0; else rotR <= {64{(dpL && !siN[7] && (tN == aN_rot)) || (out_n && rb_n && (rt_n == nR))}};
         if (rqx[3]) begin
             olR <= 24'd0; shR <= 24'd0; mxR <= 24'd0; cpR <= 24'd0;
         end else begin
             olR <= {24{out_n && !cv_n && nbf_n}};
             shR <= {24{out_n && cv_n && (rem_n >= 8'd4)}};
             mxR <= {24{out_n && cv_n && (rem_n < 8'd4) && nbf_n}};
-            for (k0 = 0; k0 < 24; k0 = k0 + 1) cpR[k0] <= cp_n && (t_n[2:0] == k0 / 3);
+            for (k0 = 0; k0 < 24; k0 = k0 + 1) cpR[k0] <= cp_n && (tN[2:0] == k0 / 3);
         end
         for (k0 = 0; k0 < 24; k0 = k0 + 1) rmR[k0] <= rem_n[1:0];
         if (rqx[4]) begin
@@ -779,9 +821,9 @@ module SCE (                // DO NOT modify interface
         end
         if (rqx[5]) m3R <= 48'd0;
         else for (k0 = 0; k0 < 48; k0 = k0 + 1) m3R[k0] <= s2v && s2oh[k0 / 6];
-        for (k0 = 0; k0 < 56; k0 = k0 + 1) tsR[k0] <= (t_n[2:0] == k0 / 7);
+        for (k0 = 0; k0 < 56; k0 = k0 + 1) tsR[k0] <= (tN[2:0] == k0 / 7);
         for (k0 = 0; k0 < 24; k0 = k0 + 1) begin
-            rpz[k0]  <= (t_n[2:0] == lastk) && lm_eq[k0];
+            rpz[k0]  <= (tN[2:0] == lastk) && lm_eq[k0];
             aRm[k0]  <= (s1k == lastk) && lm_eq[k0];
             padm[k0] <= (s1k == lastk) && lm_gt[k0];
         end
@@ -841,6 +883,10 @@ module SCE (                // DO NOT modify interface
             if (mwR[kd] != qaoh[kd / 7]) cbad = 1'b1;
         end
         if (s2v && aL0 != (s2k != 3'd0)) cbad = 1'b1;
+        if (tN != t_n || siN != si_n || nCL != nC_n || dpL != dp_n || aN_Rm != a_Rm_n || aN_rot != a_rot_n || aN_wst != a_wst_n ||
+            aN_wend != a_wend_n || aN_wpre != a_wpre_n || aN_se != a_se_n || aN_dko != a_dko_n || aN_wko != a_wko_n[2:0] ||
+            aN_wsel != a_wsel_n || aN_pre != a_pre_n) cbad = 1'b1;
+        if (dp_n && si_n != 8'd0 && wkN != t_n[2:0] + a_wko_n[2:0]) cbad = 1'b1;
         if (cbad) $display("CTL MISMATCH st %0d t %0d si %0d @%0t", st, t, si, $time);
     end
 `endif
