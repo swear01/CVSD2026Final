@@ -68,6 +68,7 @@ module SCE (                // DO NOT modify interface
     reg  [6:0]  tr0, tr1, tr2, tr3;
     reg         rdv_p1, rdv_p2, rdv_d;          // read issued 3 cycles ago (pin flop, SRAM, iqr)
     reg  [2:0]  rdk_p1, rdk_p2, rdk_d;
+    reg         k7p2;                           // rdk_p2 == 7
     reg         q0v, qbv, qav, s1v, s2v, s3v;
     reg  [2:0]  q0k, qbk, qak, s1k, s2k, s3k;
     reg  [6:0]  q0row, qbrow, qarow, s1row, s2row, s3row;
@@ -220,7 +221,7 @@ module SCE (                // DO NOT modify interface
         icen <= icen_c;
         for (ig = 0; ig < 4; ig = ig + 1) begin iwen[ig] <= iwen_c; ia[ig] <= ia_c; end
         idat <= idat_c;
-        iqr  <= iq;
+        iqr  <= {k7p2 ? 32'd0 : iq[191:160], iq[159:0]};   // chunk 7 lanes 20..23 lie beyond the 188-pixel row and were never written
     end
 
     genvar g;
@@ -466,6 +467,7 @@ module SCE (                // DO NOT modify interface
         end
     end
 
+    reg  [7:0]  rqx;                       // reset copies for the flag groups below (and the nb pad lanes)
     reg  [7:0]  nb_n [0:191];               // nb after this edge: the last chunk read is forwarded into cur
     reg  [47:0] inw;                        // in_v && st == S_IN && ic == j / 24 && il == (j % 24) / 4, per 4 bytes: [j / 4]
     reg  [23:0] ldR;                        // rdv_d && rdk_d == j / 24, per 8 bytes: [j / 8]
@@ -477,6 +479,7 @@ module SCE (                // DO NOT modify interface
             if (inw[c1i / 4]) nb_n[c1i] = in_d[31 - 8*(c1i % 4) -: 8];
             else if (ldR[c1i / 8]) nb_n[c1i] = cq[c1i % 24];
             else if (c1i % 24 >= 24 - NL && c1i / 24 < 7 && fxs[(c1i / 24) % 7] && fixv[c1i % 24 - (24 - NL)]) nb_n[c1i] = fixq[c1i % 24 - (24 - NL)];
+            if (c1i >= 188 && rqx[4]) nb_n[c1i] = 8'd0;   // pad lanes (beyond the 188-pixel row): never written by the input, zero from reset
         end
     end
 
@@ -536,6 +539,8 @@ module SCE (                // DO NOT modify interface
 
     // registered reset copies (i_rst arrives late: input delay 1.0); the async p/dn block keeps i_rst
     reg rq_c, rq_s, rq_k;
+    // synopsys sync_set_reset "rq_c, rq_s, rq_k"
+    // (DC keeps these resets in front of D: otherwise a rebuilt hold mux, e.g. rem[2] ? a : b with a == b, keeps the power-up X in gate sim)
     reg [7:0] seam_q;           // i_seam_num registered at the port
     integer jc;
     always @(posedge i_clk) begin rq_c <= i_rst; rq_s <= i_rst; rq_k <= i_rst; end
@@ -648,7 +653,7 @@ module SCE (                // DO NOT modify interface
     // ------------------------------------------------------------------ registers with no reset value
     // (kept out of the reset block so i_rst does not gate every one of them)
     always @(posedge i_clk) begin
-        rdk_p1 <= rd_k;   rdk_p2 <= rdk_p1;   rdk_d <= rdk_p2;
+        rdk_p1 <= rd_k;   rdk_p2 <= rdk_p1;   rdk_d <= rdk_p2;   k7p2 <= (rdk_p1 == 3'd7);
         q0k   <= t[2:0];
         q0row <= si[6:0] - 7'd1;
         qbk   <= q0k;
@@ -750,7 +755,6 @@ module SCE (                // DO NOT modify interface
     wire       inph_n = so[S_IN] || (so[S_TAIL] && !(t[3] && s1v));    // nC == 8 and t <= 8 in S_IN / S_TAIL
     wire       out_n  = (st_n == S_OUT);
 
-    reg  [7:0] rqx;                        // reset copies for the flag groups below
     // ------------------------------------------------------------------ one-cycle lookahead of the slot counter
     // tN / siN / aN_* / nCL / dpL / wkN are flops holding the values t_n / si_n / a_*_n / nC_n / dp_n / (t_n + a_wko_n)[2:0] (the next
     // cycle's t, si, ...), so the wide selects below are a compare of two flops instead of the t_n / a_*_n chain. Their own next values
@@ -1047,10 +1051,11 @@ module SCE (                // DO NOT modify interface
         for (j0 = 0; j0 < 6; j0 = j0 + 1)
             for (j1 = j0 + 1; j1 < 6; j1 = j1 + 1) f6[fidx(j0, j1)] <= w4[j1] < w4[j0];
         yv <= yvn; yi <= yin;
-        bvp <= {bvp[2:0], s2v && s2row == 7'd127}; bkp[0] <= s2k; for (j0 = 1; j0 < 4; j0 = j0 + 1) bkp[j0] <= bkp[j0 - 1];
+        // bvp / gE / gO reset: gE must be 0 when rq_c releases bE / bO (the first argmin follows S_TAIL, not S_PRE)
+        bvp <= rqx[5] ? 4'd0 : {bvp[2:0], s2v && s2row == 7'd127}; bkp[0] <= s2k; for (j0 = 1; j0 < 4; j0 = j0 + 1) bkp[j0] <= bkp[j0 - 1];
         ycv <= yv; yci <= yi; yck <= bkp[3]; ycc <= {bkp[3], 4'd0} + {1'b0, bkp[3], 3'd0} + {3'd0, yi};
         fE <= yv < bE; fO <= yv < bO;
-        gE <= bvp[3] && !bkp[3][0]; gO <= bvp[3] && bkp[3][0];
+        gE <= !rqx[5] && bvp[3] && !bkp[3][0]; gO <= !rqx[5] && bvp[3] && bkp[3][0];
         mlt <= bO < bE; meq <= bO == bE; mkl <= kO < kE;
         ltlr <= ltl_n; ltrr <= ltr_n;
         for (j0 = 0; j0 < 25; j0 = j0 + 1) mwr[j0] <= mwn[j0];

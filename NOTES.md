@@ -160,3 +160,9 @@ Cycles (RTL, VCS, six patterns PASS): step 3b / 4a / 4b-1 all PAT0 21,357 · PAT
 | 4b-1 (DP split: M mux, cost sums, best+M write) | 2.6 | 3,173,610 | MET 0.00 | +0.07 | A x T 9.21e11 |
 | 4b-1 | **2.4** | 3,291,617 | MET 0.00 | +0.07 | A x T 8.82e11; **gate sim PAT2 54,239 + PAT5 57,417 PASS (SDF annotated, PERIOD 2.4, tools/gsim.sh)** |
 | 4b-1 | 2.2 | 3,390,655 | -0.18 | +0.07 | worst: t_reg -> wk decode -> wdat mux -> idat; ~55 endpoint families within 0.05 |
+
+## final-x: gate-sim X fix (branch final-x, from final-ctl2)
+- Gate sim at 2.0 ns printed tens of thousands of "Timing violation" lines (no-reset flops carrying X). Source: the image SRAM row is 188 px = 7x24 + 20, so chunk 7 lanes 20..23 are never written and read X; that X circulates iqr -> cq -> nb -> wdat -> idat -> SRAM.
+- Fix: `iqr` zeroes lanes 20..23 when the chunk read is 7 (`k7p2`, one flop + 32 ANDs). No resets added.
+- Result (2.0 ns, gp.sdc): WNS 0.00 over all groups, hold +0.56, area 3,242,238 (ctl2 3,244,020), RTL cycles unchanged (PAT2 54,419 / PAT5 57,610), plain gate sim PAT2/PAT5 PASS with 0 Timing violation lines.
+- Tried and dropped: async reset of nb/prv/hd (direct i_rst, 12 copies, 96/192 two-stage copies): +0.3-0.5% area and DC does not time RN recovery, so the release tree misses recovery in gate sim (hundreds of violations, runtime-exceeded fail). Branch final-x-resets keeps those commits.
