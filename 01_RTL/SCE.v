@@ -729,8 +729,16 @@ module SCE (                // DO NOT modify interface
         a_dko_n  = pre_ph ? 5'd1 - {1'b0, nR} : slot_end ? n_dko  : a_dko;
         a_pre_n  = pre_ph ? 1'b1              : slot_end ? n_pre  : a_pre;
     end
-    wire       dp_n  = (st_n == S_DP), pre_n = (st_n == S_PRE), out_n = (st_n == S_OUT);
-    wire       inph_n = (st_n == S_IN) || (st_n == S_TAIL), prep_n = (st_n == S_PREP);
+    // next-phase flags from the one-hot so and flops (== st_n == S_*, checked under SCE_DBG); pnq = (p == nseam), registered from p's next value
+    reg        pnq;
+    always @(posedge i_clk) pnq <= ({2'd0, p + {5'd0, bt_done}} == nseam);
+    wire       in_end = in_v && ic == 3'd7 && il == 3'd4 && ir == 7'd127;
+    wire       dp_n   = (so[S_PRE] && t[0]) || (so[S_DP] && !(slot_end && last_slot));
+    wire       pre_n  = (so[S_PREP] && !pnq) || (so[S_PRE] && !t[0]);
+    wire       prep_n = bt_done;
+    wire       in_n   = so[S_IN] && !in_end;
+    wire       inph_n = so[S_IN] || (so[S_TAIL] && !(t == {1'b0, nC} && s1v));
+    wire       out_n  = (st_n == S_OUT);
 
     reg  [7:0] rqx;                        // reset copies for the flag groups below
     // ------------------------------------------------------------------ one-cycle lookahead of the slot counter
@@ -791,7 +799,7 @@ module SCE (                // DO NOT modify interface
             so    <= 10'd1 << st_n;
             se_r  <= seN;
             se_d  <= seN;
-            finR  <= {4{st_n == S_IN}};
+            finR  <= {4{in_n}};
             frd   <= (dpL && (tlr_n || (aN_pre && tN >= aN_wpre))) || (out_n && rb_n && (rt_n < nR)) || pre_n;
             fwr   <= dpL && (tN >= aN_wst) && (tN < aN_wend);
             rdA   <= {rdr_n, rdk_n};
@@ -815,7 +823,7 @@ module SCE (                // DO NOT modify interface
         if (rqx[4]) begin
             inw <= 48'd0; ldR <= 24'd0; fxs <= 7'd0;
         end else begin
-            for (k0 = 0; k0 < 48; k0 = k0 + 1) inw[k0] <= i_in_valid && so[S_IN] && (st_n == S_IN) && (ic_n == k0 / 6) && (il_n == k0 % 6);
+            for (k0 = 0; k0 < 48; k0 = k0 + 1) inw[k0] <= i_in_valid && in_n && (ic_n == k0 / 6) && (il_n == k0 % 6);
             for (k0 = 0; k0 < 24; k0 = k0 + 1) ldR[k0] <= rdv_p2 && (rdk_p2 == k0 / 3);
             for (k0 = 0; k0 < 7; k0 = k0 + 1)  fxs[k0] <= rdv_p2 && (rdk_p2 == k0 + 1);
         end
@@ -831,7 +839,7 @@ module SCE (                // DO NOT modify interface
     end
     always @(posedge i_clk) begin
         seam_q <= i_seam_num;
-        rdy    <= rq_c ? 1'b1 : (st_n == S_IN);
+        rdy    <= rq_c ? 1'b1 : in_n;
     end
 `ifdef SCE_DBG
     reg [3:0] st_c; reg [4:0] t_c; reg [7:0] si_c; reg nbf_c, cv_c, rb_c; reg [7:0] rem_c; reg [3:0] rt_c; reg chk_on;
@@ -886,6 +894,8 @@ module SCE (                // DO NOT modify interface
         if (tN != t_n || siN != si_n || nCL != nC_n || dpL != dp_n || aN_Rm != a_Rm_n || aN_rot != a_rot_n || aN_wst != a_wst_n ||
             aN_wend != a_wend_n || aN_wpre != a_wpre_n || aN_se != a_se_n || aN_dko != a_dko_n || aN_wko != a_wko_n[2:0] ||
             aN_wsel != a_wsel_n || aN_pre != a_pre_n) cbad = 1'b1;
+        if (dp_n != (st_n == S_DP) || pre_n != (st_n == S_PRE) || prep_n != (st_n == S_PREP) || in_n != (st_n == S_IN) ||
+            inph_n != (st_n == S_IN || st_n == S_TAIL)) cbad = 1'b1;
         if (dp_n && si_n != 8'd0 && wkN != t_n[2:0] + a_wko_n[2:0]) cbad = 1'b1;
         if (cbad) $display("CTL MISMATCH st %0d t %0d si %0d @%0t", st, t, si, $time);
     end
