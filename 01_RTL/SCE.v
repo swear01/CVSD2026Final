@@ -218,6 +218,8 @@ module SCE (                // DO NOT modify interface
     reg          iwen_c;
     reg  [9:0]   ia_c;
     reg  [191:0] iqr;
+    reg          k7p2d;                 // k7p2 one cycle on: lanes 20..23 of the last chunk lie beyond the stored row (banks 20..23 may be writing orec), zero in iqm
+    wire [191:0] iqm = {k7p2d ? 32'd0 : iqr[191:160], iqr[159:0]};
     reg  [31:0]  in_dd;
     reg  [5:0]   finD;
     reg  [2:0]   wk_d;
@@ -262,7 +264,7 @@ module SCE (                // DO NOT modify interface
         iwen[4] <= o_wen; ia[4] <= o_a; ia[5] <= o_a2;
         in_dd <= in_d;   finD <= finR[5:0];
         ovw_r <= ovf_go;   if (ovf_go) od_r <= orec;      // orec write: D of banks 20..23 in the cycle its registered pins act
-        iqr  <= {k7p2 ? 32'd0 : iq[191:160], iq[159:0]};   // lanes 20..23 of the last chunk lie beyond the stored row (banks 20..23 may be writing orec)
+        iqr  <= iq;   k7p2d <= k7p2;   // raw capture (the mask sits after the flop, off the SRAM Q path)
     end
 
     genvar g;
@@ -464,6 +466,7 @@ module SCE (                // DO NOT modify interface
     reg         aL0;                         // s1k != 0
     reg  [23:0] aRm, pad1, padm;             // s1k == lastk && lane == lastl / s1k == lastk && lane > lastl / same at s2
     reg         p0x;                         // s1: chunk 0 of row 127 (column 0 leaves the argmin stream, see argmin)
+    reg  [7:0]  czm;
     reg         czq;                         // q0: chunk 0 of a row >= 2 (M(row - 1, 0) gets the missing cz)
     reg  [95:0] lwR;                         // s1v (push at the end of s2), per entry and group of 2 lanes of ML: [12e + lane / 2] (30 loads each: the ML enable path)
     integer     mq;
@@ -603,16 +606,16 @@ module SCE (                // DO NOT modify interface
     end
     always @* begin
         for (c0 = 0; c0 < 24; c0 = c0 + 1) begin
-            cq[c0] = iqr[8*23 +: 8];
+            cq[c0] = iqm[8*23 +: 8];
             for (ci = 0; ci <= NL; ci = ci + 1)
-                if (cn_r[c0] == ci && c0 + ci <= 23) cq[c0] = iqr[8*(c0 + ci) +: 8];
+                if (cn_r[c0] == ci && c0 + ci <= 23) cq[c0] = iqm[8*(c0 + ci) +: 8];
             if (inqR[c0 / 4]) cq[c0] = in_d[31 - 8*(c0 % 4) -: 8];   // S_IN: the input word (no SRAM read lands then)
         end
         for (cm = 0; cm < NL; cm = cm + 1) begin
             fixq[cm] = 8'd0;
             fixv[cm] = (rdk_d != 3'd0) && (24 - NL + cm + fcn_r[cm] >= 24);
             for (ci = 0; ci <= NL; ci = ci + 1)
-                if (fcn_r[cm] == ci && 24 - NL + cm + ci >= 24) fixq[cm] = iqr[8*(24 - NL + cm + ci - 24) +: 8];
+                if (fcn_r[cm] == ci && 24 - NL + cm + ci >= 24) fixq[cm] = iqm[8*(24 - NL + cm + ci - 24) +: 8];
         end
     end
 
@@ -1004,6 +1007,8 @@ module SCE (                // DO NOT modify interface
     end
     wire       fire_n = frm_n || frl_n || fim_n || iswN;
     wire [2:0] fk_n   = frm_n ? rdk_p2 - 3'd1 : (fim_q && !frl_n) ? fic_n : lastk;
+    reg  [2:0] lastk1;                                              // lastk + 1 (lastk is stable long before use)
+    wire       fkl_n  = frm_n ? (rdk_p2 == lastk1) : (fim_q && !frl_n) ? (fic_n == lastk) : 1'b1;   // fk_n == lastk without the decrement
     wire [6:0] frw_n  = frm_n ? rdr_p2 : frl_n ? rdr_d : ir;
     always @(posedge i_clk) begin
         if (rqx[0]) begin
@@ -1039,6 +1044,7 @@ module SCE (                // DO NOT modify interface
             fd  <= fire_n && !out_n && (frw_n != 7'd0);
             fxe <= frm_n;
         end
+        lastk1 <= lastk + 3'd1;
         fk  <= fk_n;   frw <= frw_n;   c0f <= (fk_n == 3'd0);
         rdr_p1 <= rdA[9:3];   rdr_p2 <= rdr_p1;   rdr_d <= rdr_p2;
         nRC <= (nR == nC);
@@ -1051,7 +1057,7 @@ module SCE (                // DO NOT modify interface
            || (os_ld3  && 6 * (k0 / 7) + k0 % 7 == 3)
            || (os_ld2  && 6 * (k0 / 7) + k0 % 7 == 2))) : (fk_n == k0 / 7);
         for (k0 = 0; k0 < 24; k0 = k0 + 1) begin
-            rpz[k0]  <= (fk_n == lastk) && lm_eq[k0];
+            rpz[k0]  <= fkl_n && lm_eq[k0];
             aRm[k0]  <= (qak == lastk) && lm_eq[k0];
             pad1[k0] <= (qak == lastk) && lm_gt[k0];
             padm[k0] <= pad1[k0];
@@ -1233,8 +1239,8 @@ module SCE (                // DO NOT modify interface
             {qcs[j0], qcu[j0]} <= sgx({1'b0, Rr[j0]} - {1'b0, Lr[j0]});   // straight from the q0 registers (no mux in front)
             {qls[j0], qdl[j0]} <= sgx({1'b0, Ur[j0]} - {1'b0, Lr[j0]});
             {qrs[j0], qdr[j0]} <= sgx({1'b0, Ur[j0]} - {1'b0, Rr[j0]});
-            sU_r[j0] <= mwr[j0];
-            sL_r[j0] <= ((j0 == 0) ? msave : mwr[j0 - 1]) + {7'd0, qdl[j0]} + {14'd0, qls[j0]};
+            sU_r[j0] <= (j0 == 0) ? mwr[0] + {7'd0, czm} : mwr[j0];
+            sL_r[j0] <= ((j0 == 0) ? msave : (j0 == 1) ? mwr[0] + {7'd0, czm} : mwr[j0 - 1]) + {7'd0, qdl[j0]} + {14'd0, qls[j0]};
             sR_r[j0] <= mwr[j0 + 1] + {7'd0, qdr[j0]} + {14'd0, qrs[j0]};
             cuA[j0] <= qcu[j0] + {7'd0, qcs[j0]};  cuB[j0] <= cuA[j0];
             mnr[j0] <= best_n[j0];
@@ -1262,7 +1268,7 @@ module SCE (                // DO NOT modify interface
         c0l  <= upd ? (c0s <= ycv) : (c0s <= bm);
         ltlr <= ltl_n; ltrr <= ltr_n;
         for (j0 = 1; j0 < 25; j0 = j0 + 1) mwr[j0] <= mwn[j0];
-        mwr[0] <= mwn[0] + (czq ? {7'd0, cz} : 15'd0);       // M(i-1, 0) was stored without its |R-L| (cz of row i-1)
+        mwr[0] <= mwn[0];   czm <= czq ? cz : 8'd0;           // M(i-1, 0) was stored without its |R-L| (cz of row i-1): czm is added in s1
         czq <= fd && (fk == 3'd0) && (frw != 7'd1);
         // column 0's missing |R-L|: |p1 - plast| once the last chunk is at q0 (plast = lane lastl = Lr[lastl + 1], or Rr[22] for lane 23)
         if (q0v && q0k == lastk) cz <= absn({1'b0, plq} - {1'b0, p1r});
