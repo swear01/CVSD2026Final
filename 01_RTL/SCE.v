@@ -193,7 +193,22 @@ module SCE (                // DO NOT modify interface
     always @* for (thi = 0; thi < NL; thi = thi + 1) thv[8*thi +: 8] = th[thi];
     wire [8*NL-1:0] h1n = tins(tins({8*NL{1'b1}}, tc[0], 4'd0), tc[1], 4'd1);
     wire [8*NL-1:0] thn = tins(hs[NL-2], tc[NL-1], NL - 1);
-    wire [8*NL-1:0] th0 = tins(thv, bcol, pins);
+    reg  [NL-1:0] pmk, pmg;                 // slot < pins / slot > pins, registered (pins is set in S_ARG, long before S_PREP uses th0)
+    integer pmi;
+    always @(posedge i_clk) for (pmi = 0; pmi < NL; pmi = pmi + 1) begin pmk[pmi] <= (pmi < pins); pmg[pmi] <= (pmi > pins); end
+    function [8*NL-1:0] tinm;               // tins with the slot masks (slot < m / slot > m) precomputed
+        input [8*NL-1:0] l; input [7:0] c; input [NL-1:0] mk; input [NL-1:0] mg;
+        reg [8*NL-1:0] tl; reg [NL-1:0] tle; integer i;
+        begin
+            for (i = 0; i < NL; i = i + 1) begin tl[8*i +: 8] = mk[i] ? l[8*i +: 8] : 8'd255; tle[i] = (tl[8*i +: 8] <= c); end
+            for (i = 0; i < NL; i = i + 1)
+                if (mg[i])                      tinm[8*i +: 8] = 8'd255;
+                else if (tle[i])                tinm[8*i +: 8] = tl[8*i +: 8];
+                else if (i == 0 || tle[i - 1])  tinm[8*i +: 8] = c;
+                else                            tinm[8*i +: 8] = tl[8*(i - 1) +: 8] - 8'd1;
+        end
+    endfunction
+    wire [8*NL-1:0] th0 = tinm(thv, bcol, pmk, pmg);
 
     reg  [23:0] cpR;                         // prv load per 8 bytes (j / 8): a chunk fires (fk == j / 24)
     reg  [15:0] tupR, rotR;                  // T push of two rows / rotate (not tup), per 8 rows
@@ -489,16 +504,18 @@ module SCE (                // DO NOT modify interface
     reg  [1:0]  dir_n  [0:23];
     integer g2;
 
-    reg ltl, ltr, aL, aR;
+    reg ltl, ltr, aL, aR, lru, lrl;
     always @* begin                         // min(U, L, R), ties U, L, R, from 2-operand compares of the registered sums
         for (g2 = 0; g2 < 24; g2 = g2 + 1) begin
             aL  = (g2 != 0) || aL0;
             aR  = !aRm[g2];
             ltl = aL && (sL_r[g2] < sU_r[g2]);
-            ltr = aR && (ltl ? (sR_r[g2] < sL_r[g2]) : (sR_r[g2] < sU_r[g2]));
+            lru = aR && (sR_r[g2] < sU_r[g2]);
+            lrl = aR && (sR_r[g2] < sL_r[g2]);
+            ltr = ltl ? lrl : lru;
             ltl_n[g2]  = ltl;
             ltr_n[g2]  = ltr;
-            best_n[g2] = ltr ? sR_r[g2] : ltl ? sL_r[g2] : sU_r[g2];
+            best_n[g2] = ({15{ltr}} & sR_r[g2]) | ({15{ltl && !ltr}} & sL_r[g2]) | ({15{!ltl && !ltr}} & sU_r[g2]);
             dir_n[g2]  = ltrr[g2] ? 2'd2 : ltlr[g2] ? 2'd1 : 2'd0;
             if (padm[g2]) dir_n[g2] = 2'd0;       // padding lanes (X from the unwritten SRAM cells) (kept: written as defined 0)
         end
