@@ -190,3 +190,8 @@ Merged (no conflicts). Plain flow 2.0 ns: area **2,928,706** (Comb 483,077 / Seq
 ### 1.9 ns sweeps on 00e6045 (11-20)
 - **Flow (40e9ea0):** autoungroup -9.4k, `set_max_area 0` -0.4k, extra incremental + `optimize_netlist -area` -1.7k, together -13.1k (2,837,587, WNS +0.01, gate PAT2/PAT5 PASS 0 violations, zero-delay clean). `set_dont_use` on DFFHQX*/EDFFHQX*/DFFRHQX* is +1.7k: DC already relies on the fast flops.
 - **NL (dropped):** with `define SCE_NL` in flist.sv, PAT2+PAT5 / area / AxT: NL 5 98,545 / 2,895,349 / +0.96%; NL 6 96,903 / 2,915,723 / -0.02% and the gate sim hangs (tsd/knx/in_ready X at c~6050, 0 violations); NL 7 96,848 / 2,949,513 / +1.08%. Each NL step costs more area than its cycles save at 1.9 ns. Run dirs: host3 `~/cvsd_final/nl{5,6,7}_19`, `fl_*`.
+- **Merged 11-20 (all 1.9 ns, committed syn.tcl, gate PAT2/PAT5 PASS 0 violations, zero-delay tsd/knx/in_ready never X):**
+  - 57e9316 final-cu: CU added after the DP min (+1 stage, DN 8): area 2,825,912, PAT2+PAT5 99,197, AxT 5.326e11.
+  - a02f00c final-cyc: w=24k write-back pass reads nR=nck(w), orec in the chunk-6 write slot: 2,821,409, 98,941, 5.304e11. Dropped: argmin fold DN 8->6 (-128 cycles but +4.7k area, net +0.04%), S_PRE cut (no gain alone, X risk).
+  - d51adde final-trim: thermometer remap (dlf gone), EB as 8-deep shift register, V_rd/P_se derived: 2,797,846, 98,941, **5.280e11**. Dropped: lm_eq/lm_gt as wires + wpR 48->24 (worse in DC), fkl_n g_rpz pre-compare (hold fail). Intermediate commits 13ce7f2/9fa2dd3 miss DC by 0.01-0.03 alone; only the head is verified.
+  - Consults for this round: exp/consult/{fable3,gpt3,neon3,argon3}.md (argon's S_OUT overlap -2,159 is wrong: output is at the 32-bit port floor).
