@@ -773,7 +773,9 @@ module SCE (                // DO NOT modify interface
         else if (dpL && seN)       siN_d = siN + 8'd1;
     end
     always @(posedge i_clk) begin
-        if (rqx[6]) begin
+        // rq_k (a sync_set_reset signal), not an rqx copy: DC folded rqx[6] into tN[4]'s next-state AOI with tN[4] as an input,
+        // so the power-up X survived reset in gate sim and hung it
+        if (rq_k) begin
             tN <= 5'd0; siN <= 8'd0; siN1 <= 7'd1; siNm1 <= 7'h7F; dpL <= 1'b0; rk <= 3'd0; wk <= 3'd0;
         end else begin
             tN  <= tN_d;
