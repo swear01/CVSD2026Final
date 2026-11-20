@@ -90,18 +90,17 @@ module SCE (                // DO NOT modify interface
     reg  [9:0]  pa_r [0:1];     // pointer SRAM pins, all registered, one copy per group of 3 macros
     reg         pcen_r [0:1], pwen_r [0:1];
     reg  [31:0] pqr;            // pointer Q
-    reg  [31:0] pqo;            // image banks 20..23 Q (the word's overflow nibble is pqo[4 nh2 +: 4])
+    reg  [31:0] pqo;            // image banks 20..23 Q (overflow bits, see oh1)
     wire [35:0] pqw;
-    reg  [31:0] pd;             // pointer write data: bits 31..0 of the word {row 2m + 2 half, row 2m + 1 half}
-    reg  [35:0] EB [0:7];       // per chunk of the last row: the halves not yet written (see back-pointer SRAM); entry pushed nC chunks ago = same chunk
-    integer     eb;
-    reg  [31:0] oacc, orec;     // overflow nibbles (word bits 35..32) of the row being written / of the last finished row
+    reg  [31:0] pd;             // pointer write data: {group 1, group 0} 16 bits each (low 16 bits of a row half)
+    reg  [31:0] oacc, orec;     // overflow bits (bits 17..16 of each half): [16 grp + 2 k +: 2], of the row being written / of the last finished row
     reg         s3l;            // s3k == lastk, registered off the lastk fanout
     reg  [6:0]  ovrow;          // image row that orec goes to (chunk 7, banks 20..23)
     reg         orv;            // orec waiting for a free cycle of banks 20..23
-    reg  [2:0]  nh0, nh1, nh2;  // half / 2 of the reads in flight (nibble select)
+    reg  [2:0]  nh0, nh1;  reg hp0, hp1, hp2;  // half / 2 and half parity of the reads in flight (overflow select / group swap)
+    reg  [15:0] oh1;            // one-hot overflow slot {group, k} of the row 2m + 1 half of the word in pqr / pqo
     reg  [5:0]  tp3p1;          // tp3 + 1
-    reg  [3:0]  o_cen;  reg o_wen;  reg [9:0] o_a;   // pins of image banks 20..23 (own group)
+    reg  [3:0]  o_cen;  reg o_wen;  reg [9:0] o_a, o_a2;   // pins of image banks 20..21 / 22..23
     reg         ovf_go;         // orec is written this cycle
     reg  [1:0]  tsv;            // step of row 2m + 2 saved when it crossed a half boundary (pushed with row 2m + 1)
     reg  [47:0] dirr;           // dir_n registered (s3), 2 bits per lane
@@ -226,7 +225,7 @@ module SCE (                // DO NOT modify interface
     reg          ovw_r;  reg [31:0] od_r;   // orec being written this cycle (banks 20..23) / its data
     wire [191:0] idw = {ovw_r ? od_r : idat_c[191:160], idat_c[159:0]};
     reg          iwen [0:4];             // shared pins replicated per group of 6 macros (post-APR wire load); [4] = banks 20..23
-    reg  [9:0]   ia   [0:4];
+    reg  [9:0]   ia   [0:5];
     integer a0, a1, b0, ig;
 
     reg  [47:0]  wpR;                       // write-back chunk k (from prv), per 4 lanes: [6k + lane / 4]
@@ -260,7 +259,7 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) begin
         icen <= {o_cen, icen_c[19:0]};
         for (ig = 0; ig < 4; ig = ig + 1) begin iwen[ig] <= iwen_c; ia[ig] <= ia_c; end
-        iwen[4] <= o_wen; ia[4] <= o_a;
+        iwen[4] <= o_wen; ia[4] <= o_a; ia[5] <= o_a2;
         in_dd <= in_d;   finD <= finR[5:0];
         ovw_r <= ovf_go;   if (ovf_go) od_r <= orec;      // orec write: D of banks 20..23 in the cycle its registered pins act
         iqr  <= {k7p2 ? 32'd0 : iq[191:160], iq[159:0]};   // lanes 20..23 of the last chunk lie beyond the stored row (banks 20..23 may be writing orec)
@@ -269,27 +268,30 @@ module SCE (                // DO NOT modify interface
     genvar g;
     generate
         for (g = 0; g < 24; g = g + 1) begin : G_IMG
-            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), .CLK(i_clk), .CEN(icen[g]), .WEN(iwen[(g >= 20) ? 4 : g / 6]), .A(ia[(g >= 20) ? 4 : g / 6]), .D(idw[8*g +: 8]));
+            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), .CLK(i_clk), .CEN(icen[g]), .WEN(iwen[(g >= 20) ? 4 : g / 6]), .A(ia[(g >= 22) ? 5 : (g >= 20) ? 4 : g / 6]), .D(idw[8*g +: 8]));
         end
     endgenerate
 
     // ------------------------------------------------------------------ back-pointer SRAM
-    // Word {m, h} (m = 0..62, h = 12-column half) = {row 2m + 2 half h, row 2m + 1 half h}; row 127 is not stored (its step
-    // rides with the argmin and is applied in S_DRN, so the backtrace starts at row 126). Pins are flops (pa_r/pcen_r/pwen_r/pd)
-    // and Q goes straight into pqr; the trits of pqr (lanes 0..11: row 2m + 1, 12..23: row 2m + 2) are decoded into the
-    // registered pair composite cL1..cXR. The backtrace issues one pair per cycle with the half assumed unchanged (bh) and
-    // decodes row 2m + 2, then row 2m + 1, in one cycle. A decode that crosses a half boundary flushes the three reads in
+    // Checkerboard layout. Pair m = rows 2m + 1 (odd) and 2m + 2 (even), m = 0..62; row 127 is not stored (its step rides with
+    // the argmin and is applied in S_DRN, so the backtrace starts at row 126). Half h (12 columns) of row r lives in pointer group
+    // (r + h) % 2 (group 0 = macros 0..1, group 1 = macros 2..3) at address {m, h}: both groups are read with the same address and
+    // return row 2m + 2 (group h % 2) and row 2m + 1 (the other group) of half h. Each 18-bit half is 16 bits in its group plus
+    // 2 bits (17..16) in image banks 20..21 (group 0) / 22..23 (group 1) at {row, 7} (columns 188..191, never pixels; chunk-7 reads
+    // zero them in iqr), slot k = h / 2: the row's 16 overflow slots collect in oacc and go out (orec, to row ovrow) in a cycle
+    // where banks 20..23 are free: a read of the last chunk (nR = nck(w + 4), so its lanes 20..23 are beyond the stored row), a
+    // chunk-7 write-back (which leaves banks 20..23 alone) or any cycle that does not use them. Banks 22..23 have their own
+    // address pins (o_a2) because the backtrace reads the overflow bits of two different rows. The pins are flops
+    // (pa_r/pcen_r/pwen_r/pd) and Q goes straight into pqr; pqw (swapped by the half parity so that bits 17..0 are row 2m + 1 and
+    // 35..18 row 2m + 2) is decoded into the registered pair composite cL1..cXR. The backtrace issues one pair per cycle with
+    // the half assumed unchanged (bh) and decodes row 2m + 2, then row 2m + 1, in one cycle. A decode that crosses a half boundary flushes the three reads in
     // flight: an upper-row crossing re-reads the same pair at the new half for row 2m + 1 only (tl), a lower-row crossing
     // reads the next pair at the new half.
     // Packing: adjacent pointers never cross (no lane pair 2j, 2j + 1 with R then L), so each lane pair is one of 8 codes (3 bits):
-    // a row half (12 lanes) is 18 bits, a word 36. Bits 31..0 go to the 4 pointer macros, bits 35..32 (the overflow nibble)
-    // to image banks 20..23 at {row, 7} (columns 188..191, never pixels; chunk-7 reads zero them in iqr): word {m, h} -> row
-    // 2m + 2 (h even) / 2m + 1 (h odd), nibble h / 2. A row's 8 nibbles collect in oacc and go out (orec, to row ovrow) in a cycle where
-    // banks 20..23 are free: a read of the last chunk (nR = nck(w + 4), so its lanes 20..23 are beyond the stored row), a chunk-7 write-back (which leaves banks 20..23 alone) or any cycle that does not use them.
-    // Write side (self-timed, one write per s3 chunk): dir_n -> dirr (s3) -> pk (packed). Odd row 2m + 1, chunk k: write
-    // the deferred word {m - 1, 2k + 1} from EB[k] (not for row 1), then EB[k] = pk. Even row 2m + 2, chunk k: write
-    // {m, 2k} = {pk low half, EB[k] low half}, then EB[k] = {pk high half, EB[k] high half} = word {m, 2k + 1}. Row 127's
-    // chunks write the last pair's deferred words.
+    // a row half (12 lanes) is 18 bits.
+    // Write side (self-timed, one write per s3 chunk): dir_n -> dirr (s3) -> pk (packed, {half 1, half 0} of the chunk). Row r,
+    // chunk k: half 0 goes to group r % 2 at {m, k, 0} and half 1 to the other group at {m, k, 1} in the same cycle (m = r[6:1] for
+    // odd r, r[6:1] - 1 for even r), so the group data is swapped by r[0].
     wire [31:0] pq;
     // Pair composite, registered per lane p of the half at the unpack stage (the pair's mode tl2/tp2 is known there):
     // cL1/cR1 = row 2m + 2 steps left/right from p; cL0/cR0 = row 2m + 1 steps left/right from the lane row 2m + 2 lands on;
@@ -348,7 +350,18 @@ module SCE (                // DO NOT modify interface
             default: trit = v / 5'd9;
         endcase
     endfunction
-    assign pqw = {pqo[4*nh2 +: 4], pqr};
+    // group g of address {m, h} holds half h of row 2m + 2 if g == h % 2, else of row 2m + 1; its overflow bits sit in image
+    // banks 20..21 (g = 0) / 22..23 (g = 1) at slot k = h / 2 of the row's {r, 7} word
+    reg  [1:0]  ov1, ov2;                   // overflow bits of the row 2m + 1 / row 2m + 2 half
+    integer     os;
+    always @* begin
+        ov1 = 2'd0; ov2 = 2'd0;
+        for (os = 0; os < 16; os = os + 1) begin
+            ov1 = ov1 | ({2{oh1[os]}}      & pqo[2*os +: 2]);
+            ov2 = ov2 | ({2{oh1[os ^ 8]}}  & pqo[2*os +: 2]);
+        end
+    end
+    assign pqw = hp2 ? {ov2, pqr[31:16], ov1, pqr[15:0]} : {ov2, pqr[15:0], ov1, pqr[31:16]};
     always @* begin                         // unpack: pqr -> pair composite for the word's mode (tl2, tp2)
         for (ru = 0; ru < 24; ru = ru + 1) begin
             rL[ru] = (pdec(pqw[18*(ru / 12) + 3*((ru % 12) / 2) +: 3], ru % 2) == 2'd1);
@@ -370,20 +383,19 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) begin
         cL1 <= nL1; cR1 <= nR1; cL0 <= nL0; cR0 <= nR0; cXH <= nXH; cXL <= nXL; cXR <= nXR;
         tz3 <= tp2 == 6'd0; tp3m1 <= tp2 - 6'd1; tp3m2 <= tp2 - 6'd2; tp3p1 <= tp2 + 6'd1;
-        nh0 <= half_i[3:1]; nh1 <= nh0; nh2 <= nh1;
+        nh0 <= half_i[3:1]; nh1 <= nh0; hp0 <= half_i[0]; hp1 <= hp0; hp2 <= hp1;
+        for (os = 0; os < 16; os = os + 1) oh1[os] <= (os == {!hp1, nh1});   // row 2m + 1 sits in group !(h % 2)
     end
 
     reg  [35:0] pk;                         // dirr packed: 12 lane-pair codes
     always @* for (r0 = 0; r0 < 12; r0 = r0 + 1) pk[3*r0 +: 3] = penc(dirr[4*r0 +: 2], dirr[4*r0 + 2 +: 2]);
-    wire        pwr    = s3v && (s3row != 7'd1);                   // pointer write (row 1 has no deferred word)
-    reg         tapq;                       // lastk[0]: the chunk count is 7 or 8 (width >= 145), so the entry pushed one row ago sits at EB[6] / EB[7]
-    wire [35:0] ebk    = tapq ? EB[7] : EB[6];
-    wire [35:0] wd     = s3row[0] ? ebk : {pk[17:0], ebk[17:0]};
-    wire        orl    = pwr && s3l;                    // the row's last write: its nibbles are complete
+    wire        pwr    = s3v && (s3row != 7'd127);                 // pointer write (row 127 is not stored)
+    wire        orl    = pwr && s3l;                    // the row's last write: its overflow bits are complete
     reg  [31:0] oaccm;
-    always @* begin oaccm = oacc; oaccm[4*s3k +: 4] = wd[35:32]; end
+    always @* begin oaccm = oacc; oaccm[2*s3k +: 2] = s3row[0] ? pk[35:34] : pk[17:16]; oaccm[16 + 2*s3k +: 2] = s3row[0] ? pk[17:16] : pk[35:34]; end
     wire [5:0]  pair_i1 = flush ? (xh1 ? tp3p1 : tp3) : ra + 6'd1;   // pair_i + 1
-    wire [6:0]  orow_i  = half_i[0] ? {pair_i, 1'b1} : {pair_i1, 1'b0};
+    wire [6:0]  orow_i  = half_i[0] ? {pair_i, 1'b1} : {pair_i1, 1'b0};   // row held by group 0 (image banks 20..21)
+    wire [6:0]  orow_i2 = half_i[0] ? {pair_i1, 1'b0} : {pair_i, 1'b1};   // row held by group 1 (banks 22..23)
 
     always @* begin                         // image banks 20..23: backtrace nibble read / orec write / like the other banks
         ovf_go = orv && !bt && (icen_c[23:20] == 4'hF || (!finR[6] && !wx && img_rd && rd_k == hk) ||
@@ -391,10 +403,11 @@ module SCE (                // DO NOT modify interface
         o_cen  = (dp_wr && !img_rd && !finR[6] && (wra[2:0] == 3'd7 || (wx && wra[2:0] == 3'd6))) ? 4'hF : icen_c[23:20];
         o_wen  = iwen_c;
         o_a    = ia_c;
+        o_a2   = ia_c;
         if (bt) begin
-            o_cen = {4{!issue}}; o_wen = 1'b1; o_a = {orow_i, 3'd7};
+            o_cen = {4{!issue}}; o_wen = 1'b1; o_a = {orow_i, 3'd7}; o_a2 = {orow_i2, 3'd7};
         end else if (ovf_go) begin
-            o_cen = 4'h0; o_wen = 1'b0; o_a = {ovrow, 3'd7};
+            o_cen = 4'h0; o_wen = 1'b0; o_a = {ovrow, 3'd7}; o_a2 = {ovrow, 3'd7};
         end
     end
 
@@ -402,22 +415,19 @@ module SCE (                // DO NOT modify interface
         pqr    <= pq;
         pqo    <= iq[191:160];
         for (pg = 0; pg < 2; pg = pg + 1) begin
-            pa_r[pg]   <= bt ? {pair_i, half_i} : {s3row[6:1] - 6'd1, s3k, s3row[0]};
+            // write: row r, chunk k of pair m (odd r = 2m + 1, even r = 2m + 2) puts half 0 / 1 into group r % 2 / !(r % 2), at {m, k, group ^ r[0]}
+            pa_r[pg]   <= bt ? {pair_i, half_i} : {s3row[0] ? s3row[6:1] : s3row[6:1] - 6'd1, s3k, pg[0] ^ s3row[0]};
             pcen_r[pg] <= bt ? !issue : !pwr;
             pwen_r[pg] <= bt ? 1'b1   : !pwr;
         end
-        pd <= wd[31:0];
-        if (s3v) begin                      // EB is a shift register: one push per s3 chunk, in chunk order
-            EB[0] <= s3row[0] ? pk : {pk[35:18], ebk[35:18]};
-            for (eb = 1; eb < 8; eb = eb + 1) EB[eb] <= EB[eb - 1];
-        end
+        pd <= s3row[0] ? {pk[15:0], pk[33:18]} : {pk[33:18], pk[15:0]};
         if (pwr) oacc <= oaccm;
-        if (orl) begin orec <= oaccm; ovrow <= s3row[0] ? s3row - 7'd2 : s3row; end
+        if (orl) begin orec <= oaccm; ovrow <= s3row; end
     end
 
     generate
         for (g = 0; g < 4; g = g + 1) begin : G_PTR
-            sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), .CLK(i_clk), .CEN(pcen_r[g / 3]), .WEN(pwen_r[g / 3]), .A(pa_r[g / 3]), .D(pd[8*g +: 8]));
+            sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), .CLK(i_clk), .CEN(pcen_r[g / 2]), .WEN(pwen_r[g / 2]), .A(pa_r[g / 2]), .D(pd[8*g +: 8]));
         end
     endgenerate
 
@@ -690,7 +700,7 @@ module SCE (                // DO NOT modify interface
             w_img <= 8'd188; pend <= 0; pins <= 0; wrp <= 1'b0; wx <= 1'b0; iss <= 1'b0; ra <= 6'd0;
             tv0 <= 1'b0; tv1 <= 1'b0; tv2 <= 1'b0; tv3 <= 1'b0;
             si <= 8'd0; t <= 5'd0; isw <= 1'b0;
-            wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; tapq <= 1'b1; lastl <= 5'd19;
+            wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
             bm <= 15'h7FFF;
             rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
@@ -730,7 +740,6 @@ module SCE (                // DO NOT modify interface
                     nR    <= pp_nR;   wx <= pp_x;
                     nC    <= pp_nC;
                     lastk <= pp_lk[2:0];
-                    tapq  <= pp_lk[0];
                     lastl <= pp_ll[4:0];
                     si <= 8'd0; t <= 5'd0;
                     orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
@@ -1378,21 +1387,23 @@ module SCE (                // DO NOT modify interface
 `ifdef SCE_DBG
     // pointer pairing: every word the backtrace reads was written in this pass, each written word holds rows {2m + 2, 2m + 1}
     integer opass [0:127];
-    integer wpass [0:1023]; integer wi; reg [6:0] eu [0:7], el [0:7];
+    integer wpass [0:1023]; integer wi; reg [6:0] rg0 [0:1023], rg1 [0:1023]; reg [5:0] wm;
     initial for (wi = 0; wi < 1024; wi = wi + 1) wpass[wi] = -1;
     initial for (wi = 0; wi < 128; wi = wi + 1) opass[wi] = -1;
     always @(posedge i_clk) if (!rq_c) begin
         if (!bt && pwr) begin
-            wpass[{s3row[6:1] - 6'd1, s3k, s3row[0]}] = p;
-            if (s3row[0] ? (eu[s3k] != s3row - 7'd1 || el[s3k] != s3row - 7'd2) : (el[s3k] != s3row - 7'd1))
-                $display("PW ROW MISMATCH row %0d chunk %0d eu %0d el %0d @%0t", s3row, s3k, eu[s3k], el[s3k], $time);
+            wm = s3row[0] ? s3row[6:1] : s3row[6:1] - 6'd1;
+            wpass[{wm, s3k, 1'b0}] = p;  wpass[{wm, s3k, 1'b1}] = p;
+            rg0[{wm, s3k, s3row[0]}] = s3row;  rg1[{wm, s3k, !s3row[0]}] = s3row;
         end
         if (bt && s3v) $display("PW WRITE IN BT @%0t", $time);
-        if (s3v && lastk < 3'd6) $display("EB TAP lastk %0d @%0t", lastk, $time);
-        if (s3v) begin if (s3row[0]) begin eu[s3k] <= s3row; el[s3k] <= s3row; end else begin el[s3k] <= eu[s3k]; eu[s3k] <= s3row; end end
         if (issue && wpass[{pair_i, half_i}] != p) $display("PW STALE pair %0d half %0d @%0t", pair_i, half_i, $time);
+        // group g = half % 2 holds row 2m + 2, the other group row 2m + 1 (the old pair-pairing check, now per group)
+        if (issue && wpass[{pair_i, half_i}] == p && ((half_i[0] ? rg1[{pair_i, half_i}] : rg0[{pair_i, half_i}]) != {pair_i, 1'b0} + 7'd2 ||
+                                                       (half_i[0] ? rg0[{pair_i, half_i}] : rg1[{pair_i, half_i}]) != {pair_i, 1'b0} + 7'd1))
+            $display("PW ROW MISMATCH pair %0d half %0d @%0t", pair_i, half_i, $time);
         if (ovf_go) opass[ovrow] = p;
-        if (issue && opass[orow_i] != p) $display("PW STALE nibble row %0d @%0t", orow_i, $time);
+        if (issue && (opass[orow_i] != p || opass[orow_i2] != p)) $display("PW STALE nibble row %0d/%0d @%0t", orow_i, orow_i2, $time);
         if (orl && orv && !ovf_go) $display("PW OVF FULL row %0d @%0t", s3row, $time);
         if (bt && (orv || img_rd || dp_wr || finR[6])) $display("PW IMG BUSY IN BT @%0t", $time);
         for (wi = 0; wi < 12; wi = wi + 1) if (s3v && dirr[4*wi +: 2] == 2'd2 && dirr[4*wi + 2 +: 2] == 2'd1) $display("PW RL pair row %0d chunk %0d lane %0d @%0t", s3row, s3k, 2*wi, $time);
