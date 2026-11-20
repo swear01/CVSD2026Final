@@ -952,11 +952,18 @@ module SCE (                // DO NOT modify interface
     wire       frl_n = rdv_d && (rdk_d == lastk) && nRC;           // the last chunk landed with nothing after it
     // fim_q: a word 6 kf is next in S_IN (in_end only ever precedes word 0); the fire itself waits for i_in_valid, but the chunk
     // selects (fk / rpz / tsR / c0f) take fic_n from fim_q alone so the 1 ns input delay only reaches the enables
+    // in_v picks between the encodings of inpos (no shift) and inpos rotated by one (inpos_n[i] = inpos[i - 1]), so in_v is the last
+    // level of the fk / tsR selects instead of the first
     reg        fim_q, fim_n;   reg [2:0] fic_n;   reg [5:0] ilg_n;
+    reg        fimA, fimB;     reg [2:0] ficA, ficB;
     always @* begin
-        fim_q = 1'b0; fic_n = 3'd0;
-        for (kf = 1; kf < 8; kf = kf + 1) if (inpos_n[6*kf]) begin fim_q = 1'b1; fic_n = kf - 1; end
-        fim_q = fim_q && so[S_IN];
+        fimA = 1'b0; ficA = 3'd0; fimB = 1'b0; ficB = 3'd0;
+        for (kf = 1; kf < 8; kf = kf + 1) begin
+            if (inpos[6*kf])     begin fimA = 1'b1; ficA = kf - 1; end
+            if (inpos[6*kf - 1]) begin fimB = 1'b1; ficB = kf - 1; end
+        end
+        fim_q = (in_v ? fimB : fimA) && so[S_IN];
+        fic_n = in_v ? ficB : ficA;
         fim_n = fim_q && i_in_valid;
         for (kg = 0; kg < 6; kg = kg + 1) begin
             ilg_n[kg] = 1'b0;
