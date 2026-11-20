@@ -21,9 +21,14 @@ foreach f [lsort -unique $_fam] {
 set compile_enable_register_merging false
 
 # [course template lines removed]
-compile_ultra -no_autoungroup -incremental ;# two incremental passes clean up the last few ps of slack (one pass leaves -0.01)
-compile_ultra -no_autoungroup -incremental
+set_max_area 0   ;# -0.4k alone; with autoungroup + extra area pass: -13.1k at 1.9 (fl_best)
+# [course template lines removed]
+compile_ultra    ;# autoungroup on: -9.4k vs -no_autoungroup at 1.9
+compile_ultra -incremental ;# two incremental passes clean up the last few ps of slack (one pass leaves -0.01)
+compile_ultra -incremental
 optimize_netlist -area   ;# area recovery at unchanged timing: -20.3k on final-int2 at 2.0 (WNS 0.00, hold +0.07)
+compile_ultra -incremental
+optimize_netlist -area
 
 # [course template lines removed]
 report_timing -delay max -max_paths 4000 -nworst 1 -path_type end > "./Report/${DESIGN}_syn.endpoints"
