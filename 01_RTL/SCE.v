@@ -934,18 +934,20 @@ module SCE (                // DO NOT modify interface
     // V_* = next slot, decoded from n_* (registered: valid from t = 5, used at t = a_se - 1 >= 5); P_* = slot 0, from nR (registered in S_PREP,
     // used in the first S_PRE cycle). S_* are the active vectors in the lookahead domain: S_x[j] = event at t_n + j; loaded with V at seN
     // (t_n is the last cycle of the slot) or P when t_n is the second S_PRE cycle, shifted right otherwise.
-    reg  [15:0] V_se, V_rd, V_wr, P_se, P_rd;
+    reg  [15:0] V_se, V_wr, P_rd;
+    reg         V_nls;                       // !n_ls: V_rd = V_nls & !V_wr; P_se[j] = !P_rd[j + 1] (j < 15)
+    wire [15:0] V_rd = {16{V_nls}} & ~V_wr;
+    wire [15:0] P_se = {1'b1, ~P_rd[15:1]};   // nR5_n <= 8: jv + 1 >= nR5_n holds at jv = 15
     reg  [3:0]  nRm1, nRm2;
     reg  [7:0]  rot_pre;                     // rotR two cycles ahead, one flop per 2 rotR flops
     integer     jv;
     always @(posedge i_clk) begin
         for (jv = 0; jv < 16; jv = jv + 1) begin
             V_se[jv]  <= (jv >= n_se);
-            V_rd[jv]  <= !n_ls && ((jv < n_wst) || (jv >= n_wend));
             V_wr[jv]  <= (jv >= n_wst) && (jv < n_wend);
-            P_se[jv]  <= (jv + 1 >= nR5_n);
             P_rd[jv]  <= (jv < nR5_n);
         end
+        V_nls <= !n_ls;
         nRm1 <= nR - 4'd1;
         nRm2 <= nR - 4'd2;
     end
