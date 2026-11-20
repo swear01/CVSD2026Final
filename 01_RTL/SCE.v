@@ -199,11 +199,15 @@ module SCE (                // DO NOT modify interface
 
     // ------------------------------------------------------------------ image SRAM
     wire [191:0] iq;
-    reg  [191:0] idat_c, wdat;              // the SRAM pins are flops (idat/icen/iwen/ia), Q is registered into iqr: 2 cycles more read latency
+    reg  [191:0] idat_c, wdat;              // icen/iwen/ia are flops, D is idat_c (its sources in_dd / finD / wpR lag one cycle so it matches
+                                            // the registered controls); Q is registered into iqr: 2 cycles more read latency
     reg  [23:0]  icen_c;
     reg          iwen_c;
     reg  [9:0]   ia_c;
-    reg  [191:0] idat, iqr;
+    reg  [191:0] iqr;
+    reg  [31:0]  in_dd;
+    reg  [5:0]   finD;
+    reg  [2:0]   wk_d;
     reg  [23:0]  icen;
     reg          iwen [0:3];             // shared pins replicated per group of 6 macros (post-APR wire load)
     reg  [9:0]   ia   [0:3];
@@ -223,7 +227,7 @@ module SCE (                // DO NOT modify interface
         iwen_c = 1'b1;
         ia_c   = rd_addr;
         for (b0 = 0; b0 < 24; b0 = b0 + 1)
-            idat_c[8*b0 +: 8] = finR[b0 / 4] ? in_d[31 - 8*(b0 % 4) -: 8] : wdat[8*b0 +: 8];
+            idat_c[8*b0 +: 8] = finD[b0 / 4] ? in_dd[31 - 8*(b0 % 4) -: 8] : wdat[8*b0 +: 8];
         if (finR[6]) begin
             iwen_c = 1'b0;
             ia_c   = {ir, ic};
@@ -240,14 +244,14 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) begin
         icen <= icen_c;
         for (ig = 0; ig < 4; ig = ig + 1) begin iwen[ig] <= iwen_c; ia[ig] <= ia_c; end
-        idat <= idat_c;
+        in_dd <= in_d;   finD <= finR[5:0];
         iqr  <= {k7p2 ? 32'd0 : iq[191:160], iq[159:0]};   // chunk 7 lanes 20..23 lie beyond the 188-pixel row and were never written
     end
 
     genvar g;
     generate
         for (g = 0; g < 24; g = g + 1) begin : G_IMG
-            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), .CLK(i_clk), .CEN(icen[g]), .WEN(iwen[g / 6]), .A(ia[g / 6]), .D(idat[8*g +: 8]));
+            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), .CLK(i_clk), .CEN(icen[g]), .WEN(iwen[g / 6]), .A(ia[g / 6]), .D(idat_c[8*g +: 8]));
         end
     endgenerate
 
@@ -919,8 +923,8 @@ module SCE (                // DO NOT modify interface
             fwr   <= dpL && S_wr[0];
             rdA   <= {rdr_n, rdk_n};
         end
-        wra <= {siNm1, wk};
-        for (k0 = 0; k0 < 48; k0 = k0 + 1) wpR[k0] <= (wk == k0 / 6);
+        wra <= {siNm1, wk};   wk_d <= wk;
+        for (k0 = 0; k0 < 48; k0 = k0 + 1) wpR[k0] <= (wk_d == k0 / 6);   // one cycle after wra: D is not registered
         if (rqx[1]) begin tupR <= 16'd0; end
         else begin tupR <= {16{(so[S_DRN] && dn == DN) || (dec && lo)}}; end
         // rot_pre = rotR of the next cycle: DP the slot end of slots 0..127 (t_n + 1 == a_se without a slot end), or S_OUT rt == nR after a burst
@@ -989,7 +993,8 @@ module SCE (                // DO NOT modify interface
     reg        cbad;
     integer    kd;
     reg [9:0] rdA_d1, rdA_d2, rdA_d3;
-    always @(posedge i_clk) begin rdA_d1 <= rdA; rdA_d2 <= rdA_d1; rdA_d3 <= rdA_d2; end
+    reg r_wrq; reg [2:0] r_wkq;
+    always @(posedge i_clk) begin rdA_d1 <= rdA; rdA_d2 <= rdA_d1; rdA_d3 <= rdA_d2; r_wrq <= r_wr; r_wkq <= r_wk[2:0]; end
     always @(posedge i_clk) begin
         r_lf <= rdv_d && rdk_d == lastk && nR == nC;   r_lrow <= rdr_d;
         r_ro1 <= (st == S_OUT) && rbusy && (rt == nR - 4'd2);   r_ro2 <= r_ro1;
@@ -1012,7 +1017,7 @@ module SCE (                // DO NOT modify interface
         end
         for (kd = 0; kd < 6; kd = kd + 1) if (ldA[kd] != (rdv_d || (in_v && st == S_IN && il == kd))) cbad = 1'b1;
         for (kd = 0; kd < 48; kd = kd + 1) begin
-            if (r_wr && wpR[kd] != (r_wk[2:0] == kd / 6)) cbad = 1'b1;
+            if (r_wrq && wpR[kd] != (r_wkq == kd / 6)) cbad = 1'b1;
             if (lwR[kd] != s2v) cbad = 1'b1;
         end
         for (kd = 0; kd < 56; kd = kd + 1)
