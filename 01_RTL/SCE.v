@@ -451,9 +451,10 @@ module SCE (                // DO NOT modify interface
     reg  [14:0] mwr [0:24];                 // M row i-1, chunks k (24 lanes) and k+1 (lane 0), k = qak, registered (zero for row 1)
     reg  [14:0] sU_r [0:23], sL_r [0:23], sR_r [0:23];  // s1
     reg  [14:0] mnr [0:23];                              // s2: min(a, b, c) before the common CU
-    reg  [8:0]  cuA [0:23], cuB [0:23];                  // {qcs, qcu} delayed to s1 / s2
+    reg  [7:0]  cuA [0:23], cuB [0:23];                  // |R-L| (qcu + qcs) at s1 / s2
     reg         p0xd;                                    // p0x at s2
     reg  [47:0] dirq;                                    // dirr delayed (argmin w4 runs one stage after dirr)
+    wire [14:0] cs0 = mnr[0] + {7'd0, cuB[0]};            // lane 0 sum, shared by bs2[0] and c0v
     reg  [14:0] bs2 [0:23];                              // s2: min(sU, sL, sR) = the new M
     reg  [23:0] ltlr, ltrr;                              // s2: L / R won (masked)
     reg  [14:0] mwn [0:24];
@@ -1235,9 +1236,9 @@ module SCE (                // DO NOT modify interface
             sU_r[j0] <= mwr[j0];
             sL_r[j0] <= ((j0 == 0) ? msave : mwr[j0 - 1]) + {7'd0, qdl[j0]} + {14'd0, qls[j0]};
             sR_r[j0] <= mwr[j0 + 1] + {7'd0, qdr[j0]} + {14'd0, qrs[j0]};
-            cuA[j0] <= {qcs[j0], qcu[j0]};  cuB[j0] <= cuA[j0];
+            cuA[j0] <= qcu[j0] + {7'd0, qcs[j0]};  cuB[j0] <= cuA[j0];
             mnr[j0] <= best_n[j0];
-            bs2[j0]  <= (mnr[j0] + {7'd0, cuB[j0][7:0]} + {14'd0, cuB[j0][8]}) | {15{padm[j0] || (j0 == 0 && p0xd)}};
+            bs2[j0]  <= ((j0 == 0) ? cs0 : mnr[j0] + {7'd0, cuB[j0]}) | {15{padm[j0] || (j0 == 0 && p0xd)}};
         end
         for (j0 = 0; j0 < 24; j0 = j0 + 1) dirr[2*j0 +: 2] <= dir_n[j0];
         // argmin stages (see argmin)
@@ -1256,7 +1257,7 @@ module SCE (                // DO NOT modify interface
         ycv <= yv; yci <= yi; ycd <= yd; yck <= bkp[3]; ycc <= {bkp[3], 4'd0} + {1'b0, bkp[3], 3'd0} + {3'd0, yi};
         gm <= !rqx[5] && bvp[3];
         p0xd <= p0x; dirq <= dirr;
-        if (p0xd) begin c0v <= mnr[0] + {7'd0, cuB[0][7:0]} + {14'd0, cuB[0][8]}; c0d <= ltrr[0] ? 2'd2 : ltlr[0] ? 2'd1 : 2'd0; end
+        if (p0xd) begin c0v <= cs0; c0d <= ltrr[0] ? 2'd2 : ltlr[0] ? 2'd1 : 2'd0; end
         c0s  <= c0v + {7'd0, cz};   plq <= plq_n;
         c0l  <= upd ? (c0s <= ycv) : (c0s <= bm);
         ltlr <= ltl_n; ltrr <= ltr_n;
