@@ -93,7 +93,8 @@ module SCE (                // DO NOT modify interface
     reg  [31:0] pqo;            // image banks 20..23 Q (the word's overflow nibble is pqo[4 nh2 +: 4])
     wire [35:0] pqw;
     reg  [31:0] pd;             // pointer write data: bits 31..0 of the word {row 2m + 2 half, row 2m + 1 half}
-    reg  [35:0] EB [0:7];       // per chunk: the halves not yet written (see back-pointer SRAM)
+    reg  [35:0] EB [0:7];       // per chunk of the last row: the halves not yet written (see back-pointer SRAM); entry pushed nC chunks ago = same chunk
+    integer     eb;
     reg  [31:0] oacc, orec;     // overflow nibbles (word bits 35..32) of the row being written / of the last finished row
     reg         s3l;            // s3k == lastk, registered off the lastk fanout
     reg  [6:0]  ovrow;          // image row that orec goes to (chunk 7, banks 20..23)
@@ -375,7 +376,8 @@ module SCE (                // DO NOT modify interface
     reg  [35:0] pk;                         // dirr packed: 12 lane-pair codes
     always @* for (r0 = 0; r0 < 12; r0 = r0 + 1) pk[3*r0 +: 3] = penc(dirr[4*r0 +: 2], dirr[4*r0 + 2 +: 2]);
     wire        pwr    = s3v && (s3row != 7'd1);                   // pointer write (row 1 has no deferred word)
-    wire [35:0] ebk    = EB[s3k];
+    reg         tapq;                       // lastk[0]: the chunk count is 7 or 8 (width >= 145), so the entry pushed one row ago sits at EB[6] / EB[7]
+    wire [35:0] ebk    = tapq ? EB[7] : EB[6];
     wire [35:0] wd     = s3row[0] ? ebk : {pk[17:0], ebk[17:0]};
     wire        orl    = pwr && s3l;                    // the row's last write: its nibbles are complete
     reg  [31:0] oaccm;
@@ -405,7 +407,10 @@ module SCE (                // DO NOT modify interface
             pwen_r[pg] <= bt ? 1'b1   : !pwr;
         end
         pd <= wd[31:0];
-        if (s3v) EB[s3k] <= s3row[0] ? pk : {pk[35:18], ebk[35:18]};
+        if (s3v) begin                      // EB is a shift register: one push per s3 chunk, in chunk order
+            EB[0] <= s3row[0] ? pk : {pk[35:18], ebk[35:18]};
+            for (eb = 1; eb < 8; eb = eb + 1) EB[eb] <= EB[eb - 1];
+        end
         if (pwr) oacc <= oaccm;
         if (orl) begin orec <= oaccm; ovrow <= s3row[0] ? s3row - 7'd2 : s3row; end
     end
@@ -685,7 +690,7 @@ module SCE (                // DO NOT modify interface
             w_img <= 8'd188; pend <= 0; pins <= 0; wrp <= 1'b0; wx <= 1'b0; iss <= 1'b0; ra <= 6'd0;
             tv0 <= 1'b0; tv1 <= 1'b0; tv2 <= 1'b0; tv3 <= 1'b0;
             si <= 8'd0; t <= 5'd0; isw <= 1'b0;
-            wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
+            wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; tapq <= 1'b1; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
             bm <= 15'h7FFF;
             rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
@@ -725,6 +730,7 @@ module SCE (                // DO NOT modify interface
                     nR    <= pp_nR;   wx <= pp_x;
                     nC    <= pp_nC;
                     lastk <= pp_lk[2:0];
+                    tapq  <= pp_lk[0];
                     lastl <= pp_ll[4:0];
                     si <= 8'd0; t <= 5'd0;
                     orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
@@ -1380,6 +1386,7 @@ module SCE (                // DO NOT modify interface
                 $display("PW ROW MISMATCH row %0d chunk %0d eu %0d el %0d @%0t", s3row, s3k, eu[s3k], el[s3k], $time);
         end
         if (bt && s3v) $display("PW WRITE IN BT @%0t", $time);
+        if (s3v && lastk < 3'd6) $display("EB TAP lastk %0d @%0t", lastk, $time);
         if (s3v) begin if (s3row[0]) begin eu[s3k] <= s3row; el[s3k] <= s3row; end else begin el[s3k] <= eu[s3k]; eu[s3k] <= s3row; end end
         if (issue && wpass[{pair_i, half_i}] != p) $display("PW STALE pair %0d half %0d @%0t", pair_i, half_i, $time);
         if (ovf_go) opass[ovrow] = p;
