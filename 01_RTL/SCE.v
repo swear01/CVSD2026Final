@@ -1236,14 +1236,20 @@ module SCE (                // DO NOT modify interface
         for (j0 = 0; j0 < 128; j0 = j0 + 1)
             if (tupR[j0 / 8])      T[j0] <= (j0 == 0) ? tnewB : (j0 == 1) ? tnew : T[(j0 + 126) % 128];
             else if (rotR[j0 / 8]) T[j0] <= T[(j0 + 1) % 128];
+        // T[0] / T[1] cleared at reset: the first pass pushes 63 times before S_PREP, so these power-up entries are T[126] / T[127]
+        // at the first S_PREP (read by tsd / tnewB / tm3b before ever being written; logically masked by pins, but a reconverging gate
+        // mapping turns the X into tsd X, p19e). T[1] is also read by tsd before the first push.
+        if (rq_c) begin T[0] <= {TW{1'b0}}; T[1] <= {TW{1'b0}}; end
         // seam trajectories: the push of row r (cycle after its dec) stores col(r) - col(r + 1) as a trit; row 127 stores 0.
         // Two rows decoded: the first (tdd, from T[127]) is pushed to T[1], the second (tddB, from T[126]) to T[0]
         // S_DRN's last cycle pushes {row 128 (0), row 127 (d127)}; a decode pushes {row 2m + 2, row 2m + 1}, an upper-row
         // crossing pushes nothing (its step waits in tsv for the re-read of row 2m + 1)
         tdd  <= !dec ? 2'd0 : up ? {rgt1, lft1} : tsv;
         tddB <= dec ? {rgt0, lft0} : d127;
-        if (dec && xh1) tsv <= {rgt1, lft1};
-        if (so[S_PREP]) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= bcol;   // bcol = row 0 of the new seam
+        if (rq_c) tsv <= 2'd0; else if (dec && xh1) tsv <= {rgt1, lft1};
+        // tanc[k] is read (masked by k < pend) before seam k writes it: cleared at reset
+        if (rq_c) for (k1 = 0; k1 < NL; k1 = k1 + 1) tanc[k1] <= 8'd0;
+        else if (so[S_PREP]) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= bcol;   // bcol = row 0 of the new seam
         rq_t <= i_rst;
         prep_d <= !rq_t && so[S_PREP];
         // decoded steps for the next tc update: in S_PREP those of row 0's entry being pushed (tnewB), else those of T[1]
