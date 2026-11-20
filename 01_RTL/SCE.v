@@ -70,7 +70,7 @@ module SCE (                // DO NOT modify interface
     reg  [3:0]  rt;
     reg  [7:0]  rem;
     reg  [3:0]  dn;             // drain counter for the argmin pipeline
-    localparam  DN = 4'd8;      // last S_DRN cycle: the merged argmin (bh/bl/bcol) is registered at its end
+    localparam  DN = 4'd7;      // last S_DRN cycle: the argmin (bh/bl/bcol) is registered at its end
     reg  [3:0]  bh;             // backtrace: 12-column half of the current column
     reg  [11:0] bl;             // one-hot lane inside half bh
     reg  [7:0]  bcol;
@@ -429,10 +429,10 @@ module SCE (                // DO NOT modify interface
 
     // argmin over the bottom row (leftmost minimum), streamed: each row-127 chunk is reduced as it leaves s2 (the last one in the
     // second cycle of S_DRN); per chunk: bs2 -> f4 (pairwise compares in 6 groups of 4) -> w (group winners) -> f6 (pairwise
-    // compares of the 6) -> y (chunk winner). Chunk winners alternate between two running minima (even / odd chunks: compare one
-    // cycle, update the next), merged in S_DRN (equal values: lower chunk wins). Column 0 is out of the stream (its bs2 is short
-    // by cz): c0v + cz is compared with the merged minimum at the end and wins ties (leftmost).
-    reg  [14:0] c0v;   reg c0lE, c0lO;
+    // compares of the 6) -> y (chunk winner). Chunk winners (in chunk order) update one running minimum bm, compared and updated
+    // in the same cycle; strict less keeps the lower chunk on ties. Column 0 is out of the stream (its bs2 is short by cz): c0l =
+    // (c0v + cz <= the minimum) is registered beside bm (from ycv on an update) and column 0 wins ties (leftmost).
+    reg  [14:0] c0v;   reg c0l;
     reg  [5:0]  f4 [0:5];                    // 01 02 03 12 13 23: later lane strictly less
     reg  [3:0]  bvp;         reg [2:0] bkp [0:3];   // bottom-row chunk tag: bvp[i] / bkp[i] = chunk at f4 + i
     reg  [14:0] w4 [0:5];    reg [4:0] w4i [0:5];
@@ -440,17 +440,15 @@ module SCE (                // DO NOT modify interface
     reg  [14:0] w6 [0:5];    reg [4:0] w6i [0:5];
     reg  [14:0] yv;          reg [4:0] yi;
     reg  [14:0] ycv;         reg [4:0] yci;  reg [2:0] yck;  reg [7:0] ycc;
-    reg         fE, fO, gE, gO;
-    reg  [14:0] bE, bO;      reg [4:0] iE, iO;  reg [2:0] kE, kO;  reg [7:0] cE, cO;
-    reg         mlt, meq, mkl;
-    reg  [1:0]  w4d [0:5], w6d [0:5], yd, ycd, dE, dO, c0d;   // row-127 step of the candidate (rides with w4 .. bE/bO)
+    reg         gm;
+    reg  [14:0] bm;          reg [4:0] im;      reg [2:0] km;       reg [7:0] cmn;
+    reg  [1:0]  w4d [0:5], w6d [0:5], yd, ycd, dm, c0d;   // row-127 step of the candidate (rides with w4 .. bm)
     reg  [1:0]  w4dn [0:5], ydn;
-    wire        osel = mlt || (meq && mkl), c0w = c0lE && c0lO;   // S_DRN merge: odd chunk wins / column 0 wins
-    wire [4:0]  isel = osel ? iO : iE;
-    wire [1:0]  d127 = c0w ? c0d : osel ? dO : dE;
-    wire [3:0]  h127 = c0w ? 4'd0 : {osel ? kO : kE, isel >= 5'd12};
-    wire [11:0] l127 = c0w ? 12'd1 : 12'd1 << (isel % 5'd12);
-    wire [7:0]  c127 = c0w ? 8'd0 : osel ? cO : cE;
+    wire        upd  = gm && (ycv < bm);   // chunk winner replaces the running minimum
+    wire [1:0]  d127 = c0l ? c0d : dm;
+    wire [3:0]  h127 = c0l ? 4'd0 : {km, im >= 5'd12};
+    wire [11:0] l127 = c0l ? 12'd1 : 12'd1 << (im % 5'd12);
+    wire [7:0]  c127 = c0l ? 8'd0 : cmn;
     reg  [3:0]  wsel [0:5];
     reg  [5:0]  ysel;
     reg  [14:0] w4n [0:5];   reg [4:0] w4in [0:5];
@@ -622,7 +620,7 @@ module SCE (                // DO NOT modify interface
             si <= 8'd0; t <= 5'd0; isw <= 1'b0;
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
-            bE <= 15'h7FFF; bO <= 15'h7FFF;
+            bm <= 15'h7FFF;
             rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
@@ -636,9 +634,8 @@ module SCE (                // DO NOT modify interface
             tv2   <= tv1 && !flush;
             tv3   <= tv2 && !flush;
             if (issue) begin ra <= ra_i; iss <= iss_i; end
-            // running minima of the chunk winners (even / odd chunks), see argmin
-            if (gE && fE) begin bE <= ycv; iE <= yci; kE <= yck; cE <= ycc; dE <= ycd; end
-            if (gO && fO) begin bO <= ycv; iO <= yci; kO <= yck; cO <= ycc; dO <= ycd; end
+            // running minimum of the chunk winners, see argmin
+            if (upd) begin bm <= ycv; im <= yci; km <= yck; cmn <= ycc; dm <= ycd; end
             ov    <= 1'b0;
             in_v  <= i_in_valid && (st == S_IN);
             isw   <= (st == S_IN) && in_v && ic == 3'd7 && il == 3'd4;
@@ -668,7 +665,7 @@ module SCE (                // DO NOT modify interface
                     st <= ({2'd0, p} == nseam) ? S_OUT : S_PRE;
                 end
                 S_PRE: begin           // two cycles: slot 0's constants
-                    bE <= 15'h7FFF; bO <= 15'h7FFF;    // argmin minima (row 127 streams in during the last slot)
+                    bm <= 15'h7FFF;                    // argmin minimum (row 127 streams in during the last slot)
                     t <= (t == 5'd1) ? 5'd0 : t + 5'd1;
                     if (t == 5'd1) st <= S_DP;
                 end
@@ -1156,15 +1153,13 @@ module SCE (                // DO NOT modify interface
         for (j0 = 0; j0 < 6; j0 = j0 + 1)
             for (j1 = j0 + 1; j1 < 6; j1 = j1 + 1) f6[fidx(j0, j1)] <= w4[j1] < w4[j0];
         yv <= yvn; yi <= yin; yd <= ydn;
-        // bvp / gE / gO reset: gE must be 0 when rq_c releases bE / bO (the first argmin follows S_TAIL, not S_PRE)
+        // bvp / gm reset: gm must be 0 when rq_c releases bm (the first argmin follows S_TAIL, not S_PRE)
         bvp <= rqx[5] ? 4'd0 : {bvp[2:0], s2v && s2row == 7'd127}; bkp[0] <= s2k; for (j0 = 1; j0 < 4; j0 = j0 + 1) bkp[j0] <= bkp[j0 - 1];
         ycv <= yv; yci <= yi; ycd <= yd; yck <= bkp[3]; ycc <= {bkp[3], 4'd0} + {1'b0, bkp[3], 3'd0} + {3'd0, yi};
-        fE <= yv < bE; fO <= yv < bO;
-        gE <= !rqx[5] && bvp[3] && !bkp[3][0]; gO <= !rqx[5] && bvp[3] && bkp[3][0];
-        mlt <= bO < bE; meq <= bO == bE; mkl <= kO < kE;
+        gm <= !rqx[5] && bvp[3];
         if (p0x) begin c0v <= best_n[0]; c0d <= ltr_n[0] ? 2'd2 : ltl_n[0] ? 2'd1 : 2'd0; end
         c0s  <= c0v + {7'd0, cz};   plq <= plq_n;
-        c0lE <= (c0s <= bE); c0lO <= (c0s <= bO);
+        c0l  <= upd ? (c0s <= ycv) : (c0s <= bm);
         ltlr <= ltl_n; ltrr <= ltr_n;
         for (j0 = 1; j0 < 25; j0 = j0 + 1) mwr[j0] <= mwn[j0];
         mwr[0] <= mwn[0] + (czq ? {7'd0, cz} : 15'd0);       // M(i-1, 0) was stored without its |R-L| (cz of row i-1)
@@ -1266,14 +1261,14 @@ module SCE (                // DO NOT modify interface
             (q0k < lastk && (lrow[tp - 1] != q0row - 7'd1 || lchk[tp - 1] != q0k + 3'd1))))
             $display("M HAZARD row %0d chunk %0d @%0t", q0row, q0k, $time);
         if (q0v && q0row == 7'd1 && tpR != 35'd0) $display("M HAZARD row 1 not zero @%0t", $time);
-        // bE / bO must be final one cycle before DN (mlt / c0lE are registered from them)
-        if (st == S_DRN && dn >= DN - 4'd1 && (bvp != 4'd0 || gE || gO || q0v || qav || s1v || s2v)) $display("M HAZARD argmin @%0t", $time);
+        // bm / c0l must be final in DN (both registered from the last update one cycle earlier)
+        if (st == S_DRN && dn >= DN && (bvp != 4'd0 || gm || q0v || qav || s1v || s2v)) $display("M HAZARD argmin @%0t", $time);
         if (bvp[0] && (ML[0] != bs2_d[0] || ML[23] != bs2_d[23])) $display("M HAZARD v1 @%0t", $time);
     end
     integer nbot;
     always @(posedge i_clk) begin
         if (rq_c || st == S_PRE) nbot = 0;   // (row 127 streams in during S_IN in the input pass)
-        if (gE || gO) nbot = nbot + 1;
+        if (gm) nbot = nbot + 1;
         if (st == S_DRN && dn == DN && nbot != nC) $display("M HAZARD argmin count %0d @%0t", nbot, $time);
     end
     integer dq;
