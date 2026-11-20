@@ -691,7 +691,7 @@ module SCE (                // DO NOT modify interface
     reg [7:0] seam_q;           // i_seam_num registered at the port
     integer jc;
     always @(posedge i_clk) begin rq_c <= i_rst; rq_s <= i_rst; rq_k <= i_rst; end
-    always @(posedge i_clk) orv <= rq_c ? 1'b0 : orl || (orv && !ovf_go);   // orec pending (see back-pointer SRAM)
+    always @(posedge i_clk) orv <= rq_s ? 1'b0 : orl || (orv && !ovf_go);   // orec pending (see back-pointer SRAM)
 
     // ------------------------------------------------------------------ control
     always @(posedge i_clk) begin
@@ -825,7 +825,7 @@ module SCE (                // DO NOT modify interface
             else if (rowin) od <= mixw;
         end
         // output gearbox (see output word)
-        if (rq_c) begin oidx <= 6'd0; oh <= 2'd0; end
+        if (rq_s) begin oidx <= 6'd0; oh <= 2'd0; end
         else begin
             oidx <= oidx_n;
             if (st == S_OUT) begin
@@ -1061,7 +1061,7 @@ module SCE (                // DO NOT modify interface
     end
     always @(posedge i_clk) begin
         seam_q <= i_seam_num;
-        rdy    <= rq_c ? 1'b1 : in_n;
+        rdy    <= rq_s ? 1'b1 : in_n;
     end
 `ifdef SCE_DBG
     reg [3:0] st_c; reg [4:0] t_c; reg [7:0] si_c; reg rw_c, cv_c, rb_c; reg [7:0] rem_c; reg [3:0] rt_c; reg chk_on;
@@ -1135,7 +1135,7 @@ module SCE (                // DO NOT modify interface
     // chunk complete in sq; a write must find its row in prv; the gearbox must read its row from prv.
     reg [7:0] ptag [0:7];   reg [7:0] qtr [0:5];   reg [2:0] qtk [0:5];   reg [7:0] grow;   integer kt;
     always @(posedge i_clk) begin
-        if (rq_c) begin
+        if (rq_s) begin
             for (kt = 0; kt < 8; kt = kt + 1) ptag[kt] <= 8'hFF;
             grow <= 8'hFF;
         end else begin
@@ -1279,19 +1279,19 @@ module SCE (                // DO NOT modify interface
         // T[0] / T[1] cleared at reset: the first pass pushes 63 times before S_PREP, so these power-up entries are T[126] / T[127]
         // at the first S_PREP (read by tsd / tnewB / tm3b before ever being written; logically masked by pins, but a reconverging gate
         // mapping turns the X into tsd X, p19e). T[1] is also read by tsd before the first push.
-        if (rq_c) begin T[0] <= {TW{1'b0}}; T[1] <= {TW{1'b0}}; end
+        if (rq_s) begin T[0] <= {TW{1'b0}}; T[1] <= {TW{1'b0}}; end
         // seam trajectories: the push of row r (cycle after its dec) stores col(r) - col(r + 1) as a trit; row 127 stores 0.
         // Two rows decoded: the first (tdd, from T[127]) is pushed to T[1], the second (tddB, from T[126]) to T[0]
         // S_DRN's last cycle pushes {row 128 (0), row 127 (d127)}; a decode pushes {row 2m + 2, row 2m + 1}, an upper-row
         // crossing pushes nothing (its step waits in tsv for the re-read of row 2m + 1)
         tdd  <= !dec ? 2'd0 : up ? {rgt1, lft1} : tsv;
         tddB <= dec ? {rgt0, lft0} : d127;
-        if (rq_c) tsv <= 2'd0; else if (dec && xh1) tsv <= {rgt1, lft1};
+        if (rq_s) tsv <= 2'd0; else if (dec && xh1) tsv <= {rgt1, lft1};
         // tanc[k] is read (masked by k < pend) before seam k writes it: cleared at reset
-        if (rq_c) for (k1 = 0; k1 < NL; k1 = k1 + 1) tanc[k1] <= 8'd0;
+        if (rq_s) for (k1 = 0; k1 < NL; k1 = k1 + 1) tanc[k1] <= 8'd0;
         else if (so[S_PREP]) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= bcol;   // bcol = row 0 of the new seam
         rq_t <= i_rst;
-        tok  <= rq_c ? 1'b0 : (tok || so[S_PREP]);
+        tok  <= rq_s ? 1'b0 : (tok || so[S_PREP]);
         prep_d <= !rq_t && so[S_PREP];
         // decoded steps for the next tc update: in S_PREP those of row 0's entry being pushed (tnewB), else those of T[1]
         // (stable for >= 7 cycles before a rotate, and row 1's entry from the first S_PRE cycle on)
