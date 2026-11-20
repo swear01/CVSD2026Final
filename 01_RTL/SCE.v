@@ -391,7 +391,7 @@ module SCE (                // DO NOT modify interface
     reg  [23:0] aRm, pad1, padm;             // s1k == lastk && lane == lastl / s1k == lastk && lane > lastl / same at s2
     reg         p0x;                         // s1: chunk 0 of row 127 (column 0 leaves the argmin stream, see argmin)
     reg         czq;                         // q0: chunk 0 of a row >= 2 (M(row - 1, 0) gets the missing cz)
-    reg  [47:0] lwR;                         // s1v (push at the end of s2), per entry and group of 4 lanes of ML: [6e + lane / 4]
+    reg  [95:0] lwR;                         // s1v (push at the end of s2), per entry and group of 2 lanes of ML: [12e + lane / 2] (30 loads each: the ML enable path)
     integer     mq;
     integer f0, f1;
 
@@ -705,7 +705,7 @@ module SCE (                // DO NOT modify interface
                     end else if (rem >= 8'd4) begin
                         ov <= 1'b1; rem <= rem - 8'd4;
                     end else if (rowin) begin
-                        ov <= 1'b1; rem <= wdp - (8'd4 - rem); rowin <= 1'b0;
+                        ov <= 1'b1; rem <= wdp - 8'd4 + {6'd0, rem[1:0]}; rowin <= 1'b0;
                     end else if (rem == 8'd0 && orow == 8'd128 && !rbusy) st <= S_END;
                     if (fv && c0f) rowin <= 1'b1;     // the row being read has its chunk 0 in prv
                 end
@@ -800,7 +800,7 @@ module SCE (                // DO NOT modify interface
                 if (!cur_vld) begin
                     if (rowin) begin rem_n = wdp; cv_n = 1'b1; rw_n = 1'b0; end
                 end else if (rem >= 8'd4) rem_n = rem - 8'd4;
-                else if (rowin) begin rem_n = wdp - (8'd4 - rem); rw_n = 1'b0; end
+                else if (rowin) begin rem_n = wdp - 8'd4 + {6'd0, rem[1:0]}; rw_n = 1'b0; end
                 else if (rem == 8'd0 && orow == 8'd128 && !rbusy) st_n = S_END;
                 if (fv && c0f) rw_n = 1'b1;
             end
@@ -818,6 +818,10 @@ module SCE (                // DO NOT modify interface
     wire       prep_n = bt_done;
     wire       in_n   = so[S_IN] && !in_end;
     // == (st_n == S_OUT), written from the flops (the st_n case pulls t's compares into the tsR / cpR selects)
+    wire       os_inc = so[S_OUT] && cur_vld && rem >= 8'd4;                       // oidx_n = oidx + 1
+    wire       os_ld3 = so[S_OUT] && cur_vld && rem < 8'd4 && rowin && rem[1:0] == 2'd0;   // oidx_n = 3
+    wire       os_ld2 = so[S_OUT] && rowin && (!cur_vld || (rem < 8'd4 && rem[1:0] != 2'd0));   // oidx_n = 2
+    wire       os_hold = !(os_inc || os_ld3 || os_ld2);                              // oidx_n = oidx
     wire       out_n  = (so[S_PREP] && pnq) || (so[S_OUT] && !(cur_vld && !rowin && rem == 8'd0 && orow == 8'd128 && !rbusy));
 `ifdef SCE_DBG
     always @(posedge i_clk) if (!rq_c && out_n != (st_n == S_OUT)) $display("OUT_N MISMATCH st %0d @%0t", st, $time);
@@ -949,9 +953,14 @@ module SCE (                // DO NOT modify interface
         fk  <= fk_n;   frw <= frw_n;   c0f <= (fk_n == 3'd0);
         rdr_p1 <= rdA[9:3];   rdr_p2 <= rdr_p1;   rdr_d <= rdr_p2;
         nRC <= (nR == nC);
-        if (rqx[5]) lwR <= 48'd0;
-        else lwR <= {48{s1v}};
-        for (k0 = 0; k0 < 56; k0 = k0 + 1) tsR[k0] <= out_n ? (k0 % 7 != 6 && oidx_n == 6 * (k0 / 7) + k0 % 7) : (fk_n == k0 / 7);
+        if (rqx[5]) lwR <= 96'd0;
+        else lwR <= {96{s1v}};
+        // oidx_n == c without the incrementer: oidx + 1 == c is oidx == c - 1 (the selects come from rem / rowin / cur_vld flops, one AND-OR level)
+        for (k0 = 0; k0 < 56; k0 = k0 + 1) tsR[k0] <= out_n ? (k0 % 7 != 6 && (
+              (os_inc  && oidx == (6 * (k0 / 7) + k0 % 7 + 63) % 64)
+           || (os_hold && oidx == 6 * (k0 / 7) + k0 % 7)
+           || (os_ld3  && 6 * (k0 / 7) + k0 % 7 == 3)
+           || (os_ld2  && 6 * (k0 / 7) + k0 % 7 == 2))) : (fk_n == k0 / 7);
         for (k0 = 0; k0 < 24; k0 = k0 + 1) begin
             rpz[k0]  <= (fk_n == lastk) && lm_eq[k0];
             aRm[k0]  <= (qak == lastk) && lm_eq[k0];
@@ -1018,7 +1027,7 @@ module SCE (                // DO NOT modify interface
         for (kd = 0; kd < 6; kd = kd + 1) if (ldA[kd] != (rdv_d || (in_v && st == S_IN && il == kd))) cbad = 1'b1;
         for (kd = 0; kd < 48; kd = kd + 1) begin
             if (r_wrq && wpR[kd] != (r_wkq == kd / 6)) cbad = 1'b1;
-            if (lwR[kd] != s2v) cbad = 1'b1;
+            if (lwR[kd] != s2v || lwR[kd + 48] != s2v) cbad = 1'b1;
         end
         for (kd = 0; kd < 56; kd = kd + 1)
             if ((st == S_OUT) ? tsR[kd] != (kd % 7 != 6 && oidx == 6 * (kd / 7) + kd % 7) : (r_fv && tsR[kd] != (r_fk == kd / 7))) cbad = 1'b1;
@@ -1163,7 +1172,7 @@ module SCE (                // DO NOT modify interface
         // column 0's missing |R-L|: |p1 - plast| once the last chunk is at q0 (plast = lane lastl = Lr[lastl + 1], or Rr[22] for lane 23)
         if (q0v && q0k == lastk) cz <= absn({1'b0, plq} - {1'b0, p1r});
         if (qav) msave <= mwr[23];
-        for (j0 = 0; j0 < 192; j0 = j0 + 1) if (lwR[6*(j0 / 24) + (j0 % 24) / 4]) ML[j0] <= (j0 < 24) ? bs2[j0] : ML[j0 - 24];
+        for (j0 = 0; j0 < 192; j0 = j0 + 1) if (lwR[12*(j0 / 24) + (j0 % 24) / 2]) ML[j0] <= (j0 < 24) ? bs2[j0] : ML[j0 - 24];
         // a firing chunk replaces the row above in prv (after the DP read it as U); the stream chunk loads as chunks land
         for (j0 = 0; j0 < 192; j0 = j0 + 1) if (cpR[j0 / 8]) prv[j0] <= cw[j0 % 24 + 1];
         for (j0 = 0; j0 < 24; j0 = j0 + 1) if (ldA[j0 / 4]) sq[j0] <= cq[j0];
