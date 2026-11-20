@@ -1,6 +1,7 @@
 // Seam Carving Engine, architecture v1 (see final/NOTES.md).
 // Image: 24 banks of 1024x8, column j -> bank j%24, address row*8 + j/24.
-// Back pointers: 5 banks of 1024x8, base-3: 3 cells (trits 0 = up, 1 = left, 2 = right) per 5 bits, same address map.
+// Back pointers: 5 banks of 1024x8, base-3: 3 cells (trits 0 = up, 1 = left, 2 = right) per 5 bits. Word {m, h} (m = row / 2,
+// h = 12-column half) holds the half of row 2m (bits 19..0) and of row 2m + 1 (bits 39..20): the backtrace decodes two rows per cycle.
 // One DP pass per seam, one "slot" per row i:
 //   - read row i, dropping the pending seams' pixels on the fly into the 24-byte stream chunk sq
 //   - write the compacted row i-1 (prv) back from the seam chunk onwards
@@ -69,14 +70,15 @@ module SCE (                // DO NOT modify interface
     reg  [3:0]  rt;
     reg  [7:0]  rem;
     reg  [3:0]  dn;             // drain counter for the argmin pipeline
-    localparam  DN = 4'd8;      // last S_DRN cycle: the merged argmin (bc/bl/bcol) is registered at its end
-    reg  [2:0]  bc;
-    reg  [23:0] bl;            // one-hot lane inside chunk bc
+    localparam  DN = 4'd8;      // last S_DRN cycle: the merged argmin (bh/bl/bcol) is registered at its end
+    reg  [3:0]  bh;             // backtrace: 12-column half of the current column
+    reg  [11:0] bl;             // one-hot lane inside half bh
     reg  [7:0]  bcol;
     reg         iss;            // backtrace: still issuing pointer reads
-    reg  [6:0]  ra;             // next row to issue (always in chunk bc until a decode crosses a chunk boundary)
-    reg         tv0, tv1, tv2, tv3;  // tags of the four pointer-read stages (address reg / SRAM Q / pqr / isL+isR)
-    reg  [6:0]  tr0, tr1, tr2, tr3;
+    reg  [5:0]  ra;             // next row pair to issue (always in half bh until a decode crosses a half boundary)
+    reg         tv0, tv1, tv2, tv3;  // tags of the four pointer-read stages (address reg / SRAM Q / pqr / pair composite)
+    reg  [5:0]  tp0, tp1, tp2, tp3;  // row pair of each stage
+    reg         tl0, tl1, tl2, tl3;  // lower row (2m) only: re-read after the upper row crossed a half boundary
     reg         rdv_p1, rdv_p2, rdv_d;          // read issued 3 cycles ago (pin flop, SRAM, iqr)
     reg  [2:0]  rdk_p1, rdk_p2, rdk_d;
     reg         k7p2;                           // rdk_p2 == 7
@@ -86,7 +88,9 @@ module SCE (                // DO NOT modify interface
     reg  [9:0]  pa_r [0:1];     // pointer SRAM pins, all registered, one copy per group of 3 macros
     reg         pcen_r [0:1], pwen_r [0:1];
     reg  [39:0] pqr;
-    reg  [39:0] pd;             // packed write data (from dirr, one stage after dir_n)
+    reg  [39:0] pd;             // packed write data: {row 2m + 2 half, row 2m + 1 half}
+    reg  [39:0] EB [0:7];       // per chunk: the halves not yet written (see back-pointer SRAM)
+    reg  [1:0]  tsv;            // step of row 2m + 2 saved when it crossed a half boundary (pushed with row 2m + 1)
     reg  [47:0] dirr;           // dir_n registered (s3), 2 bits per lane
     reg  [31:0] od;
     reg  [31:0] in_d;           // input registered once: the testbench drives on the clock edge
@@ -180,7 +184,7 @@ module SCE (                // DO NOT modify interface
     wire [8*NL-1:0] th0 = tins(thv, bcol, pins);
 
     reg  [23:0] cpR;                         // prv load per 8 bytes (j / 8): a chunk fires (fk == j / 24)
-    reg  [15:0] tupR, rotR;                  // T push (tup) / rotate (not tup), per 8 rows
+    reg  [15:0] tupR, rotR;                  // T push of two rows / rotate (not tup), per 8 rows
 
     // S_PREP constants, precomputed during S_BT from the values w_img / pend take at bt_done (stable for >= 127 cycles before it)
     reg  [7:0]  pp_wn0, pp_wn, pp_wl0, pp_wl, pp_ll;   reg [3:0] pp_nR0, pp_nR, pp_nC, pp_lk;
@@ -248,26 +252,57 @@ module SCE (                // DO NOT modify interface
     endgenerate
 
     // ------------------------------------------------------------------ back-pointer SRAM
-    // Pins are flops (pa_r/pcen_r/pwen_r/pd) and Q goes straight into pqr; the trits of pqr are decoded into the registered
-    // per-lane isL/isR. The backtrace issues one row per cycle with the chunk assumed unchanged (bc); a decode that crosses
-    // a chunk boundary (lane 0 going L / lane 23 going R) flushes the three reads in flight and re-issues the next row at
-    // the right chunk. Write side: dir_n -> dirr (s3) -> pd packed (pins, s4), so writes are one cycle after s3.
+    // Word {m, h} (m = 0..62, h = 12-column half) = {row 2m + 2 half h, row 2m + 1 half h}; row 127 is not stored (its step
+    // rides with the argmin and is applied in S_DRN, so the backtrace starts at row 126). Pins are flops (pa_r/pcen_r/pwen_r/pd)
+    // and Q goes straight into pqr; the trits of pqr (lanes 0..11: row 2m + 1, 12..23: row 2m + 2) are decoded into the
+    // registered pair composite cL1..cXR. The backtrace issues one pair per cycle with the half assumed unchanged (bh) and
+    // decodes row 2m + 2, then row 2m + 1, in one cycle. A decode that crosses a half boundary flushes the three reads in
+    // flight: an upper-row crossing re-reads the same pair at the new half for row 2m + 1 only (tl), a lower-row crossing
+    // reads the next pair at the new half.
+    // Write side (self-timed, one write per s3 chunk): dir_n -> dirr (s3) -> pk (packed). Odd row 2m + 1, chunk k: write
+    // the deferred word {m - 1, 2k + 1} from EB[k] (not for row 1), then EB[k] = pk. Even row 2m + 2, chunk k: write
+    // {m, 2k} = {pk low half, EB[k] low half}, then EB[k] = {pk high half, EB[k] high half} = word {m, 2k + 1}. Row 127's
+    // chunks write the last pair's deferred words.
     wire [39:0] pq;
-    reg  [23:0] isL, isR, bl_n;
-    reg         lft, rgt;
-    wire [7:0]  bcm = bcol - 8'd1, bcp = bcol + 8'd1;
+    // Pair composite, registered per lane p of the half at the unpack stage (the pair's mode tl2/tp2 is known there):
+    // cL1/cR1 = row 2m + 2 steps left/right from p; cL0/cR0 = row 2m + 1 steps left/right from the lane row 2m + 2 lands on;
+    // cXH = row 2m + 2 leaves the half; cXL/cXR = either row leaves the half to the left/right. The decode cycle is then
+    // one 12-input AND-OR per flag against the one-hot bl.
+    reg  [11:0] cL1, cR1, cL0, cR0, cXH, cXL, cXR;
+    reg         tz3;                    // tp3 == 0
+    reg  [5:0]  tp3m1, tp3m2;           // tp3 - 1, tp3 - 2
     integer r0, pg;
+    reg  [23:0] rL, rR;                 // raw trits of pqr: lanes 0..11 row 2m + 1, 12..23 row 2m + 2
+    reg  [11:0] nL1, nR1, nL0, nR0, nXH, nXL, nXR;
+    reg         uL, uR, xh, lo2, l0, rfx;
+    integer     ru;
 
     wire        bt     = so[S_BT];
     wire        dec    = bt && tv3;
-    wire        xl     = bl[0]  && isL[0];
-    wire        xr     = bl[23] && isR[23];
-    wire        flush  = dec && (tr3 != 7'd1) && (xl || xr);    // rows 127..1 are read, row 1 decodes the column of row 0
-    wire        bt_done = dec && (tr3 == 7'd1);
-    wire [2:0]  nc     = bc - {2'd0, xl} + {2'd0, xr};
+    wire        up     = !tl3;                                     // row 2m + 2 decoded this cycle
+    wire        lft1   = (bl & cL1) != 12'd0;
+    wire        rgt1   = (bl & cR1) != 12'd0;
+    wire        xh1    = (bl & cXH) != 12'd0;
+    wire        lft0   = (bl & cL0) != 12'd0;
+    wire        rgt0   = (bl & cR0) != 12'd0;
+    wire        xL     = (bl & cXL) != 12'd0;
+    wire        xR     = (bl & cXR) != 12'd0;
+    wire        lo     = !xh1;                                     // row 2m + 1 decoded this cycle
+    wire        dm2    = lft1 && lft0, dp2 = rgt1 && rgt0;
+    wire        dm1    = (lft1 && !rgt0) || (lft0 && !rgt1), dp1 = (rgt1 && !lft0) || (rgt0 && !lft1);
+    wire [11:0] bl_n   = dm2 ? {bl[1:0], bl[11:2]} : dp2 ? {bl[9:0], bl[11:10]} :
+                         dm1 ? {bl[0], bl[11:1]}   : dp1 ? {bl[10:0], bl[11]}   : bl;
+    wire        bt_done = dec && tz3 && lo;                        // pair 0, row 1 decoded: bcol = column of row 0
+    wire        flush  = dec && (xh1 || (!tz3 && (xL || xR)));
+    wire [3:0]  nh     = xL ? bh - 4'd1 : xR ? bh + 4'd1 : bh;
     wire        issue  = bt && (flush || iss);
-    wire [6:0]  row_i  = flush ? tr3 - 7'd1 : ra;
-    wire [2:0]  chk_i  = flush ? nc : bc;
+    wire [5:0]  pair_i = flush ? (xh1 ? tp3 : tp3m1) : ra;
+    wire [5:0]  ra_i   = flush ? (xh1 ? tp3m1 : tp3m2) : ra - 6'd1;          // pair_i - 1
+    wire        iss_i  = flush ? (xh1 ? !tz3 : tp3 != 6'd1) : ra != 6'd0;    // pair_i != 0
+    wire        lo_i   = flush && xh1;
+    wire [3:0]  half_i = flush ? nh : bh;
+    wire [7:0]  bcm1 = bcol - 8'd1, bcm2 = bcol - 8'd2, bcp1 = bcol + 8'd1, bcp2 = bcol + 8'd2;
+    wire [7:0]  ncol = dm2 ? bcm2 : dp2 ? bcp2 : dm1 ? bcm1 : dp1 ? bcp1 : bcol;
 
     function [1:0] trit;                    // trit ps (0..2) of a 5-bit base-3 group v = d0 + 3 d1 + 9 d2
         input [4:0] v; input [1:0] ps;
@@ -277,25 +312,44 @@ module SCE (                // DO NOT modify interface
             default: trit = v / 5'd9;
         endcase
     endfunction
-    always @(posedge i_clk)                 // unpack stage: pqr -> per-lane direction flags
-        for (r0 = 0; r0 < 24; r0 = r0 + 1) begin
-            isL[r0] <= (trit(pqr[5*(r0 / 3) +: 5], r0 % 3) == 2'd1);
-            isR[r0] <= (trit(pqr[5*(r0 / 3) +: 5], r0 % 3) == 2'd2);
+    always @* begin                         // unpack: pqr -> pair composite for the word's mode (tl2, tp2)
+        for (ru = 0; ru < 24; ru = ru + 1) begin
+            rL[ru] = (trit(pqr[5*(ru / 3) +: 5], ru % 3) == 2'd1);
+            rR[ru] = (trit(pqr[5*(ru / 3) +: 5], ru % 3) == 2'd2);
         end
-    always @* begin                         // decode lane bl of the registered direction flags
-        lft  = (bl & isL) != 24'd0;
-        rgt  = (bl & isR) != 24'd0;
-        bl_n = lft ? {bl[0], bl[23:1]} : rgt ? {bl[22:0], bl[23]} : bl;
+        for (ru = 0; ru < 12; ru = ru + 1) begin
+            uL  = !tl2 && rL[12 + ru];
+            uR  = !tl2 && rR[12 + ru];
+            xh  = (ru == 0 && uL) || (ru == 11 && uR);
+            lo2 = !xh;
+            l0  = lo2 && (uL ? (ru > 0  ? rL[(ru + 11) % 12] : 1'b0) : uR ? (ru < 11 ? rL[(ru + 1) % 12] : 1'b0) : rL[ru]);
+            rfx = lo2 && (uL ? (ru > 0  ? rR[(ru + 11) % 12] : 1'b0) : uR ? (ru < 11 ? rR[(ru + 1) % 12] : 1'b0) : rR[ru]);
+            nL1[ru] = uL; nR1[ru] = uR; nL0[ru] = l0; nR0[ru] = rfx; nXH[ru] = xh;
+            // landing lane = ru - uL + uR; row 2m + 1 leaves the half from landing lane 0 (left) or 11 (right)
+            nXL[ru] = (ru == 0 && uL) || (l0  && ((ru == 0 && !uL && !uR) || (ru == 1 && uL)));
+            nXR[ru] = (ru == 11 && uR) || (rfx && ((ru == 11 && !uL && !uR) || (ru == 10 && uR)));
+        end
     end
-    wire [7:0] ncol = lft ? bcm : rgt ? bcp : bcol;
+    always @(posedge i_clk) begin
+        cL1 <= nL1; cR1 <= nR1; cL0 <= nL0; cR0 <= nR0; cXH <= nXH; cXL <= nXL; cXR <= nXR;
+        tz3 <= tp2 == 6'd0; tp3m1 <= tp2 - 6'd1; tp3m2 <= tp2 - 6'd2;
+    end
+
+    reg  [39:0] pk;                         // dirr packed: 3 trits per 5 bits
+    always @* for (r0 = 0; r0 < 8; r0 = r0 + 1)
+        pk[5*r0 +: 5] = {3'd0, dirr[6*r0 +: 2]} + 5'd3 * {3'd0, dirr[6*r0 + 2 +: 2]} + 5'd9 * {3'd0, dirr[6*r0 + 4 +: 2]};
+    wire        pwr    = s3v && (s3row != 7'd1);                   // pointer write (row 1 has no deferred word)
+    wire [39:0] ebk    = EB[s3k];
 
     always @(posedge i_clk) begin
         pqr    <= pq;
         for (pg = 0; pg < 2; pg = pg + 1) begin
-            pa_r[pg]   <= bt ? {row_i, chk_i} : {s3row, s3k};
-            pcen_r[pg] <= bt ? !issue : !s3v;
-            pwen_r[pg] <= bt ? 1'b1   : !s3v;
+            pa_r[pg]   <= bt ? {pair_i, half_i} : {s3row[6:1] - 6'd1, s3k, s3row[0]};
+            pcen_r[pg] <= bt ? !issue : !pwr;
+            pwen_r[pg] <= bt ? 1'b1   : !pwr;
         end
+        pd <= s3row[0] ? ebk : {pk[19:0], ebk[19:0]};
+        if (s3v) EB[s3k] <= s3row[0] ? pk : {pk[39:20], ebk[39:20]};
     end
 
     generate
@@ -385,6 +439,14 @@ module SCE (                // DO NOT modify interface
     reg         fE, fO, gE, gO;
     reg  [14:0] bE, bO;      reg [4:0] iE, iO;  reg [2:0] kE, kO;  reg [7:0] cE, cO;
     reg         mlt, meq, mkl;
+    reg  [1:0]  w4d [0:5], w6d [0:5], yd, ycd, dE, dO, c0d;   // row-127 step of the candidate (rides with w4 .. bE/bO)
+    reg  [1:0]  w4dn [0:5], ydn;
+    wire        osel = mlt || (meq && mkl), c0w = c0lE && c0lO;   // S_DRN merge: odd chunk wins / column 0 wins
+    wire [4:0]  isel = osel ? iO : iE;
+    wire [1:0]  d127 = c0w ? c0d : osel ? dO : dE;
+    wire [3:0]  h127 = c0w ? 4'd0 : {osel ? kO : kE, isel >= 5'd12};
+    wire [11:0] l127 = c0w ? 12'd1 : 12'd1 << (isel % 5'd12);
+    wire [7:0]  c127 = c0w ? 8'd0 : osel ? cO : cE;
     reg  [3:0]  wsel [0:5];
     reg  [5:0]  ysel;
     reg  [14:0] w4n [0:5];   reg [4:0] w4in [0:5];
@@ -399,9 +461,11 @@ module SCE (                // DO NOT modify interface
             wsel[q0][1] =  f4[q0][0] && !f4[q0][3] && !f4[q0][4];
             wsel[q0][2] =  f4[q0][1] &&  f4[q0][3] && !f4[q0][5];
             wsel[q0][3] =  f4[q0][2] &&  f4[q0][4] &&  f4[q0][5];
-            w4n[q0] = 15'd0; w4in[q0] = 5'd0;
+            w4n[q0] = 15'd0; w4in[q0] = 5'd0; w4dn[q0] = 2'd0;
             for (q1 = 0; q1 < 4; q1 = q1 + 1)
-                if (wsel[q0][q1]) begin w4n[q0] = w4n[q0] | ML[4*q0 + q1]; w4in[q0] = w4in[q0] | (4*q0 + q1); end
+                if (wsel[q0][q1]) begin
+                    w4n[q0] = w4n[q0] | ML[4*q0 + q1]; w4in[q0] = w4in[q0] | (4*q0 + q1); w4dn[q0] = w4dn[q0] | dirr[2*(4*q0 + q1) +: 2];
+                end
         end
         for (q0 = 0; q0 < 6; q0 = q0 + 1) begin
             ysel[q0] = 1'b1;
@@ -409,8 +473,8 @@ module SCE (                // DO NOT modify interface
                 if (q1 < q0)      ysel[q0] = ysel[q0] &&  f6[fidx(q1, q0)];
                 else if (q1 > q0) ysel[q0] = ysel[q0] && !f6[fidx(q0, q1)];
         end
-        yvn = 15'd0; yin = 5'd0;
-        for (q0 = 0; q0 < 6; q0 = q0 + 1) if (ysel[q0]) begin yvn = yvn | w6[q0]; yin = yin | w6i[q0]; end
+        yvn = 15'd0; yin = 5'd0; ydn = 2'd0;
+        for (q0 = 0; q0 < 6; q0 = q0 + 1) if (ysel[q0]) begin yvn = yvn | w6[q0]; yin = yin | w6i[q0]; ydn = ydn | w6d[q0]; end
     end
 
     // ------------------------------------------------------------------ stream chunk with on-the-fly seam removal
@@ -549,7 +613,7 @@ module SCE (                // DO NOT modify interface
         if (rq_c) begin
             st <= S_IN; nseam <= 8'd0;
             ir <= 7'd0; ic <= 3'd0; il <= 3'd0;
-            w_img <= 8'd188; pend <= 0; pins <= 0; wrp <= 1'b0; iss <= 1'b0; ra <= 7'd0;
+            w_img <= 8'd188; pend <= 0; pins <= 0; wrp <= 1'b0; iss <= 1'b0; ra <= 6'd0;
             tv0 <= 1'b0; tv1 <= 1'b0; tv2 <= 1'b0; tv3 <= 1'b0;
             si <= 8'd0; t <= 5'd0; isw <= 1'b0;
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
@@ -567,10 +631,10 @@ module SCE (                // DO NOT modify interface
             tv1   <= tv0 && !flush;
             tv2   <= tv1 && !flush;
             tv3   <= tv2 && !flush;
-            if (issue) begin ra <= row_i - 7'd1; iss <= (row_i != 7'd1); end
+            if (issue) begin ra <= ra_i; iss <= iss_i; end
             // running minima of the chunk winners (even / odd chunks), see argmin
-            if (gE && fE) begin bE <= ycv; iE <= yci; kE <= yck; cE <= ycc; end
-            if (gO && fO) begin bO <= ycv; iO <= yci; kO <= yck; cO <= ycc; end
+            if (gE && fE) begin bE <= ycv; iE <= yci; kE <= yck; cE <= ycc; dE <= ycd; end
+            if (gO && fO) begin bO <= ycv; iO <= yci; kO <= yck; cO <= ycc; dO <= ycd; end
             ov    <= 1'b0;
             in_v  <= i_in_valid && (st == S_IN);
             isw   <= (st == S_IN) && in_v && ic == 3'd7 && il == 3'd4;
@@ -616,11 +680,12 @@ module SCE (                // DO NOT modify interface
                     st <= S_DRN;
                 end
                 S_DRN: begin
-                    if (dn == DN) begin st <= S_BT; iss <= 1'b1; ra <= 7'd127; end
+                    if (dn == DN) begin st <= S_BT; iss <= 1'b1; ra <= 6'd62; end
                 end
                 S_BT: begin
 `ifdef SCE_DBG
-                    if (dec) $display("SEAM p=%0d row=%0d col=%0d", p, tr3, ncol);
+                    if (dec && up) $display("SEAM p=%0d row=%0d col=%0d", p, {tp3, 1'b0} + 7'd2, {bcol - {7'd0, lft1} + {7'd0, rgt1}});
+                    if (dec && lo) $display("SEAM p=%0d row=%0d col=%0d", p, {tp3, 1'b1}, ncol);
 `endif
                     if (bt_done) begin if (wrp) w_img <= wdp; pend <= (wrp ? {PW{1'b0}} : pend) + 1'b1; st <= S_PREP; end
                 end
@@ -660,16 +725,16 @@ module SCE (                // DO NOT modify interface
         s2row <= s1row;
         s3row <= s2row;
         s3k   <= s2k;
-        tr0   <= row_i;
-        tr1   <= tr0;
-        tr2   <= tr1;
-        tr3   <= tr2;
-        if (st == S_DRN) begin
-            bc   <= (c0lE && c0lO) ? 3'd0  : (mlt || (meq && mkl)) ? kO : kE;
-            bl   <= (c0lE && c0lO) ? 24'd1 : 24'd1 << ((mlt || (meq && mkl)) ? iO : iE);
-            bcol <= (c0lE && c0lO) ? 8'd0  : (mlt || (meq && mkl)) ? cO : cE;
+        tp0   <= pair_i;  tl0 <= lo_i;
+        tp1   <= tp0;     tl1 <= tl0;
+        tp2   <= tp1;     tl2 <= tl1;
+        tp3   <= tp2;     tl3 <= tl2;
+        if (st == S_DRN) begin              // row 127's argmin, stepped to row 126 by its direction (d127)
+            bh   <= (d127 == 2'd1 && l127[0]) ? h127 - 4'd1 : (d127 == 2'd2 && l127[11]) ? h127 + 4'd1 : h127;
+            bl   <= (d127 == 2'd1) ? {l127[0], l127[11:1]} : (d127 == 2'd2) ? {l127[10:0], l127[11]} : l127;
+            bcol <= (d127 == 2'd1) ? c127 - 8'd1 : (d127 == 2'd2) ? c127 + 8'd1 : c127;
         end
-        if (st == S_BT && dec) begin bc <= nc; bl <= bl_n; bcol <= ncol; end
+        if (st == S_BT && dec) begin bh <= nh; bl <= bl_n; bcol <= ncol; end
         in_d  <= i_in_data;
         if (st == S_OUT && cur_vld) begin
             if (rem >= 8'd4) od <= ow;
@@ -856,7 +921,8 @@ module SCE (                // DO NOT modify interface
         end
         wra <= {siNm1, wk};
         for (k0 = 0; k0 < 48; k0 = k0 + 1) wpR[k0] <= (wk == k0 / 6);
-        if (rqx[1]) tupR <= 16'd0; else tupR <= {16{(so[S_DRN] && dn == DN) || dec}};
+        if (rqx[1]) begin tupR <= 16'd0; end
+        else begin tupR <= {16{(so[S_DRN] && dn == DN) || (dec && lo)}}; end
         // rot_pre = rotR of the next cycle: DP the slot end of slots 0..127 (t_n + 1 == a_se without a slot end), or S_OUT rt == nR after a burst
         if (rqx[2]) begin rot_pre <= 8'd0; rotR <= 16'd0; end
         else begin
@@ -1036,7 +1102,12 @@ module SCE (                // DO NOT modify interface
     reg  [1:0]     tsd [0:NL-1];
     reg  [1:0]     tm3 [0:NG-1];            // per group of T[127]: % 3 / % 9, registered from the value T[127] takes at this edge
     reg  [3:0]     tm9 [0:NG-1];
-    wire [TW-1:0]  tnx127 = tupR[15] ? T[126] : rotR[15] ? T[0] : T[127];
+    reg  [1:0]     tddB;                    // step of the second row pushed in a two-row push
+    reg [TW-1:0]   tnewB;                   // same as tnew for the entry leaving T[126]
+    reg  [1:0]     tm3b [0:NG-1];           // per group of T[126]
+    reg  [3:0]     tm9b [0:NG-1];
+    wire [TW-1:0]  tnx127 = tupR[15] ? T[125] : rotR[15] ? T[0]   : T[127];
+    wire [TW-1:0]  tnx126 = tupR[15] ? T[124] : rotR[15] ? T[127] : T[126];
     integer        g1;
     integer        k1;
     reg  [7:0]     plq_n, plq;              // the row's last pixel (lane lastl = cw[lastl + 1] at the fire), registered with Lr for q0
@@ -1060,26 +1131,24 @@ module SCE (                // DO NOT modify interface
             bs2[j0]  <= best_n[j0] | {15{pad1[j0] || (j0 == 0 && p0x)}};
         end
         for (j0 = 0; j0 < 24; j0 = j0 + 1) dirr[2*j0 +: 2] <= dir_n[j0];
-        for (j0 = 0; j0 < 8; j0 = j0 + 1)           // 3 trits per 5 bits, 5 banks (padding lanes are 0 in dir_n)
-            pd[5*j0 +: 5] <= {3'd0, dirr[6*j0 +: 2]} + 5'd3 * {3'd0, dirr[6*j0 + 2 +: 2]} + 5'd9 * {3'd0, dirr[6*j0 + 4 +: 2]};
         // argmin stages (see argmin)
         for (j0 = 0; j0 < 6; j0 = j0 + 1) begin
             f4[j0] <= {bs2[4*j0 + 3] < bs2[4*j0 + 2], bs2[4*j0 + 3] < bs2[4*j0 + 1], bs2[4*j0 + 2] < bs2[4*j0 + 1],
                        bs2[4*j0 + 3] < bs2[4*j0],     bs2[4*j0 + 2] < bs2[4*j0],     bs2[4*j0 + 1] < bs2[4*j0]};
-            w4[j0] <= w4n[j0]; w4i[j0] <= w4in[j0];
-            w6[j0] <= w4[j0];  w6i[j0] <= w4i[j0];
+            w4[j0] <= w4n[j0]; w4i[j0] <= w4in[j0]; w4d[j0] <= w4dn[j0];
+            w6[j0] <= w4[j0];  w6i[j0] <= w4i[j0];  w6d[j0] <= w4d[j0];
         end
         // (v1 = bs2 one stage on is ML[0..23]: the row-127 chunk is pushed at the same edge, the next push comes after w4 reads it)
         for (j0 = 0; j0 < 6; j0 = j0 + 1)
             for (j1 = j0 + 1; j1 < 6; j1 = j1 + 1) f6[fidx(j0, j1)] <= w4[j1] < w4[j0];
-        yv <= yvn; yi <= yin;
+        yv <= yvn; yi <= yin; yd <= ydn;
         // bvp / gE / gO reset: gE must be 0 when rq_c releases bE / bO (the first argmin follows S_TAIL, not S_PRE)
         bvp <= rqx[5] ? 4'd0 : {bvp[2:0], s2v && s2row == 7'd127}; bkp[0] <= s2k; for (j0 = 1; j0 < 4; j0 = j0 + 1) bkp[j0] <= bkp[j0 - 1];
-        ycv <= yv; yci <= yi; yck <= bkp[3]; ycc <= {bkp[3], 4'd0} + {1'b0, bkp[3], 3'd0} + {3'd0, yi};
+        ycv <= yv; yci <= yi; ycd <= yd; yck <= bkp[3]; ycc <= {bkp[3], 4'd0} + {1'b0, bkp[3], 3'd0} + {3'd0, yi};
         fE <= yv < bE; fO <= yv < bO;
         gE <= !rqx[5] && bvp[3] && !bkp[3][0]; gO <= !rqx[5] && bvp[3] && bkp[3][0];
         mlt <= bO < bE; meq <= bO == bE; mkl <= kO < kE;
-        if (p0x) c0v <= best_n[0];
+        if (p0x) begin c0v <= best_n[0]; c0d <= ltr_n[0] ? 2'd2 : ltl_n[0] ? 2'd1 : 2'd0; end
         c0s  <= c0v + {7'd0, cz};   plq <= plq_n;
         c0lE <= (c0s <= bE); c0lO <= (c0s <= bO);
         ltlr <= ltl_n; ltrr <= ltr_n;
@@ -1096,22 +1165,27 @@ module SCE (                // DO NOT modify interface
         if (fv) lpv <= cw[24];
         if (fv && c0f) begin p0r <= sq[0]; p1r <= sq[1]; end
         for (j0 = 0; j0 < 128; j0 = j0 + 1)
-            if (tupR[j0 / 8])      T[j0] <= (j0 == 0) ? tnew : T[(j0 + 127) % 128];
+            if (tupR[j0 / 8])      T[j0] <= (j0 == 0) ? tnewB : (j0 == 1) ? tnew : T[(j0 + 126) % 128];
             else if (rotR[j0 / 8]) T[j0] <= T[(j0 + 1) % 128];
-        // seam trajectories: the push of row r (cycle after its dec) stores col(r) - col(r + 1) as a trit; row 127 stores 0
-        tdd <= dec ? {rgt, lft && !rgt} : 2'd0;
+        // seam trajectories: the push of row r (cycle after its dec) stores col(r) - col(r + 1) as a trit; row 127 stores 0.
+        // Two rows decoded: the first (tdd, from T[127]) is pushed to T[1], the second (tddB, from T[126]) to T[0]
+        // S_DRN's last cycle pushes {row 128 (0), row 127 (d127)}; a decode pushes {row 2m + 2, row 2m + 1}, an upper-row
+        // crossing pushes nothing (its step waits in tsv for the re-read of row 2m + 1)
+        tdd  <= !dec ? 2'd0 : up ? {rgt1, lft1} : tsv;
+        tddB <= dec ? {rgt0, lft0} : d127;
+        if (dec && xh1) tsv <= {rgt1, lft1};
         if (so[S_PREP]) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= bcol;   // bcol = row 0 of the new seam
         rq_t <= i_rst;
         prep_d <= !rq_t && so[S_PREP];
-        // decoded steps for the next tc update: in S_PREP those of row 0's entry being pushed (tnew), else those of T[1]
+        // decoded steps for the next tc update: in S_PREP those of row 0's entry being pushed (tnewB), else those of T[1]
         // (stable for >= 7 cycles before a rotate, and row 1's entry from the first S_PRE cycle on)
         for (k1 = 0; k1 < NL; k1 = k1 + 1)
             if (!so[S_PREP])             tsd[k1] <= trit(tfld(T[1], k1 / 3), k1 % 3);
-            else if (pins == k1)         tsd[k1] <= tdd;
+            else if (pins == k1)         tsd[k1] <= tddB;
             else if (pins < k1)          tsd[k1] <= 2'd0;
-            else if (pins / 3 > k1 / 3)  tsd[k1] <= trit(tfld(T[127], k1 / 3), k1 % 3);
-            else if (k1 % 3 == 0)        tsd[k1] <= tm3[k1 / 3];
-            else                         tsd[k1] <= trit({1'b0, tm9[k1 / 3]}, 2'd1);
+            else if (pins / 3 > k1 / 3)  tsd[k1] <= trit(tfld(T[126], k1 / 3), k1 % 3);   // row 0's entry is built from T[126] (tnewB)
+            else if (k1 % 3 == 0)        tsd[k1] <= tm3b[k1 / 3];
+            else                         tsd[k1] <= trit({1'b0, tm9b[k1 / 3]}, 2'd1);
         hs[1] <= h1n;
         for (k1 = 2; k1 <= NL - 2; k1 = k1 + 1) hs[k1] <= tins(hs[k1 - 1], tc[k1], k1);
         // tc: next row's columns. S_PREP: row 0, then + step(T[0]) = row 1 (first S_PRE cycle, before any rotate); rotate: + step(T[1]); rows 128 / 129 wrap to rows 0 / 1
@@ -1136,19 +1210,21 @@ module SCE (                // DO NOT modify interface
         end
         // remainders of the entry that will sit in T[127] after this edge (for the push re-encode)
         for (g1 = 0; g1 < NG; g1 = g1 + 1) begin tm3[g1] <= tfld(tnx127, g1) % 5'd3; tm9[g1] <= tfld(tnx127, g1) % 5'd9; end
+        for (g1 = 0; g1 < NG; g1 = g1 + 1) begin tm3b[g1] <= tfld(tnx126, g1) % 5'd3; tm9b[g1] <= tfld(tnx126, g1) % 5'd9; end
     end
-    reg [4:0] tng;
+    reg [4:0] tng, tngB;
     always @* begin
-        tnew = {TW{1'b0}};
+        tnew = {TW{1'b0}}; tnewB = {TW{1'b0}};
         for (g1 = 0; g1 < NG; g1 = g1 + 1) begin
-            if (pins / 3 > g1)       tng = tfld(T[127], g1);
-            else if (pins / 3 < g1)  tng = 5'd0;
+            if (pins / 3 > g1)       begin tng = tfld(T[127], g1); tngB = tfld(T[126], g1); end
+            else if (pins / 3 < g1)  begin tng = 5'd0; tngB = 5'd0; end
             else case (pins % 3)
-                0:       tng = {3'd0, tdd};
-                1:       tng = {3'd0, tm3[g1]} + 5'd3 * {3'd0, tdd};
-                default: tng = {1'd0, tm9[g1]} + 5'd9 * {3'd0, tdd};
+                0:       begin tng = {3'd0, tdd};                          tngB = {3'd0, tddB}; end
+                1:       begin tng = {3'd0, tm3[g1]} + 5'd3 * {3'd0, tdd};  tngB = {3'd0, tm3b[g1]} + 5'd3 * {3'd0, tddB}; end
+                default: begin tng = {1'd0, tm9[g1]} + 5'd9 * {3'd0, tdd};  tngB = {1'd0, tm9b[g1]} + 5'd9 * {3'd0, tddB}; end
             endcase
-            tnew = tnew | ({{TW{1'b0}}, tng} << (5 * g1));
+            tnew  = tnew  | ({{TW{1'b0}}, tng}  << (5 * g1));
+            tnewB = tnewB | ({{TW{1'b0}}, tngB} << (5 * g1));
         end
     end
 `ifdef SCE_DBG
@@ -1191,6 +1267,21 @@ module SCE (                // DO NOT modify interface
         if (s2v && s2row == 7'd1 && p == 6'd0) begin
             $write("M1K%0d", s2k); for (dq = 0; dq < 24; dq = dq + 1) $write(" %0d/%0d", bs2[dq], dir_n[dq]); $write("\n");
         end
+    end
+`endif
+`ifdef SCE_DBG
+    // pointer pairing: every word the backtrace reads was written in this pass, each written word holds rows {2m + 2, 2m + 1}
+    integer wpass [0:1023]; integer wi; reg [6:0] eu [0:7], el [0:7];
+    initial for (wi = 0; wi < 1024; wi = wi + 1) wpass[wi] = -1;
+    always @(posedge i_clk) if (!rq_c) begin
+        if (!bt && pwr) begin
+            wpass[{s3row[6:1] - 6'd1, s3k, s3row[0]}] = p;
+            if (s3row[0] ? (eu[s3k] != s3row - 7'd1 || el[s3k] != s3row - 7'd2) : (el[s3k] != s3row - 7'd1))
+                $display("PW ROW MISMATCH row %0d chunk %0d eu %0d el %0d @%0t", s3row, s3k, eu[s3k], el[s3k], $time);
+        end
+        if (bt && s3v) $display("PW WRITE IN BT @%0t", $time);
+        if (s3v) begin if (s3row[0]) begin eu[s3k] <= s3row; el[s3k] <= s3row; end else begin el[s3k] <= eu[s3k]; eu[s3k] <= s3row; end end
+        if (issue && wpass[{pair_i, half_i}] != p) $display("PW STALE pair %0d half %0d @%0t", pair_i, half_i, $time);
     end
 `endif
 endmodule
