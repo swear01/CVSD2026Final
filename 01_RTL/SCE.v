@@ -110,11 +110,11 @@ module SCE (                // DO NOT modify interface
     reg         ov;
     reg         isw;            // the cycle after a row's last input word (its last chunk is computed)
 
-    reg  [7:0]  sq  [0:23];     // stream chunk: the last chunk landed (SRAM read with seams removed, or input words)
-    reg  [7:0]  prv [0:191];
+    wire [7:0]  sq  [0:23];     // stream chunk: the last chunk landed (SRAM read with seams removed, or input words)
+    wire [7:0]  prv [0:191];
     reg  [7:0]  lpv, p0r, p1r;  // last lane of the previous chunk, row pixels 0 and 1 (captured with chunk 0)
     reg  [7:0]  cz;             // |p1 - plast| of the last row computed (the |R-L| term column 0 was computed without)
-    reg  [14:0] ML  [0:191];    // M line: entry e (lanes 24e..24e+23) = the e-th most recently written chunk. 15 bits: U is always
+    wire [14:0] ML  [0:191];    // M line: entry e (lanes 24e..24e+23) = the e-th most recently written chunk. 15 bits: U is always
                                 // legal and dRL <= 255, so M <= 255 r and every candidate <= 32,640 < 15'h7fff
     reg  [14:0] msave;
     reg  [TW-1:0] T [0:127];    // per row: base-3 steps of the pending seams (seam k = trit k % 3 of group k / 3: 0 none, 1 col+1, 2 col-1 going down)
@@ -1267,10 +1267,7 @@ module SCE (                // DO NOT modify interface
         // column 0's missing |R-L|: |p1 - plast| once the last chunk is at q0 (plast = lane lastl = Lr[lastl + 1], or Rr[22] for lane 23)
         if (q0v && q0k == lastk) cz <= absn({1'b0, plq} - {1'b0, p1r});
         if (qav) msave <= mwr[23];
-        for (j0 = 0; j0 < 192; j0 = j0 + 1) if (lwR[12*(j0 / 24) + (j0 % 24) / 2]) ML[j0] <= (j0 < 24) ? bs2[j0] : ML[j0 - 24];
         // a firing chunk replaces the row above in prv (after the DP read it as U); the stream chunk loads as chunks land
-        for (j0 = 0; j0 < 192; j0 = j0 + 1) if (cpR[j0 / 8]) prv[j0] <= cw[j0 % 24 + 1];
-        for (j0 = 0; j0 < 24; j0 = j0 + 1) if (ldA[j0 / 4]) sq[j0] <= cq[j0];
         if (fv) lpv <= cw[24];
         if (fv && c0f) begin p0r <= sq[0]; p1r <= sq[1]; end
         for (j0 = 0; j0 < 128; j0 = j0 + 1)
@@ -1410,4 +1407,43 @@ module SCE (                // DO NOT modify interface
         for (wi = 0; wi < 12; wi = wi + 1) if (s3v && dirr[4*wi +: 2] == 2'd2 && dirr[4*wi + 2 +: 2] == 2'd1) $display("PW RL pair row %0d chunk %0d lane %0d @%0t", s3row, s3k, 2*wi, $time);
     end
 `endif
+
+    // hold-mux registers as scan flops: D = Q (hold), SI = new value, SE = load enable (SDFFQX1 [lib value] um^2 < DFFQX1 + AO22XL [lib value])
+    localparam SD_ML = 1, SD_PRV = 1, SD_SQ = 1;
+    genvar sg, sb;
+    generate
+        for (sg = 0; sg < 192; sg = sg + 1) begin : g_ML
+            wire [14:0] nv = (sg < 24) ? bs2[sg % 24] : ML[(sg < 24) ? 0 : sg - 24];
+            wire        se = lwR[12*(sg / 24) + (sg % 24) / 2];
+            if (SD_ML) begin : s
+                for (sb = 0; sb < 15; sb = sb + 1) begin : b
+                    SDFFQX1 u_sd (.Q(ML[sg][sb]), .D(ML[sg][sb]), .SI(nv[sb]), .SE(se), .CK(i_clk));
+                end
+            end else begin : s
+                reg [14:0] r; always @(posedge i_clk) if (se) r <= nv; assign ML[sg] = r;
+            end
+        end
+        for (sg = 0; sg < 192; sg = sg + 1) begin : g_prv
+            wire [7:0] nv = cw[sg % 24 + 1];
+            wire       se = cpR[sg / 8];
+            if (SD_PRV) begin : s
+                for (sb = 0; sb < 8; sb = sb + 1) begin : b
+                    SDFFQX1 u_sd (.Q(prv[sg][sb]), .D(prv[sg][sb]), .SI(nv[sb]), .SE(se), .CK(i_clk));
+                end
+            end else begin : s
+                reg [7:0] r; always @(posedge i_clk) if (se) r <= nv; assign prv[sg] = r;
+            end
+        end
+        for (sg = 0; sg < 24; sg = sg + 1) begin : g_sq
+            wire [7:0] nv = cq[sg];
+            wire       se = ldA[sg / 4];
+            if (SD_SQ) begin : s
+                for (sb = 0; sb < 8; sb = sb + 1) begin : b
+                    SDFFQX1 u_sd (.Q(sq[sg][sb]), .D(sq[sg][sb]), .SI(nv[sb]), .SE(se), .CK(i_clk));
+                end
+            end else begin : s
+                reg [7:0] r; always @(posedge i_clk) if (se) r <= nv; assign sq[sg] = r;
+            end
+        end
+    endgenerate
 endmodule

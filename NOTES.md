@@ -211,3 +211,6 @@ Baseline 1.9 ns: area 2,782,618, setup 0.00, 0 VIOLATED, hold +0.02, PAT2+PAT5 9
 | L5 sub-sets AD / CE / ACD / ACE | 2,794,999 / 2,796,299 / 2,794,935 / 2,789,549 | 0.00 | 0 |
 
 Outcome: L3 is a wash in area and costs timing. L5 only wins area (-4.8k) when it also fails two untouched groups by 0.01; closing them with critical_range gives the area back (+1.4k vs baseline). Sub-sets are +7k to +14k. Nothing merged, no gate sim run. Run dirs host3 `~/cvsd_final/l35_*`.
+
+## Scan-flop hold muxes (branch final-sdff, 11-21)
+`ML`, `prv`, `sq` are hand-instantiated `SDFFQX1` (D = Q hold, SI = new value, SE = load enable), generate-selectable by `SD_ML/SD_PRV/SD_SQ`. `rtl_sim.f` bottom section adds tsmc13.v + `+nospecify`; the ML setup-uncertainty filter in `SCE_dc.sdc` also matches `g_ML*u_sd/CK`. At 1.9 ns, base 2,782,618: ML only 2,773,676 (-8.9k), ML+prv 2,761,893 (-20.7k, 20 unrelated setup viol -0.05), all three 2,760,900 (-21.7k, setup 0.00, 0 VIOLATED, hold 0.02). Cycles unchanged (98,941), gate PAT2/PAT5 PASS 0 violations, xscan clean.
