@@ -546,33 +546,41 @@ module SCE (                // DO NOT modify interface
     reg  [7:0]  fixq [0:NL-1];
     reg         fixv [0:NL-1];
     wire [7:0]  qbase = {rdk_p1, 4'd0} + {1'b0, rdk_p1, 3'd0};   // chunk issued one cycle ago
-    reg  [8:0]  dl9;
     reg  [3:0]  cn;
     reg  [CW-1:0] cn_n [0:23];  reg [CW-1:0] cn_r [0:23];
     reg  [CW-1:0] fcn_n [0:NL-1]; reg [CW-1:0] fcn_r [0:NL-1];
     reg  [7:0]  thq [0:NL-1];                // issue + 1: thresholds in force when the read was issued
-    reg  [8:0]  dlq [0:NL-1], dlf [0:NL-1];  // issue + 2: threshold - chunk base (and + 24)
+    // issue + 2: threshold - chunk base, reduced to what the lane tests need: dlneg = negative, dlbig = >= 32 (never <= a lane),
+    // dlfar = < -8 (valid with dlneg; below every fix-lane test since cm - NL >= -NL >= -8), dlo = low 5 bits
+    reg  [NL-1:0] dlneg, dlbig, dlfar;
+    reg  [4:0]  dlo [0:NL-1];
+    reg  [8:0]  dd;
     integer     c0, ci, cm;
-
+    // th is sorted: the tests are monotone in ci, so the count is a thermometer decode
+    function [CW-1:0] tcnt;
+        input [NL-1:0] tt;
+        integer i; reg [3:0] n;
+        begin
+            if (NL == 4) tcnt = {tt[3], tt[1] & ~tt[3], (tt[0] & ~tt[1]) | (tt[2] & ~tt[3])};
+            else begin n = 4'd0; for (i = 0; i < NL; i = i + 1) n = n + tt[i]; tcnt = n[CW-1:0]; end
+        end
+    endfunction
+    reg [NL-1:0] tl_c, tl_f;
     always @* begin
         for (c0 = 0; c0 < 24; c0 = c0 + 1) begin
-            cn = 4'd0;
-            for (ci = 0; ci < NL; ci = ci + 1)
-                if (dlq[ci][8] || dlq[ci][7:0] <= c0) cn = cn + 4'd1;
-            cn_n[c0] = cn[CW-1:0];
+            for (ci = 0; ci < NL; ci = ci + 1) tl_c[ci] = dlneg[ci] || (!dlbig[ci] && dlo[ci] <= c0);
+            cn_n[c0] = tcnt(tl_c);
         end
-        for (cm = 0; cm < NL; cm = cm + 1) begin
-            cn = 4'd0;
-            for (ci = 0; ci < NL; ci = ci + 1)
-                if (dlf[ci][8] || dlf[ci][7:0] <= 24 - NL + cm) cn = cn + 4'd1;
-            fcn_n[cm] = cn[CW-1:0];
+        for (cm = 0; cm < NL; cm = cm + 1) begin       // dlf <= 24 - NL + cm  <=>  dlq <= cm - NL  (dlq + 24 <= 24 - NL + cm)
+            for (ci = 0; ci < NL; ci = ci + 1) tl_f[ci] = dlneg[ci] && (dlfar[ci] || dlo[ci][2:0] <= cm + 8 - NL);
+            fcn_n[cm] = tcnt(tl_f);
         end
     end
     always @(posedge i_clk) begin
         for (ci = 0; ci < NL; ci = ci + 1) begin
             thq[ci] <= th[ci];
-            dlq[ci] <= {1'b0, thq[ci]} - {1'b0, qbase};
-            dlf[ci] <= {1'b0, thq[ci]} - {1'b0, qbase} + 9'd24;
+            dd = {1'b0, thq[ci]} - {1'b0, qbase};
+            dlneg[ci] <= dd[8]; dlbig[ci] <= !dd[8] && (|dd[7:5]); dlfar[ci] <= dd[7:3] != 5'h1f; dlo[ci] <= dd[4:0];
         end
         for (c0 = 0; c0 < 24; c0 = c0 + 1) cn_r[c0] <= cn_n[c0];
         for (cm = 0; cm < NL; cm = cm + 1) fcn_r[cm] <= fcn_n[cm];
