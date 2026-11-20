@@ -198,3 +198,16 @@ Merged (no conflicts). Plain flow 2.0 ns: area **2,928,706** (Comb 483,077 / Seq
   - 0b4ccdb final-cb: checkerboard pointer layout (half h of row r in group (r+h)%2, EB/wd/deferred word/row-1 case gone, row 127 not stored): 2,794,812, 98,941, **5.254e11** (-0.11%; EB flops -6.3k but group swap / overflow selects / second address +3.3k).
   - Not done: prv as a shift FIFO. DC upper bound with no pw mux / tsR / cpR (functionally wrong RTL) is -15.2k (-0.54%); the real form needs a paced S_OUT rewrite (both reference and shadow blocks, +nC cycles first-row fill), estimated -8 to -13k. Run dir host3 ~/cvsd_final/prv5_ub.
   - prv as a shift FIFO, built (final-prv5 751130b, NOT merged): paced S_OUT, DC 1.9 re-roll with `-critical_range 0.05` on g_sq/g_tpR gives area 2,777,923 (-4.7k vs a6a42de, -0.16% A x T, inside DC noise), setup 0.00 / 0 VIOLATED, hold +0.02, xscan clean, gate PAT2 47,859 / PAT5 51,094 PASS but with 4 / 5 "Timing violation" lines on prv_reg setup (power-up X on D lands ~275 ps before CK against the [lib value] ps fall setup at ~26.6 ns, the ML_reg mechanism). A prv setup uncertainty like ML_reg's would eat the gain: dropped. Run dirs host3 ~/cvsd_final/prv5_r2, g_prv5_r2.
+
+### L3 / L5 area levers on 65bcccf (11-21, all dropped)
+Baseline 1.9 ns: area 2,782,618, setup 0.00, 0 VIOLATED, hold +0.02, PAT2+PAT5 98,941 cycles. DC is deterministic (baseline re-run identical). All variants: six patterns PASS plain, +SCE_DBG (0 SHADOW MISMATCH), `-xprop=xmerge`; cycles unchanged.
+
+| Variant | Area | Setup | VIOLATED |
+|---|---|---|---|
+| L3B (inpos -> one-hot ic_oh/il_oh) | 2,784,723 | -0.04 | 22 |
+| L3B+L5 | 2,784,180 | -0.09 | 25 |
+| L5 (t/tN counter, pp one stage, 4b slot consts, oh1[7:0]) | 2,777,770 | -0.01 | 9 (g_mwr, g_tsR) |
+| L5 + `-critical_range 0.05` on g_mwr/g_tsR | 2,784,056 | 0.00 | 0 |
+| L5 sub-sets AD / CE / ACD / ACE | 2,794,999 / 2,796,299 / 2,794,935 / 2,789,549 | 0.00 | 0 |
+
+Outcome: L3 is a wash in area and costs timing. L5 only wins area (-4.8k) when it also fails two untouched groups by 0.01; closing them with critical_range gives the area back (+1.4k vs baseline). Sub-sets are +7k to +14k. Nothing merged, no gate sim run. Run dirs host3 `~/cvsd_final/l35_*`.
