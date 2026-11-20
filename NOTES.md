@@ -186,3 +186,7 @@ Results (plain flow, no EXTRA_SDC, 2.0 ns): area 3,005,050 (Comb 554,749 / Seq 4
 
 ### final-int4 + final-prv4 (ae62390, sce-ptr's rebase of prv onto int4)
 Merged (no conflicts). Plain flow 2.0 ns: area **2,928,706** (Comb 483,077 / Seq 428,468 / Macro 2,017,162), WNS 0.00 over all groups, hold +0.07. RTL cycles unchanged (PAT0 20,700 · PAT1 29,236 · PAT2 51,509 · PAT3 26,091 · PAT4 46,209 · PAT5 54,700; PAT2+PAT5 = 106,209); six patterns PASS plain, +SCE_DBG (0 SHADOW MISMATCH), `-xprop=xmerge`. Gate sim (SDF, PERIOD 2.0, plain): PAT2 PASS 51,510, PAT5 PASS 54,701, 0 "Timing violation" lines. A x T = 2,928,706 x 2.0 x 106,209 = 6.22e11 (-2.5% vs int4 without prv; prv delta -76k area).
+
+### 1.9 ns sweeps on 00e6045 (11-20)
+- **Flow (40e9ea0):** autoungroup -9.4k, `set_max_area 0` -0.4k, extra incremental + `optimize_netlist -area` -1.7k, together -13.1k (2,837,587, WNS +0.01, gate PAT2/PAT5 PASS 0 violations, zero-delay clean). `set_dont_use` on DFFHQX*/EDFFHQX*/DFFRHQX* is +1.7k: DC already relies on the fast flops.
+- **NL (dropped):** with `define SCE_NL` in flist.sv, PAT2+PAT5 / area / AxT: NL 5 98,545 / 2,895,349 / +0.96%; NL 6 96,903 / 2,915,723 / -0.02% and the gate sim hangs (tsd/knx/in_ready X at c~6050, 0 violations); NL 7 96,848 / 2,949,513 / +1.08%. Each NL step costs more area than its cycles save at 1.9 ns. Run dirs: host3 `~/cvsd_final/nl{5,6,7}_19`, `fl_*`.
