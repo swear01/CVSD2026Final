@@ -54,6 +54,7 @@ module SCE (                // DO NOT modify interface
     reg  [7:0]  w_img;          // width stored in SRAM (still holding the pending seam if rm)
     reg  [PW-1:0] pend;           // seams found but not yet written back (T holds their thresholds)
     reg  [PW-1:0] pins;           // pending seams that existed before the seam being backtraced
+    reg         wx;             // write-back pass whose last stored chunk is full (w = 24k): nR = nck(w), no spare read for orec, banks 20..23 free in the chunk lastk write
     reg         wrp;            // this DP pass writes the compacted rows back
     reg  [7:0]  wdp;            // width after removal
     reg  [7:0]  lastj;          // wdp - 1
@@ -198,12 +199,13 @@ module SCE (                // DO NOT modify interface
     reg  [15:0] tupR, rotR;                  // T push of two rows / rotate (not tup), per 8 rows
 
     // S_PREP constants, precomputed during S_BT from the values w_img / pend take at bt_done (stable for >= 127 cycles before it)
-    reg  [7:0]  pp_wn0, pp_wn, pp_wl0, pp_wl, pp_ll;   reg [3:0] pp_nR0, pp_nR, pp_nC, pp_lk;
+    reg  [7:0]  pp_wn0, pp_wn, pp_wl0, pp_wl, pp_ll;   reg [3:0] pp_nR0, pp_nR, pp_nC, pp_lk;   reg pp_x0, pp_x;
     wire [7:0]  pp_w   = wrp ? wdp : w_img;
     wire [PW-1:0] pp_pe = (wrp ? {PW{1'b0}} : pend) + 1'b1;
+    wire        pp_wrn  = (pp_pe == NL) && ({2'd0, p} + 8'd1 != nseam);   // the next pass writes back
     always @(posedge i_clk) begin
-        pp_wn0 <= pp_w - pp_pe;   pp_nR0 <= nck(pp_w + 8'd4);   // one read more when the last chunk uses lanes 20..23: that read frees banks 20..23 for orec
-        pp_wn  <= pp_wn0;   pp_wl0 <= pp_wn0 - 8'd1;   pp_nC <= nck(pp_wn0);   pp_nR <= pp_nR0;
+        pp_wn0 <= pp_w - pp_pe;   pp_nR0 <= pp_wrn ? nck(pp_w) : nck(pp_w + 8'd4);   pp_x0 <= pp_wrn && (nck(pp_w) != nck(pp_w + 8'd4));   // one read more when the last chunk uses lanes 20..23: that read frees banks 20..23 for orec
+        pp_wn  <= pp_wn0;   pp_wl0 <= pp_wn0 - 8'd1;   pp_nC <= nck(pp_wn0);   pp_nR <= pp_nR0;   pp_x <= pp_x0;
         pp_wl  <= pp_wl0;   pp_lk  <= div24(pp_wl0);
         pp_ll  <= pp_wl - {pp_lk, 4'd0} - {1'b0, pp_lk, 3'd0};
     end
@@ -382,9 +384,9 @@ module SCE (                // DO NOT modify interface
     wire [6:0]  orow_i  = half_i[0] ? {pair_i, 1'b1} : {pair_i1, 1'b0};
 
     always @* begin                         // image banks 20..23: backtrace nibble read / orec write / like the other banks
-        ovf_go = orv && !bt && (icen_c[23:20] == 4'hF || (!finR[6] && img_rd && rd_k == hk) ||
-                               (!finR[6] && !img_rd && dp_wr && wra[2:0] == 3'd7));
-        o_cen  = (dp_wr && !img_rd && !finR[6] && wra[2:0] == 3'd7) ? 4'hF : icen_c[23:20];
+        ovf_go = orv && !bt && (icen_c[23:20] == 4'hF || (!finR[6] && !wx && img_rd && rd_k == hk) ||
+                               (!finR[6] && !img_rd && dp_wr && (wra[2:0] == 3'd7 || (wx && wra[2:0] == 3'd6))));
+        o_cen  = (dp_wr && !img_rd && !finR[6] && (wra[2:0] == 3'd7 || (wx && wra[2:0] == 3'd6))) ? 4'hF : icen_c[23:20];
         o_wen  = iwen_c;
         o_a    = ia_c;
         if (bt) begin
@@ -672,7 +674,7 @@ module SCE (                // DO NOT modify interface
         if (rq_c) begin
             st <= S_IN; nseam <= 8'd0;
             ir <= 7'd0; ic <= 3'd0; il <= 3'd0;
-            w_img <= 8'd188; pend <= 0; pins <= 0; wrp <= 1'b0; iss <= 1'b0; ra <= 6'd0;
+            w_img <= 8'd188; pend <= 0; pins <= 0; wrp <= 1'b0; wx <= 1'b0; iss <= 1'b0; ra <= 6'd0;
             tv0 <= 1'b0; tv1 <= 1'b0; tv2 <= 1'b0; tv3 <= 1'b0;
             si <= 8'd0; t <= 5'd0; isw <= 1'b0;
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
@@ -712,7 +714,7 @@ module SCE (                // DO NOT modify interface
                 S_PREP: begin
                     wdp   <= pp_wn;
                     lastj <= pp_wl;
-                    nR    <= pp_nR;
+                    nR    <= pp_nR;   wx <= pp_x;
                     nC    <= pp_nC;
                     lastk <= pp_lk[2:0];
                     lastl <= pp_ll[4:0];
@@ -771,7 +773,7 @@ module SCE (                // DO NOT modify interface
     // ------------------------------------------------------------------ registers with no reset value
     // (kept out of the reset block so i_rst does not gate every one of them)
     always @(posedge i_clk) begin
-        rdk_p1 <= rd_k;   rdk_p2 <= rdk_p1;   rdk_d <= rdk_p2;   k7p2 <= (rdk_p1 == hk);   hk <= nR[2:0] - 3'd1;
+        rdk_p1 <= rd_k;   rdk_p2 <= rdk_p1;   rdk_d <= rdk_p2;   k7p2 <= (rdk_p1 == hk) && !wx;   hk <= nR[2:0] - 3'd1;
         q0k   <= fk;
         q0row <= frw;
         qak   <= q0k;
@@ -1076,7 +1078,7 @@ module SCE (                // DO NOT modify interface
         if (r_wr && (wra != {si[6:0] - 7'd1, r_wk[2:0]})) cbad = 1'b1;
         if ((in_v && st == S_IN) && rdv_d) cbad = 1'b1;
         if (rdv_d && (rdr_d != rdA_d3[9:3] || rdk_d != rdA_d3[2:0])) cbad = 1'b1;
-        if (st == S_PREP && (pp_wn != w_img - pend || pp_wl != pp_wn - 8'd1 || pp_nR != nck(w_img + 8'd4) || pp_nC != nck(pp_wn) ||
+        if (st == S_PREP && (pp_wn != w_img - pend || pp_wl != pp_wn - 8'd1 || pp_nR != nck(w_img + 8'd4) - {3'd0, pp_x} || pp_nC != nck(pp_wn) ||
             {1'b0, pp_lk, 4'd0} + {2'd0, pp_lk, 3'd0} + {4'd0, pp_ll} != {1'b0, pp_wl} || pp_ll >= 8'd24)) cbad = 1'b1;
         if (fv != r_fv || (r_fv && (fk != r_fk || frw != r_frw || fxe != r_fx || fd != (st != S_OUT && r_frw != 7'd0) || c0f != (r_fk == 3'd0)))) cbad = 1'b1;
         for (kd = 0; kd < 24; kd = kd + 1) begin
