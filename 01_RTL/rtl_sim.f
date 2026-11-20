@@ -10,8 +10,8 @@
 ../sram_1024x8_t13/sram_1024x8_t13.v
 // [course template lines removed]
 
-// Standard cell models (hand-instantiated SDFFQX1)
-/path/to/cell_library/Verilog/tsmc13.v
+// Standard cell models (hand-instantiated SDFFQX*; same library file as gate_sim.f)
+// [course template lines removed]
 +nospecify
 
 // [course template lines removed]
