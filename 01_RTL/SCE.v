@@ -1177,8 +1177,13 @@ module SCE (                // DO NOT modify interface
     reg [TW-1:0]   tnewB;                   // same as tnew for the entry leaving T[126]
     reg  [1:0]     tm3b [0:NG-1];           // per group of T[126]
     reg  [3:0]     tm9b [0:NG-1];
-    wire [TW-1:0]  tnx127 = tupR[15] ? T[125] : rotR[15] ? T[0]   : T[127];
-    wire [TW-1:0]  tnx126 = tupR[15] ? T[124] : rotR[15] ? T[127] : T[126];
+    // T[124..127] hold power-up X during the first backtrace (rows pushed up from below, T[0] / T[1] reset); every read of them is
+    // masked by pins there, but a reconverging gate mapping lets the X through (tsd X with so[S_PREP] = 0). tok (0 until the first
+    // S_PREP) zeroes them at the read; from the first S_PREP on (T[126] / T[127] = the reset zeros) the masks are transparent.
+    reg            tok;
+    wire [TW-1:0]  Tm124 = T[124] & {TW{tok}}, Tm125 = T[125] & {TW{tok}}, Tm126 = T[126] & {TW{tok}}, Tm127 = T[127] & {TW{tok}};
+    wire [TW-1:0]  tnx127 = tupR[15] ? Tm125 : rotR[15] ? T[0]  : Tm127;
+    wire [TW-1:0]  tnx126 = tupR[15] ? Tm124 : rotR[15] ? Tm127 : Tm126;
     integer        g1;
     integer        k1;
     reg  [7:0]     plq_n, plq;              // the row's last pixel (lane lastl = cw[lastl + 1] at the fire), registered with Lr for q0
@@ -1251,6 +1256,7 @@ module SCE (                // DO NOT modify interface
         if (rq_c) for (k1 = 0; k1 < NL; k1 = k1 + 1) tanc[k1] <= 8'd0;
         else if (so[S_PREP]) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= bcol;   // bcol = row 0 of the new seam
         rq_t <= i_rst;
+        tok  <= rq_c ? 1'b0 : (tok || so[S_PREP]);
         prep_d <= !rq_t && so[S_PREP];
         // decoded steps for the next tc update: in S_PREP those of row 0's entry being pushed (tnewB), else those of T[1]
         // (stable for >= 7 cycles before a rotate, and row 1's entry from the first S_PRE cycle on)
@@ -1258,7 +1264,7 @@ module SCE (                // DO NOT modify interface
             if (!so[S_PREP])             tsd[k1] <= trit(tfld(T[1], k1 / 3), k1 % 3);
             else if (pins == k1)         tsd[k1] <= tddB;
             else if (pins < k1)          tsd[k1] <= 2'd0;
-            else if (pins / 3 > k1 / 3)  tsd[k1] <= trit(tfld(T[126], k1 / 3), k1 % 3);   // row 0's entry is built from T[126] (tnewB)
+            else if (pins / 3 > k1 / 3)  tsd[k1] <= trit(tfld(Tm126, k1 / 3), k1 % 3);   // row 0's entry is built from T[126] (tnewB)
             else if (k1 % 3 == 0)        tsd[k1] <= tm3b[k1 / 3];
             else                         tsd[k1] <= trit({1'b0, tm9b[k1 / 3]}, 2'd1);
         hs[1] <= h1n;
@@ -1291,7 +1297,7 @@ module SCE (                // DO NOT modify interface
     always @* begin
         tnew = {TW{1'b0}}; tnewB = {TW{1'b0}};
         for (g1 = 0; g1 < NG; g1 = g1 + 1) begin
-            if (pins / 3 > g1)       begin tng = tfld(T[127], g1); tngB = tfld(T[126], g1); end
+            if (pins / 3 > g1)       begin tng = tfld(Tm127, g1); tngB = tfld(Tm126, g1); end
             else if (pins / 3 < g1)  begin tng = 5'd0; tngB = 5'd0; end
             else case (pins % 3)
                 0:       begin tng = {3'd0, tdd};                          tngB = {3'd0, tddB}; end
