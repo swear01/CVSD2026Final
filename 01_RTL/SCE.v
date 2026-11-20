@@ -94,6 +94,7 @@ module SCE (                // DO NOT modify interface
     reg  [31:0] pd;             // pointer write data: bits 31..0 of the word {row 2m + 2 half, row 2m + 1 half}
     reg  [35:0] EB [0:7];       // per chunk: the halves not yet written (see back-pointer SRAM)
     reg  [31:0] oacc, orec;     // overflow nibbles (word bits 35..32) of the row being written / of the last finished row
+    reg         s3l;            // s3k == lastk, registered off the lastk fanout
     reg  [6:0]  ovrow;          // image row that orec goes to (chunk 7, banks 20..23)
     reg         orv;            // orec waiting for a free cycle of banks 20..23
     reg  [2:0]  nh0, nh1, nh2;  // half / 2 of the reads in flight (nibble select)
@@ -374,7 +375,7 @@ module SCE (                // DO NOT modify interface
     wire        pwr    = s3v && (s3row != 7'd1);                   // pointer write (row 1 has no deferred word)
     wire [35:0] ebk    = EB[s3k];
     wire [35:0] wd     = s3row[0] ? ebk : {pk[17:0], ebk[17:0]};
-    wire        orl    = pwr && (s3k == lastk);                    // the row's last write: its nibbles are complete
+    wire        orl    = pwr && s3l;                    // the row's last write: its nibbles are complete
     reg  [31:0] oaccm;
     always @* begin oaccm = oacc; oaccm[4*s3k +: 4] = wd[35:32]; end
     wire [5:0]  pair_i1 = flush ? (xh1 ? tp3p1 : tp3) : ra + 6'd1;   // pair_i + 1
@@ -780,7 +781,7 @@ module SCE (                // DO NOT modify interface
         s2k   <= s1k;
         s2row <= s1row;
         s3row <= s2row;
-        s3k   <= s2k;
+        s3k   <= s2k;   s3l <= (s2k == lastk);
         tp0   <= pair_i;  tl0 <= lo_i;
         tp1   <= tp0;     tl1 <= tl0;
         tp2   <= tp1;     tl2 <= tl1;
