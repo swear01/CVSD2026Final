@@ -82,6 +82,7 @@ module SCE (                // DO NOT modify interface
     reg         tl0, tl1, tl2, tl3;  // lower row (2m) only: re-read after the upper row crossed a half boundary
     reg         rdv_p1, rdv_p2, rdv_d;          // read issued 3 cycles ago (pin flop, SRAM, iqr)
     reg  [2:0]  rdk_p1, rdk_p2, rdk_d;
+    reg         frl_q;                  // = rdv_d && rdk_d == lastk && nRC (frl_n), compared one cycle early
     reg         k7p2;                           // rdk_p2 == hk
     reg  [2:0]  hk;                             // nR - 1: last chunk read, lanes 20..23 beyond the stored row (nR = nck(w + 4))
     reg         q0v, qav, s1v, s2v, s3v;
@@ -210,7 +211,9 @@ module SCE (                // DO NOT modify interface
     endfunction
     wire [8*NL-1:0] th0 = tinm(thv, bcol, pmk, pmg);
 
-    reg  [23:0] cpR;                         // prv load per 8 bytes (j / 8): a chunk fires (fk == j / 24)
+    reg  [23:0] cpA, cpB;                    // cpR = cpA | cpB & ivR: i_in_valid is registered alone (ivR), off the 1.0 ns input-delay path
+    reg         ivR;
+    wire [23:0] cpR = cpA | (cpB & {24{ivR}});                         // prv load per 8 bytes (j / 8): a chunk fires (fk == j / 24)
     reg  [15:0] tupR, rotR;                  // T push of two rows / rotate (not tup), per 8 rows
 
     // S_PREP constants, precomputed during S_BT from the values w_img / pend take at bt_done (stable for >= 127 cycles before it)
@@ -724,9 +727,10 @@ module SCE (                // DO NOT modify interface
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
             bm <= 15'h7FFF;
-            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
+            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; frl_q <= 1'b0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
+            frl_q <= rdv_p2 && (rdk_p2 == lastk) && (nR == nC);
             q0v   <= fd;
             qav   <= q0v;
             s1v   <= qav;
@@ -1001,7 +1005,7 @@ module SCE (                // DO NOT modify interface
     reg  [6:0] rdr_p1, rdr_p2, rdr_d;       // row of the read in flight (with rdv_p1 / rdv_p2 / rdv_d)
     reg        nRC;                         // nR == nC: no stored chunk after the last one
     wire       frm_n = rdv_p2 && (rdk_p2 != 3'd0);                 // stored chunk rdk_p2 lands: chunk rdk_p2 - 1 fires
-    wire       frl_n = rdv_d && (rdk_d == lastk) && nRC;           // the last chunk landed with nothing after it
+    wire       frl_n = frl_q;                                      // the last chunk landed with nothing after it
     // fim_q: a word 6 kf is next in S_IN (in_end only ever precedes word 0); the fire itself waits for i_in_valid, but the chunk
     // selects (fk / rpz / tsR / c0f) take fic_n from fim_q alone so the 1 ns input delay only reaches the enables
     // in_v picks between the encodings of inpos (no shift) and inpos rotated by one (inpos_n[i] = inpos[i - 1]), so in_v is the last
@@ -1024,6 +1028,9 @@ module SCE (                // DO NOT modify interface
     end
     wire       fire_n = frm_n || frl_n || fim_n || iswN;
     wire [2:0] fk_n   = frm_n ? rdk_p2 - 3'd1 : (fim_q && !frl_n) ? fic_n : lastk;
+    wire       fim_qA = fimA && so[S_IN], fim_qB = fimB && so[S_IN];                  // fim_q for in_v = 0 / 1
+    wire [2:0] fk_nA  = frm_n ? rdk_p2 - 3'd1 : (fim_qA && !frl_n) ? ficA : lastk;   // fk_n for in_v = 0 / 1
+    wire [2:0] fk_nB  = frm_n ? rdk_p2 - 3'd1 : (fim_qB && !frl_n) ? ficB : lastk;
     reg  [2:0] lastk1;                                              // lastk + 1 (lastk is stable long before use)
     wire       fkl_n  = frm_n ? (rdk_p2 == lastk1) : (fim_q && !frl_n) ? (fic_n == lastk) : 1'b1;   // fk_n == lastk without the decrement
     wire [6:0] frw_n  = frm_n ? rdr_p2 : frl_n ? rdr_d : ir;
@@ -1048,8 +1055,12 @@ module SCE (                // DO NOT modify interface
             rot_pre <= {8{(dpL && !seN && !siN[7] && S_se[1]) || (so[S_OUT] && rbusy && rt == nRm2)}};
             for (k0 = 0; k0 < 16; k0 = k0 + 1) rotR[k0] <= rot_pre[k0 / 2];
         end
-        if (rqx[3]) cpR <= 24'd0;
-        else for (k0 = 0; k0 < 24; k0 = k0 + 1) cpR[k0] <= fire_n && (fk_n == k0 / 3);
+        ivR <= i_in_valid;
+        if (rqx[3]) begin cpA <= 24'd0; cpB <= 24'd0; end
+        else for (k0 = 0; k0 < 24; k0 = k0 + 1) begin   // in_v selects last: fk_n per in_v value (fk_nA / fk_nB)
+            cpA[k0] <= (frm_n || frl_n || iswN) && (in_v ? (fk_nB == k0 / 3) : (fk_nA == k0 / 3));
+            cpB[k0] <= in_v ? (fim_qB && (fk_nB == k0 / 3)) : (fim_qA && (fk_nA == k0 / 3));
+        end
         if (rqx[4]) begin
             ldA <= 6'd0; inqR <= 6'd0; inpos <= 47'd1; irl <= 1'b0; fv <= 1'b0; fd <= 1'b0; fxe <= 1'b0;
         end else begin
@@ -1072,7 +1083,7 @@ module SCE (                // DO NOT modify interface
               (os_inc  && oidx == (6 * (k0 / 7) + k0 % 7 + 63) % 64)
            || (os_hold && oidx == 6 * (k0 / 7) + k0 % 7)
            || (os_ld3  && 6 * (k0 / 7) + k0 % 7 == 3)
-           || (os_ld2  && 6 * (k0 / 7) + k0 % 7 == 2))) : (fk_n == k0 / 7);
+           || (os_ld2  && 6 * (k0 / 7) + k0 % 7 == 2))) : (in_v ? (fk_nB == k0 / 7) : (fk_nA == k0 / 7));
         for (k0 = 0; k0 < 24; k0 = k0 + 1) begin
             rpz[k0]  <= fkl_n && lm_eq[k0];
             aRm[k0]  <= (qak == lastk) && lm_eq[k0];
@@ -1124,6 +1135,7 @@ module SCE (                // DO NOT modify interface
         cbad = 1'b0;
         if (so != (10'd1 << st) || se_r != (r_dp && t >= a_se) || frd != r_rd || fwr != r_wr || finR != {7{st == S_IN}}) cbad = 1'b1;
         if (r_rd && rdA != r_ra) cbad = 1'b1;
+        if (frl_q != (rdv_d && rdk_d == lastk && nRC)) cbad = 1'b1;
         if (r_wr && (wra != {si[6:0] - 7'd1, r_wk[2:0]})) cbad = 1'b1;
         if ((in_v && st == S_IN) && rdv_d) cbad = 1'b1;
         if (rdv_d && (rdr_d != rdA_d3[9:3] || rdk_d != rdA_d3[2:0])) cbad = 1'b1;

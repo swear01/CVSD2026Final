@@ -222,3 +222,14 @@ Plain DC 1.85 on the unchanged RTL: +24.5k, 65 VIOLATED at -0.06 (iqr behind the
 Result on c4e48ef (host3 a3): area 2,779,220 (+18.3k vs 1.9), setup 0.00, 0 VIOLATED, hold +0.02; six patterns pass in three modes; gate PAT2/PAT5 PASS at PERIOD 1.85, 0 violations; xscan clean. A x T = 2,779,220 x 1.85 x 98,941 = **5.087e11**. SDC CYCLE default now 1.85.
 - Testbench `timescale 1ns/10ps` with `#(PERIOD/2.0)`: 1.85 gives 0.93 half-periods, so the simulated clock is 1.86 while "Total Time" prints PERIOD x cycles (1.85). 1.80 is exact (0.90).
 - 1.80 on the same RTL (a4): 2,804,165, setup -0.11, 50 VIOLATED (g_th -0.11, g_mnr -0.07, g_tpR, g_tsR); needs g_th/g_mnr restructuring. SRAM low pulse 0.887 vs 0.90 at 1.80: 13 ps nominal margin, an APR risk.
+
+## 1.83 ns (branch final-p180, 11-21)
+On top of 82a9d5e (registered th-insert masks pmk/pmg, one-hot mnr select), all cycle-identical:
+- cpR split: cpA (chunk fires that do not depend on the input) | cpB & ivR, with ivR <= i_in_valid registered alone. This takes the 1.0 ns input delay off the cpR D path (it was -0.01 in every 1.83 run).
+- in_v selects last: fk_nA / fk_nB (fim_q, fic_n per in_v value) feed the tsR / cpA / cpB one-hots, and in_v picks between them.
+- frl_q: rdv_d && rdk_d == lastk && nRC, registered one cycle early from rdv_p2 / rdk_p2 / (nR == nC). Checked under SCE_DBG.
+- syn.tcl: the in_d hold-buffer line needs `get_pins -quiet {in_d_reg*/D ivR_reg/D}` (as two bare args it silently matched nothing). Flow tail: the n3 variant (set_critical_range 0.1 + 2 more incrementals).
+Result (host3 p180_o3h = p180_o3 compile + the hold-buffer step): area 2,795,150, setup 0.00 with 0 VIOLATED, hold +0.02 with 0 VIOLATED. Six patterns pass in plain, +SCE_DBG and xmerge (p180_o1, same RTL md5 8b01507e). Gate PAT2/PAT5 PASS at PERIOD 1.83 with 0 violations; xscan clean. A x T = 2,795,150 x 1.83 x 98,943 = **5.061e11** (-0.5%). The testbench's 1.83/2 rounds to 0.92, so the simulated clock is 1.84.
+- Dropped on the way: p180_f83 .. k3 (-0.01 to -0.02 on g_cpR); m1 (cpR split only) moved the wall to in_v -> tsR at -0.04; n1-n3 moved it to rdk_d == lastk -> tsR at -0.03.
+- Other levers dropped this round: incremental-DP walls (corrected emulation: -10.9k cycles realistic, but +3 macros and +50-85k logic, net -1 to -5%); argmin reuse (bound -50.6k cycles, exact reuse <= 0.65%); Lever 6 batched orec at w=168 (-396 cycles, +9.6k area); 1.80 / 1.82 (-0.03 to -0.05).
+

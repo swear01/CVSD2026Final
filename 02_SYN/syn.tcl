@@ -29,6 +29,14 @@ compile_ultra -incremental
 optimize_netlist -area   ;# area recovery at unchanged timing: -20.3k on final-int2 at 2.0 (WNS 0.00, hold +0.07)
 compile_ultra -incremental
 optimize_netlist -area
+compile_ultra -incremental
+compile_ultra -incremental
+set_critical_range 0.1 [current_design]
+compile_ultra -incremental
+compile_ultra -incremental ;# last pass leaves hold fixing in place
+
+# hold fix for the direct i_in_data -> in_d flops (set_fix_hold leaves them at -0.03): one buffer per D pin
+foreach_in_collection _p [get_pins -quiet {in_d_reg*/D ivR_reg/D}] { insert_buffer $_p BUFX2 }
 
 # [course template lines removed]
 report_timing -delay max -max_paths 4000 -nworst 1 -path_type end > "./Report/${DESIGN}_syn.endpoints"
