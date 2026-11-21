@@ -270,3 +270,16 @@ Implemented by the plan above: per-rank delta trits in T, forward walk th += del
 DC 1.83 (host3 nl8_s / nl12_s, RTL md5 37ee82bc): NL 8 2,947,524 (+152k), A x T 5.098e11 (+0.7 %); NL 12 3,097,975 (+303k), 5.257e11 (+3.9 %). Both still had 115 / 125 "increase significant digits" VIOLATED lines; hold was clean. Break-even areas: 2,926k (NL 8), 2,982k (NL 12).
 Where NL 12's +303k went (comb +219k, seq +84k; comb fan-in cone area per family, host3 cone_h / cone_12, cones overlap): BT re-encode o0r/n0r/o1r/n1r/dA/dB ~99k (new); T D-logic 20.1k -> 72.1k; read network cn_r 2.3k -> 40.0k, fcn_r 0.3k -> 23.0k, cwr 7.7k -> 29.7k; th walk 24.3k (old th + tc + hs) -> 46.3k. Both the re-encode (all NL ranks for two rows per cycle to keep BT pace) and the read network (main lanes + fix lanes + count) came out about 3x the consult estimates. A rank-serial re-encode would multiply BT cycles. Dropped.
 
+## M-loop gate for checkpoint incremental DP (11-22, stopped)
+Question (consult round 9, Fable's checkpoint-row incremental DP, central 4.29e11): can the M line run a 3-cycle row slot at 1.83 ns, and what does it cost? Standalone kernels in `final/tools/mloop/` (`mline.v`, `mline2.v`, `ksyn.tcl`: same lib, wire load, latency 0.5, uncertainty 0.1 as syn.tcl; one path group per register family), host3 `mloop_c` / `mloop_d`.
+Kernel: 24 lanes, lane = column mod 24 (one address per image bank); stores the pre-CU minimum mn so the loop is (pick one of 3 history entries or the full-width tap, add a cost precomputed outside the loop) -> (3-way min, ties U, L, R) -> history; L / R from lanes l-1 / l+1 with their own selects (lane 0 / 23 cross-chunk); M = mn + CU one stage later, outside the loop. Loop latency 2, slot 3.
+
+| Kernel | Loop stage A (add) | Loop stage B (min -> H) | Comb | Seq | Total |
+|---|---|---|---|---|---|
+| v1 (CU add after the min in stage B, one path group) | -0.86 | -0.73 | 268k | 173k | 441k |
+| v1 + CU add moved out + per-family groups (mloop_c) | -0.02 (136 endpoints) | -0.12 (all 1,080 H bits) | 367k | 204k | 571k |
+| v2: compare signs in stage A as 3-operand adds, stage B select only (mloop_d) | -0.09 (signs), -0.06 (sums) | 0.00 | 477k | 214k | 691k |
+
+Head DP it would replace (p180_o3h, cone2.tcl, cone_dp): flops mwr / sU / sL / sR / mnr / bs2 / ltl / ltr / cuA / cuB / qcu / qdl / qdr 136k; their comb cones 15-65k each (mnr 65k), roughly 200k without overlap. So the narrow M line alone is about +235k over today's DP (Fable estimated +40k), and it does not close at 1.83 in either form (about 1.93 ns would).
+Re-estimate with these numbers: area 3.60M (Fable central) + 0.195M (M line over the estimate) = 3.80M; slot 3 not met -> slot 4 (+7.6k cycles, Fable's figure) -> 72.7k cycles: 3.80M x 1.83 x 72.7k = 5.05e11. With the NL 12 3x correction on Fable's other new blocks (checkpoint buffer / compare, window walker, pointer codec, backtrace map, per-bank address, chunk minima: 150k -> 450k): 4.1M -> 5.45e11. Both above the 4.6e11 stop line and above the head (5.061e11). Stopped before RTL; the other blocks were not synthesized.
+
