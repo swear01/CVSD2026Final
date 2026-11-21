@@ -283,3 +283,10 @@ Kernel: 24 lanes, lane = column mod 24 (one address per image bank); stores the 
 Head DP it would replace (p180_o3h, cone2.tcl, cone_dp): flops mwr / sU / sL / sR / mnr / bs2 / ltl / ltr / cuA / cuB / qcu / qdl / qdr 136k; their comb cones 15-65k each (mnr 65k), roughly 200k without overlap. So the narrow M line alone is about +235k over today's DP (Fable estimated +40k), and it does not close at 1.83 in either form (about 1.93 ns would).
 Re-estimate with these numbers: area 3.60M (Fable central) + 0.195M (M line over the estimate) = 3.80M; slot 3 not met -> slot 4 (+7.6k cycles, Fable's figure) -> 72.7k cycles: 3.80M x 1.83 x 72.7k = 5.05e11. With the NL 12 3x correction on Fable's other new blocks (checkpoint buffer / compare, window walker, pointer codec, backtrace map, per-bank address, chunk minima: 150k -> 450k): 4.1M -> 5.45e11. Both above the 4.6e11 stop line and above the head (5.061e11). Stopped before RTL; the other blocks were not synthesized.
 
+
+## Sync reset on p / dn (no DFFR in the netlist)
+
+Innovus writes async-reset RN checks as RECREM; the tsmc13_neg.v DFFR model checks RN with `$setuphold(posedge CK, posedge RN)` and default [lib value] / [lib value] ns limits, so the RECREM entry is not annotated and the flop goes X at reset release in post-layout sim (APR b1 at 1.90 hung). DC's own SDF writes SETUP/HOLD on RN and passes, so this only shows after APR.
+- Fix: p / dn reset from a registered rq_p, kept in front of D with `// synopsys sync_set_reset "rq_p"`. The netlist has 0 DFFR, so the native Innovus SDF needs no rewrite.
+- sr_a (no path-group change): 2,797,973, 10 mnr endpoints at -0.01 / -0.02. sr_b (g_mnr critical_range 0.05): -0.02, 9 VIOLATED. sr_c (critical_range 0.1): 2,801,663 (+0.23 % vs head 2,795,150), setup 0.00 / 0 VIOLATED, hold +0.02 / 0 VIOLATED, A x T ~5.073e11.
+- RTL 6 patterns pass in plain, +SCE_DBG and -xprop=xmerge; gate PAT2 47,854 / PAT5 51,089 cycles PASS at 1.83 with 0 timing violations (sr_a and sr_c); zero-delay xscan shows the same known nets as the head.

@@ -19,6 +19,7 @@ foreach f [lsort -unique $_fam] {
     if {[sizeof_collection $c] > 0} { group_path -name g_$f -to $c }
 }
 set compile_enable_register_merging false
+group_path -name g_mnr -critical_range 0.1 -to [get_cells -quiet -hierarchical mnr_reg*] ;# the sync-reset p/dn re-map left 250 mnr endpoints at -0.01/-0.02 (sr_a); 0 VIOLATED with this (sr_c)
 
 # [course template lines removed]
 set_max_area 0   ;# -0.4k alone; with autoungroup + extra area pass: -13.1k at 1.9 (fl_best)

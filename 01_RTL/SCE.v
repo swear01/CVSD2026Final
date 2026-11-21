@@ -692,13 +692,13 @@ module SCE (                // DO NOT modify interface
         end
     end
 
-    // p / dn: async reset so the gate netlist clears every bit (a sync reset gets merged into
-    // the incrementer as x^x, which 3-valued gate sim leaves X and spreads into st).
-    // The async reset comes from a flop (rq_p), not the port: its release is then a timed flop-to-RN
-    // recovery/removal path instead of a race between the port edge and the propagated clock.
+    // p / dn: sync reset from rq_p, kept in front of D by sync_set_reset (a plain sync reset gets merged into
+    // the incrementer as x^x, which 3-valued gate sim leaves X and spreads into st). No async reset: Innovus
+    // writes RN checks as RECREM, which the tsmc13_neg.v $setuphold(CK, RN) model ignores.
     reg rq_p;
+    // synopsys sync_set_reset "rq_p"
     always @(posedge i_clk) rq_p <= i_rst;
-    always @(posedge i_clk or posedge rq_p) begin
+    always @(posedge i_clk) begin
         if (rq_p) begin p <= 6'd0; dn <= 4'd0; end
         else begin
             if (st == S_ARG) dn <= 4'd0;
