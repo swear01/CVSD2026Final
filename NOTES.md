@@ -234,3 +234,26 @@ Result (host3 p180_o3h = p180_o3 compile + the hold-buffer step): area 2,795,150
 - Other levers dropped this round: incremental-DP walls (corrected emulation: -10.9k cycles realistic, but +3 macros and +50-85k logic, net -1 to -5%); argmin reuse (bound -50.6k cycles, exact reuse <= 0.65%); Lever 6 batched orec at w=168 (-396 cycles, +9.6k area); 1.80 / 1.82 (-0.03 to -0.05).
 - 1.82 (branch final-p182 = 1.83 head + per-lane backtrace step one-hots cM2/cP2/cM1/cP1/cZ0 registered from nL1..nR0, bl selects last). p182_r3 closed (2,803,792) but gate PAT5 hung at 1.82 and 1.83 alike, and in zero-delay sim. Cause: the step registers are X before the first pointer read, bl is X too, and DC's merged bcol D logic leaked that X into bcol at the S_DRN load (RTL ?: masks it). A sync reset on bcol/bl/bh fixed X but broke timing (-0.16, 40 VIOLATED). The fix was the tv2-qualified step registers alone (0 before the first read). p182_t3: 2,810,362, setup 0.00 / 0 VIOLATED, hold +0.02, RTL six patterns pass in three modes. A x T = 5.0608e11, the same as 1.83 (the +15k area cancels the period), with 5 ps less SRAM low-pulse margin. Not merged; gate sim not run.
 
+## Cycle breakdown at the 1.83 head (11-22, RTL probe, host3 cyc_a)
+Per FSM state (S_DP split by SRAM activity: rd = image read, wr = write-back, idle = neither):
+
+| PAT | total | IN | OUT | DP rd | DP wr | DP idle | BT | DRN | PRE+PREP+ARG+TAIL |
+|---|---|---|---|---|---|---|---|---|---|
+| PAT2 (IMG00, 32 seams) | 47,854 | 6,018 | 5,000 | 30,720 | 3,165 | 194 | 2,404 | 288 | 128 |
+| PAT5 (IMG01, 32 seams) | 51,089 | 6,018 | 5,000 | 30,720 | 6,276 | 183 | 2,539 | 288 | 128 |
+
+Per pass: 31 DP passes (seam 1 is found during S_IN), 129 slots each, nR = 8 through p = 23 and 7 after. Write-back only on the pend = 4 passes (p = 4, 8, ..., 28): PAT2 128 .. 768 cycles, PAT5 585 .. 1,024 (IMG01's seams sit further left, so more chunks per row are rewritten).
+Floor (peer estimate) 43,200 per pattern = I/O 11,008 + reads 128 x ceil((188 - s) / 24) for s = 1..31 (30,208) + backtrace 64 x 31 (1,984). Excess 4,654 (PAT2) / 7,889 (PAT5) = write-back 3,165 / 6,276 + lazy width lag 512 (nR follows the stored width) + BT over 64 per pass 420 / 555 + DRN 288 + PRE/PREP/ARG/idle ~320.
+Write-back vs lazy depth (python model on the golden seams; wr matches the RTL exactly at NL = 4, rd is 384 lower than the RTL):
+
+| NL | IMG00 rd + wr | IMG01 rd + wr | PAT2 + PAT5 vs NL = 4 |
+|---|---|---|---|
+| 4 | 30,336 + 3,165 | 30,336 + 6,276 | 0 |
+| 6 | 30,848 + 2,401 | 30,848 + 4,795 | -2.0k |
+| 8 | 30,848 + 1,589 | 30,848 + 2,944 | -3.9k |
+| 12 | 30,848 + 821 | 30,848 + 1,920 | -5.7k |
+| 32 (never compact) | 31,744 + 0 | 31,744 + 0 | -6.6k |
+
+The flop cost of NL is the T threshold array (8 b x 128 rows per pending seam = 1,024 flops, about 26k um2), measured +20-35k per NL step at NL 5-7 (section above), so plain NL growth loses.
+Logic area at the 1.85 head (a3; the design is one flat module, so this is per register family): flops 429.7k (11,933 cells), combinational 401.9k. Largest flop families: g_ML 2,880 bits 92.9k; g_prv 1,536 bits 51.3k; T 896 bits 23.4k; sR_r / sU_r / sL_r / mnr / bs2 360 bits each, 15-17k each (DFFHQX4/X8 for timing); mwr 14.2k; cwr 10.0k; g_sq, cuB, qdl, qcu, qdr, Ur, iqr 7-9k each.
+
