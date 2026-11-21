@@ -1444,7 +1444,7 @@ module SCE (                // DO NOT modify interface
 `endif
 
     // hold-mux registers as scan flops: D = Q (hold), SI = new value, SE = load enable (SDFFQX1 [lib value] um^2 < DFFQX1 + AO22XL [lib value])
-    localparam SD_ML = 1, SD_PRV = 1, SD_SQ = 1;
+    localparam SD_ML = 0, SD_PRV = 0, SD_SQ = 0;   // 0: inferred enable flops, clock-gated by DC (-gate_clock)
     genvar sg, sb;
     generate
         for (sg = 0; sg < 192; sg = sg + 1) begin : g_ML
