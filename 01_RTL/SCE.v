@@ -489,7 +489,8 @@ module SCE (                // DO NOT modify interface
     // m_r at the end of row r (visible 6 cycles after its last chunk's s2, in time for row r + 2 at nC >= 7).
     reg  [MW-1:0] dsub, rm, mt0, mt1;                  // mt0/mt1: m of the last finished even/odd row
     reg  [3:0]    rvp, rfp, rlp, rpp;                         // valid / first chunk / last chunk of the chunk at f4 + i
-    wire [MW:0]   dnx = {1'b0, qarow[0] ? mt1 : mt0} - {1'b0, dsub};
+    wire [MW:0]   dn0 = {1'b0, mt0} - {1'b0, dsub}, dn1 = {1'b0, mt1} - {1'b0, dsub};   // both parities subtracted ahead of the late qarow[0] select
+    wire [MW:0]   dnxr = qarow[0] ? dn1 : dn0;
     reg  [MW-1:0] bs2 [0:23];                              // s2: min(sU, sL, sR) = the new M
     reg  [23:0] ltlr, ltrr;                              // s2: L / R won (masked)
     reg  [MW-1:0] mwn [0:24];
@@ -1310,7 +1311,7 @@ module SCE (                // DO NOT modify interface
         for (j0 = 0; j0 < 24; j0 = j0 + 1) dirr[2*j0 +: 2] <= dir_n[j0];
         rvp <= rqx[5] ? 4'd0 : {rvp[2:0], s3v};  rfp <= {rfp[2:0], s3k == 3'd0};  rlp <= {rlp[2:0], s3l};  rpp <= {rpp[2:0], s3row[0]};
         if (rvp[3]) begin rm <= rmn; if (rlp[3]) begin if (rpp[3]) mt1 <= rmn; else mt0 <= rmn; end end
-        if (qav && qak == 3'd0) dsub <= (qarow <= 7'd2 || dnx[MW]) ? {MW{1'b0}} : dnx[MW-1:0];
+        if (qav && qak == 3'd0) dsub <= (qarow <= 7'd2 || dnxr[MW]) ? {MW{1'b0}} : dnxr[MW-1:0];
         // argmin stages (see argmin)
         for (j0 = 0; j0 < 6; j0 = j0 + 1) begin
             f4[j0] <= {bs2[4*j0 + 3] < bs2[4*j0 + 2], bs2[4*j0 + 3] < bs2[4*j0 + 1], bs2[4*j0 + 2] < bs2[4*j0 + 1],
