@@ -290,3 +290,11 @@ Innovus writes async-reset RN checks as RECREM; the tsmc13_neg.v DFFR model chec
 - Fix: p / dn reset from a registered rq_p, kept in front of D with `// synopsys sync_set_reset "rq_p"`. The netlist has 0 DFFR, so the native Innovus SDF needs no rewrite.
 - sr_a (no path-group change): 2,797,973, 10 mnr endpoints at -0.01 / -0.02. sr_b (g_mnr critical_range 0.05): -0.02, 9 VIOLATED. sr_c (critical_range 0.1): 2,801,663 (+0.23 % vs head 2,795,150), setup 0.00 / 0 VIOLATED, hold +0.02 / 0 VIOLATED, A x T ~5.073e11.
 - RTL 6 patterns pass in plain, +SCE_DBG and -xprop=xmerge; gate PAT2 47,854 / PAT5 51,089 cycles PASS at 1.83 with 0 timing violations (sr_a and sr_c); zero-delay xscan shows the same known nets as the head.
+
+## APR (Innovus on host6, final/04_APR)
+
+Flow: `launch.sh TAG CH MARG [HALO]` sources innovus.sh and runs `sweep.tcl` (floorplan with 4 rows of 7 sram_1024x8_t13 macros in the order M / channel / M M / channel / M; 2 um VDD/VSS core ring on M7/M8; M6 vertical stripes; place, CTS, route, postRoute opt; filler; reports, GDS, SCE_pr.v, SCE_pr.sdf). `SCE_apr.sdc` is the DC sdc minus 5 lines that Innovus rejects.
+- b2 (head netlist, 320 um channels, 16 um margin): die 3,051,114. The native SDF writes reset RN checks as RECREM; tsmc13_neg.v ignores them, so the DFFR flops went X at reset release. b2 passed only with a sed rewrite of the SDF, which is the reason for the sync-reset p/dn change above.
+- b3 channel sweep (p180_o3h netlist): 205 and 220 um did not place (util > 100 %); 235 um -0.001 setup; 250 um was the smallest clean die at 2,740,038.
+- b4 (sr_c netlist, postRoute opt 6 iterations, 4 um halo, 10 um margin): 225 and 230 um did not place; 235 um die 2,683,331 (core 2,616,094, std cells 710k without fillers, macros 1.471M), setup +0.002 / hold +0.002 with 0 violating paths; DRC, connectivity and antenna clean. 240 um: 2,701,446; 250 um: 2,740,038.
+- b4 s235m10 post-sim at 1.83 with the native SDF (100 % annotated, 0 RECREM): PAT0-5 all PASS, 0 timing violations; PAT2 47,853 + PAT5 51,088 = 98,941 cycles. Score die x PERIOD x cycles = 2,683,331 x 1.83 x 98,941 = 4.859e11 (b2 ~5.52e11). Reports in final/04_APR; outputs on host6 ~/cvsd_final_apr/b4/s235m10/out.
