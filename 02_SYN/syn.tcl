@@ -20,11 +20,23 @@ foreach f [lsort -unique $_fam] {
 }
 set compile_enable_register_merging false
 group_path -name g_mnr -critical_range 0.1 -to [get_cells -quiet -hierarchical mnr_reg*] ;# the sync-reset p/dn re-map left 250 mnr endpoints at -0.01/-0.02 (sr_a); 0 VIOLATED with this (sr_c)
+group_path -name g_tsR -critical_range 0.05 -to [get_cells -quiet -hierarchical tsR_reg*] ;# with clock gating g_tsR missed by -0.00x (host3 cg_c); 0 VIOLATED with this (cg_f)
 
 # [course template lines removed]
 set_max_area 0   ;# -0.4k alone; with autoungroup + extra area pass: -13.1k at 1.9 (fl_best)
 # [course template lines removed]
-compile_ultra    ;# autoungroup on: -9.4k vs -no_autoungroup at 1.9
+# RTL-level clock gating: DC turns enable flops into integrated latch gates (TLATNCA, no scan input), at most 16 flops each
+set_dont_use [get_lib_cells slow/TLATNTSCA*]
+set_clock_gating_style -sequential_cell latch -positive_edge_logic integrated -control_point none -max_fanout 16 -minimum_bitwidth 3
+compile_ultra -gate_clock ;# autoungroup on: -9.4k vs -no_autoungroup at 1.9
+# The gated clock nets belong to the ideal clock network like i_clk (pre-CTS; set_dont_touch_network keeps the gates at X2).
+# Without this the SDF charges each TLATNCAX2 for its whole unbuffered ECK load ([lib value]-[lib value] ns at 1.83) and the gate sim fails;
+# with it the gate's CK->ECK is [lib value] ns. ICG_SKEW=<ns> also times the gated sinks with that much extra clock latency.
+set _eck [get_pins -quiet -of [get_cells -quiet -hierarchical -filter "ref_name=~TLATNCA*"] -filter "lib_pin_name==ECK"]
+if {[sizeof_collection $_eck] > 0} {
+    set_ideal_network $_eck
+    if {[info exists ::env(ICG_SKEW)]} { set_clock_latency [expr {0.5 + $::env(ICG_SKEW)}] [get_pins -of [get_nets -of $_eck] -filter "direction==in"] }
+}
 compile_ultra -incremental ;# two incremental passes clean up the last few ps of slack (one pass leaves -0.01)
 compile_ultra -incremental
 optimize_netlist -area   ;# area recovery at unchanged timing: -20.3k on final-int2 at 2.0 (WNS 0.00, hold +0.07)
