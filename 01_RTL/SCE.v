@@ -509,7 +509,9 @@ module SCE (                // DO NOT modify interface
     reg  [7:0]  czm;
     reg         czq;                         // q0: chunk 0 of a row >= 2 (M(row - 1, 0) gets the missing cz)
     reg  [95:0] lwR;                         // s1v (push at the end of s2), per entry and group of 2 lanes of ML: [12e + lane / 2] (30 loads each: the ML enable path)
-    wire [2:0]  tp_i = pc + {2'd0, lwR[0]} - 3'd1 - tap_n;   // slot of entry tap_n at the q0 cycle
+    reg         lwT;                         // private copy of lwR[0] for the tap / pc adders (lwR[0] carries the 30-load enable fanout)
+    reg  [2:0]  pcA;                         // = pc + lwT - 1, registered (computed from the next-state values of pc and lwT)
+    wire [2:0]  tp_i = pcA - tap_n;   // slot of entry tap_n at the q0 cycle
     wire [2:0]  tp_j = tp_i + 3'd1;                          // lane 24 reads entry e - 1
     integer     mq;
     integer f0, f1;
@@ -1117,7 +1119,9 @@ module SCE (                // DO NOT modify interface
         fk  <= fk_n;   frw <= frw_n;   c0f <= (fk_n == 3'd0);
         rdr_p1 <= rdA[9:3];   rdr_p2 <= rdr_p1;   rdr_d <= rdr_p2;
         nRC <= (nR == nC);
-        if (rqx[5]) pc <= 3'd0; else pc <= pc + {2'd0, lwR[0]};
+        if (rqx[5]) pc <= 3'd0; else pc <= pc + {2'd0, lwT};
+        lwT <= !rqx[5] && s2v;
+        pcA <= (rqx[5] ? 3'd0 : pc + {2'd0, lwT}) + {2'd0, !rqx[5] && s2v} - 3'd1;
         if (rqx[5]) lwR <= 96'd0;
         else lwR <= {96{s2v}};
         // oidx_n == c without the incrementer: oidx + 1 == c is oidx == c - 1 (the selects come from rem / rowin / cur_vld flops, one AND-OR level)

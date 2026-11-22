@@ -19,7 +19,7 @@ foreach f [lsort -unique $_fam] {
     if {[sizeof_collection $c] > 0} { group_path -name g_$f -to $c }
 }
 set compile_enable_register_merging false
-group_path -name g_mnr -critical_range 0.1 -to [get_cells -quiet -hierarchical mnr_reg*] ;# the sync-reset p/dn re-map left 250 mnr endpoints at -0.01/-0.02 (sr_a); 0 VIOLATED with this (sr_c)
+group_path -name g_mnr -critical_range 0.25 -to [get_cells -quiet -hierarchical mnr_reg*] ;# the sync-reset p/dn re-map left 250 mnr endpoints at -0.01/-0.02 (sr_a); 0 VIOLATED with this (sr_c)
 group_path -name g_tsR -critical_range 0.05 -to [get_cells -quiet -hierarchical tsR_reg*] ;# with clock gating g_tsR missed by -0.00x (host3 cg_c); 0 VIOLATED with this (cg_f)
 
 # hand-instantiated ICGs of the latch file (RTL u_fcg): keep them, and time their ECK nets as ideal clock nets from the first compile
