@@ -310,3 +310,12 @@ RTL: ML / prv / sq back to inferred enable flops (SD_x = 0); syn.tcl: `set_clock
 - Earlier hand-instantiated TLATNCAX2 version (final-icg, icg_e / icg_f) is superseded.
 - Risk: post-layout. CTS must balance the 424 gated nets against the ungated flops; check post-route hold and the post-layout sim before relying on it.
 
+
+## Clock gating on the sync-reset head (final-cgsr, host3 cgsr_a..i)
+
+final-cg merged onto final-sce (sync-reset p/dn). RTL 6 patterns pass in plain, +SCE_DBG and -xprop=xmerge (cgsr_a).
+- DC with the merged syn.tcl (g_mnr cr 0.1, g_tsR cr 0.05): 2,739,974 but 10 mnr endpoints at -0.01. g_mnr cr 0.15 / 0.2 / 0.3, weight 2, and an extra cr-0.2 incremental pass all left g_mnr at -0.01 (plus g_tsR / g_tpR / g_bl / g_so stragglers). mnr is not clock-gated; the min-select path ends in an INVX16/20 select net fanning out to AOI22X1 muxes.
+- A post-compile upsizing ECO (X1/X2 cells on violating paths, 6 passes) made it worse (-0.02): the larger AOIs load the select net.
+- Fix: per-pin setup uncertainty 0.12 on mnr_reg (SCE_dc.sdc, same form as the ML_reg 0.15 line; stricter than the clock's 0.10). cgsr_h: 2,740,695, setup [lib value] / 0 VIOLATED (endpoints too), hold +0.02 / 0 VIOLATED, 424 TLATNCAX2, 0 DFFR. 0.14 (cgsr_i) pushed other groups to -0.01.
+- cgsr_h gate PAT2 47,854 / PAT5 51,089 PASS at 1.83 with 0 timing violations; zero-delay xscan shows the same known nets as the head. DC proxy 2,740,695 x 1.83 x 98,943 = 4.962e11 (sr_c 5.073e11, -2.2 %).
+- Merge into final-sce waits on the TA answer to COOL Q2 (DC clock gating).
