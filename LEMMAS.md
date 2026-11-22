@@ -81,3 +81,10 @@ Checked with the golden model (`final/model/sce.py`) on IMG00, IMG01 and stress 
 - pulsed latches, about −8.5 µm² each before hold fixes;
 - fewer pipeline ranks;
 - or cycles, by narrowing write-back (9.4k excess).
+
+## Round 11 (11-22): is 3e11 reachable?
+- Budget at 1.78 ns: die x cycles <= 1.685e11, i.e. 96.1k cycles at the 1.754M macro-only die, 68.8k at 2.45M.
+- Astra bound for raw full scans with stored directions (perfect packing, zero compaction traffic): 600k placed logic gives 3.085e11 at 1.78; break-even is 546k placed logic (today ~620k+).
+- Fable candidate A (pointer-anchored incremental DP, exact by fallback): gate replay (`exp/consult/fable11.md` script) needs full-width fallback on 22-31 of 31 seams at G <= 24 (IMG00), 13-31 (IMG01); cycles 42.7k-58k per pattern, worse than today. Dead.
+- Astra checkpoint designs (37 or 32 macros): 4.6-6.0e11. Dense 8192x8 image: >= 1.4e12.
+- Verdict: no provably exact design below 3e11 found by Fable 5.2 or GPT-6.2 Astra; realistic floor of the full-read family ~4.0e11.
