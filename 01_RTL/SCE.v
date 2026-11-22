@@ -118,7 +118,8 @@ module SCE (                // DO NOT modify interface
     wire [7:0]  prv [0:191];   // latch file (g_prv): written from cwr in the cycle after the fire
     reg  [7:0]  lpv, p0r, p1r;  // last lane of the previous chunk, row pixels 0 and 1 (captured with chunk 0)
     reg  [7:0]  cz;             // |p1 - plast| of the last row computed (the |R-L| term column 0 was computed without)
-    wire [14:0] ML  [0:23];    // M line: entry e (lanes 24e..24e+23) = the e-th most recently written chunk. 15 bits: U is always
+    localparam MW = 15;        // M width (ML / FL / shadow follow it)
+    wire [MW-1:0] ML  [0:23];    // M line: entry e (lanes 24e..24e+23) = the e-th most recently written chunk. 15 bits: U is always
                                 // legal and dRL <= 255, so M <= 255 r and every candidate <= 32,640 < 15'h7fff
     reg  [14:0] msave;
     reg  [TW-1:0] T [0:127];    // per row: base-3 steps of the pending seams (seam k = trit k % 3 of group k / 3: 0 none, 1 col+1, 2 col-1 going down)
@@ -485,10 +486,11 @@ module SCE (                // DO NOT modify interface
     // copied from ML[0..23] into its slot during the high phase of cycle c + 1 (ICG-gated transparent latch), so the slot written in a
     // cycle holds entry 8 (never read) and entries 1..7 are closed. tpP is the one-hot read tap per group of 4 lanes of mwn, by slot:
     // slot = pc + lwR[0] - 1 - e for entry e (lane 24, g = 6: entry e - 1); all 0 for row 1 (row 0 has M = 0)
-    wire [14:0] FL  [0:191];
+    wire [MW-1:0] FL  [0:191];
     reg  [2:0]  pc;                          // pushes completed mod 8
     reg  [55:0] tpP;
-    wire [2:0]  tap_n = nC[2:0] - 3'd1 - ({2'd0, q0v} + {2'd0, qav} + {2'd0, s1v} + {2'd0, s2v});   // in-flight count one cycle ahead (fire)
+    reg  [2:0]  ifl;                         // q0v + qav + s1v + s2v, registered (the sum of last cycle's fd + q0v + qav + s1v)
+    wire [2:0]  tap_n = nC[2:0] - 3'd1 - ifl;   // in-flight count one cycle ahead (fire)
     reg         aL0;                         // s1k != 0
     reg  [23:0] aRm, pad1, padm;             // s1k == lastk && lane == lastl / s1k == lastk && lane > lastl / same at s2
     reg         p0x;                         // s1: chunk 0 of row 127 (column 0 leaves the argmin stream, see argmin)
@@ -506,8 +508,8 @@ module SCE (                // DO NOT modify interface
     always @* begin
         for (f1 = 0; f1 < 25; f1 = f1 + 1) mwn[f1] = 15'd0;
         for (f0 = 0; f0 < 8; f0 = f0 + 1) begin
-            for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = mwn[f1] | ({15{tpP[8*(f1 / 4) + f0]}} & FL[24*f0 + f1]);
-            mwn[24] = mwn[24] | ({15{tpP[48 + f0]}} & FL[24*f0]);
+            for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = mwn[f1] | ({MW{tpP[8*(f1 / 4) + f0]}} & FL[24*f0 + f1]);
+            mwn[24] = mwn[24] | ({MW{tpP[48 + f0]}} & FL[24*f0]);
         end
     end
 
@@ -737,13 +739,14 @@ module SCE (                // DO NOT modify interface
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
             bm <= 15'h7FFF;
-            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; frl_q <= 1'b0; frm_r <= 1'b0; frm_oh <= 7'd0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
+            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; frl_q <= 1'b0; frm_r <= 1'b0; frm_oh <= 7'd0; ifl <= 3'd0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
             frl_q <= rdv_p2 && (rdk_p2 == lastk) && (nR == nC);
             frm_r <= rdv_p1 && (rdk_p1 != 3'd0);
             for (kq = 0; kq < 7; kq = kq + 1) frm_oh[kq] <= rdv_p1 && (rdk_p1 == kq + 1);
             q0v   <= fd;
+            ifl   <= {2'd0, fd} + {2'd0, q0v} + {2'd0, qav} + {2'd0, s1v};
             qav   <= q0v;
             s1v   <= qav;
             s2v   <= s1v;
@@ -1416,15 +1419,15 @@ module SCE (                // DO NOT modify interface
     reg [41:0] tpR;   // logical one-hot tap (the tpP before the slot mapping)
     always @(posedge i_clk) for (mk = 0; mk < 42; mk = mk + 1) tpR[mk] <= (frw != 7'd1) && (tap_n == mk % 6 + 2);
     // shadow shift line: mwn must equal the tpR-selected entries of a plain 8-entry shift register
-    reg [14:0] shd [0:191]; reg [14:0] shx; integer sk, sj;
+    reg [MW-1:0] shd [0:191]; reg [MW-1:0] shx; integer sk, sj;
     always @(posedge i_clk) if (lwR[0]) begin
         for (sk = 191; sk >= 24; sk = sk - 1) shd[sk] <= shd[sk - 24];
         for (sk = 0; sk < 24; sk = sk + 1) shd[sk] <= bs2[sk];
     end
     always @(posedge i_clk) if (q0v) begin
         for (sk = 0; sk < 25; sk = sk + 1) begin
-            shx = 15'd0;
-            for (sj = 0; sj < 6; sj = sj + 1) shx = shx | ({15{tpR[6*(sk / 4) + sj]}} & (sk < 24 ? shd[24*(sj + 2) + sk] : shd[24*(sj + 1)]));
+            shx = {MW{1'b0}};
+            for (sj = 0; sj < 6; sj = sj + 1) shx = shx | ({MW{tpR[6*(sk / 4) + sj]}} & (sk < 24 ? shd[24*(sj + 2) + sk] : shd[24*(sj + 1)]));
             if (shx !== mwn[sk]) $display("M LATCH MISMATCH lane %0d @%0t", sk, $time);
         end
     end
@@ -1490,9 +1493,9 @@ module SCE (                // DO NOT modify interface
     genvar sg, sb;
     generate
         for (sg = 0; sg < 24; sg = sg + 1) begin : g_ML
-            wire [14:0] nv = bs2[sg];
+            wire [MW-1:0] nv = bs2[sg];
             wire        se = lwR[sg / 2];
-            reg [14:0] r; always @(posedge i_clk) if (se) r <= nv; assign ML[sg] = r;
+            reg [MW-1:0] r; always @(posedge i_clk) if (se) r <= nv; assign ML[sg] = r;
         end
         // latch file: one hand ICG per slot and group of 2 lanes; enable = push at the end of this cycle into this slot (pc), the latch opens
         // in the high phase of the next cycle. The Q delay only matters in zero-delay RTL sim (the slot opening at the edge is read by flops
@@ -1501,22 +1504,22 @@ module SCE (                // DO NOT modify interface
             for (sb = 0; sb < 12; sb = sb + 1) begin : g
                 wire gc;
                 TLATNCAX2 u_fcg (.ECK(gc), .E(lwR[12*sg + sb] && (pc == sg)), .CK(i_clk));
-                reg [14:0] la, lb;
+                reg [MW-1:0] la, lb;
                 always @* if (gc) la = ML[2*sb];
                 always @* if (gc) lb = ML[2*sb + 1];
                 assign #0.2 FL[24*sg + 2*sb]     = la;
                 assign #0.2 FL[24*sg + 2*sb + 1] = lb;
             end
         end
-        // prv: the chunk firing in cycle f (cw, enable cpR) is copied from cwr into the latches in the high phase of cycle f + 1 (the flop
-        // version showed it from the same edge, a flop clk->Q later; the old value is still seen in cycle f). One hand ICG per 4 entries.
-        for (sg = 0; sg < 48; sg = sg + 1) begin : g_prv
-            wire gc;
-            TLATNCAX2 u_fcg (.ECK(gc), .E(cpR[sg / 2]), .CK(i_clk));
-            for (sb = 0; sb < 4; sb = sb + 1) begin : b
-                reg [7:0] la;
-                always @* if (gc) la = cwr[(4*sg + sb) % 24 + 1];
-                assign #0.2 prv[4*sg + sb] = la;
+        for (sg = 0; sg < 192; sg = sg + 1) begin : g_prv
+            wire [7:0] nv = cw[sg % 24 + 1];
+            wire       se = cpR[sg / 8];
+            if (SD_PRV) begin : s
+                for (sb = 0; sb < 8; sb = sb + 1) begin : b
+                    SDFFQX1 u_sd (.Q(prv[sg][sb]), .D(prv[sg][sb]), .SI(nv[sb]), .SE(se), .CK(i_clk));
+                end
+            end else begin : s
+                reg [7:0] r; always @(posedge i_clk) if (se) r <= nv; assign prv[sg] = r;
             end
         end
         for (sg = 0; sg < 24; sg = sg + 1) begin : g_sq
