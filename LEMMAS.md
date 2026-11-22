@@ -31,6 +31,8 @@ Checked with the golden model (`final/model/sce.py`) on IMG00, IMG01 and stress 
 - The un-normalised range reaches 32,385 (stripes), so today's 15 bits are needed only because there is no normalisation.
 - The in-row spread reaches 4,080 (0/255) and still gives an exact result at 11 bits, because saturated cells are never on the winning path in these tests.
 - Residual risk: a hidden pattern built to defeat it. Natural images use ≤ 1,285.
+- **Counterexample (GPT round 10, reproduced with `tools/mwidth.py` 11-22):** rows 0 and 21–127 zero, rows 1–10 cols 0–23 zero, rows 11–20 cols 164–187 zero, the rest `255 * (((c + 1) // 2) % 2)`. MW 11 gives a different seam (MISMATCH); MW 12, 13 and 15 are exact on it, with stored values up to 5,100. Cause: the cheap region jumps sides, so the winning path runs far above the row minimum for ~10 rows.
+- **Proven safe width is 15, normalisation or not.** A path cell at row i satisfies M − m_i ≤ m_127 − m_i ≤ 255 (127 − i) ≤ 32,385 (L1), and a saturated path cell can tie with a saturated competitor. So any MW < 15 is a bet that IMG02 (hidden PAT6 / PAT7) is natural. The spec says both hidden patterns use IMG02.
 
 **E2. Whole-pass compaction direction is dead.** The oracle over all 2^7 direction schedules gains only −308 (PAT2) and −20 (PAT5) cycles. Right shifts break 24-column chunk alignment, and that costs +128 reads per pass.
 
