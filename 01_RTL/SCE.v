@@ -83,6 +83,9 @@ module SCE (                // DO NOT modify interface
     reg         rdv_p1, rdv_p2, rdv_d;          // read issued 3 cycles ago (pin flop, SRAM, iqr)
     reg  [2:0]  rdk_p1, rdk_p2, rdk_d;
     reg         frl_q;                  // = rdv_d && rdk_d == lastk && nRC (frl_n), compared one cycle early
+    reg         frm_r;                  // = frm_n (rdv_p2 && rdk_p2 != 0), registered one cycle early
+    integer     kq;
+    reg  [6:0]  frm_oh;                 // one-hot: frm_n && rdk_p2 - 1 == e
     reg         k7p2;                           // rdk_p2 == hk
     reg  [2:0]  hk;                             // nR - 1: last chunk read, lanes 20..23 beyond the stored row (nR = nck(w + 4))
     reg         q0v, qav, s1v, s2v, s3v;
@@ -727,10 +730,12 @@ module SCE (                // DO NOT modify interface
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
             bm <= 15'h7FFF;
-            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; frl_q <= 1'b0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
+            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; frl_q <= 1'b0; frm_r <= 1'b0; frm_oh <= 7'd0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
             frl_q <= rdv_p2 && (rdk_p2 == lastk) && (nR == nC);
+            frm_r <= rdv_p1 && (rdk_p1 != 3'd0);
+            for (kq = 0; kq < 7; kq = kq + 1) frm_oh[kq] <= rdv_p1 && (rdk_p1 == kq + 1);
             q0v   <= fd;
             qav   <= q0v;
             s1v   <= qav;
@@ -1031,6 +1036,19 @@ module SCE (                // DO NOT modify interface
     wire       fim_qA = fimA && so[S_IN], fim_qB = fimB && so[S_IN];                  // fim_q for in_v = 0 / 1
     wire [2:0] fk_nA  = frm_n ? rdk_p2 - 3'd1 : (fim_qA && !frl_n) ? ficA : lastk;   // fk_n for in_v = 0 / 1
     wire [2:0] fk_nB  = frm_n ? rdk_p2 - 3'd1 : (fim_qB && !frl_n) ? ficB : lastk;
+    // one-hot fk_nA / fk_nB == e (e = 0..7) from the registered frm_r / frm_oh: no rdk_p2 decode in front of the tsR / cpA / cpB selects
+    wire       selIn = so[S_IN] && !frl_n;
+    wire [7:0] fkoA, fkoB;
+    genvar ge;
+    generate for (ge = 0; ge < 8; ge = ge + 1) begin : g_fko
+        if (ge < 7) begin
+            assign fkoA[ge] = frm_r ? frm_oh[ge] : (selIn && fimA) ? inpos[6*(ge+1)]     : (lastk == ge);
+            assign fkoB[ge] = frm_r ? frm_oh[ge] : (selIn && fimB) ? inpos[6*(ge+1) - 1] : (lastk == ge);
+        end else begin
+            assign fkoA[ge] = !frm_r && !(selIn && fimA) && (lastk == ge);
+            assign fkoB[ge] = !frm_r && !(selIn && fimB) && (lastk == ge);
+        end
+    end endgenerate
     reg  [2:0] lastk1;                                              // lastk + 1 (lastk is stable long before use)
     wire       fkl_n  = frm_n ? (rdk_p2 == lastk1) : (fim_q && !frl_n) ? (fic_n == lastk) : 1'b1;   // fk_n == lastk without the decrement
     wire [6:0] frw_n  = frm_n ? rdr_p2 : frl_n ? rdr_d : ir;
@@ -1058,8 +1076,8 @@ module SCE (                // DO NOT modify interface
         ivR <= i_in_valid;
         if (rqx[3]) begin cpA <= 24'd0; cpB <= 24'd0; end
         else for (k0 = 0; k0 < 24; k0 = k0 + 1) begin   // in_v selects last: fk_n per in_v value (fk_nA / fk_nB)
-            cpA[k0] <= (frm_n || frl_n || iswN) && (in_v ? (fk_nB == k0 / 3) : (fk_nA == k0 / 3));
-            cpB[k0] <= in_v ? (fim_qB && (fk_nB == k0 / 3)) : (fim_qA && (fk_nA == k0 / 3));
+            cpA[k0] <= (frm_n || frl_n || iswN) && (in_v ? fkoB[k0 / 3] : fkoA[k0 / 3]);
+            cpB[k0] <= in_v ? (fim_qB && fkoB[k0 / 3]) : (fim_qA && fkoA[k0 / 3]);
         end
         if (rqx[4]) begin
             ldA <= 6'd0; inqR <= 6'd0; inpos <= 47'd1; irl <= 1'b0; fv <= 1'b0; fd <= 1'b0; fxe <= 1'b0;
@@ -1083,7 +1101,7 @@ module SCE (                // DO NOT modify interface
               (os_inc  && oidx == (6 * (k0 / 7) + k0 % 7 + 63) % 64)
            || (os_hold && oidx == 6 * (k0 / 7) + k0 % 7)
            || (os_ld3  && 6 * (k0 / 7) + k0 % 7 == 3)
-           || (os_ld2  && 6 * (k0 / 7) + k0 % 7 == 2))) : (in_v ? (fk_nB == k0 / 7) : (fk_nA == k0 / 7));
+           || (os_ld2  && 6 * (k0 / 7) + k0 % 7 == 2))) : (in_v ? fkoB[k0 / 7] : fkoA[k0 / 7]);
         for (k0 = 0; k0 < 24; k0 = k0 + 1) begin
             rpz[k0]  <= fkl_n && lm_eq[k0];
             aRm[k0]  <= (qak == lastk) && lm_eq[k0];
@@ -1136,6 +1154,7 @@ module SCE (                // DO NOT modify interface
         if (so != (10'd1 << st) || se_r != (r_dp && t >= a_se) || frd != r_rd || fwr != r_wr || finR != {7{st == S_IN}}) cbad = 1'b1;
         if (r_rd && rdA != r_ra) cbad = 1'b1;
         if (frl_q != (rdv_d && rdk_d == lastk && nRC)) cbad = 1'b1;
+        if (fkoA != (1 << fk_nA) || fkoB != (1 << fk_nB)) cbad = 1'b1;
         if (r_wr && (wra != {si[6:0] - 7'd1, r_wk[2:0]})) cbad = 1'b1;
         if ((in_v && st == S_IN) && rdv_d) cbad = 1'b1;
         if (rdv_d && (rdr_d != rdA_d3[9:3] || rdk_d != rdA_d3[2:0])) cbad = 1'b1;
