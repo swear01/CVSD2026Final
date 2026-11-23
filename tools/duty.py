@@ -47,7 +47,7 @@ for inst,c in inst_cell.items():
             if INV(cell): tr=[tr[1]+r, tr[0]+f]
             else: tr=[tr[0]+r, tr[1]+f]
         else: tr=[tr[0]+r, tr[1]+f]
-    # tr = delays of the pin edges caused by the port's rise/fall; odd inversion count swaps them
-    inv=sum(1 for e in ch if isinstance(e[1],tuple) and INV(inst_cell[e[0]]))
-    lo,hi=(tr[0],tr[1]) if inv%2==0 else (tr[1],tr[0])  # (rise,fall) delay at the pin
+    # tr = [rise, fall] delay at the pin (the loop resolves inversions); the pin rises at k*0.9+tr[0] and falls at
+    # (k+-1)*0.9+tr[1] for either parity, so low = 0.9 + rise - fall
+    lo,hi=tr
     print(f"{inst} rise {lo:.4f} fall {hi:.4f} low {0.9+lo-hi:.4f} cells {'>'.join(inst_cell[e[0]] for e in ch if isinstance(e[1],tuple))}")
