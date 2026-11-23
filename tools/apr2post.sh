@@ -4,13 +4,15 @@
 # Runs on the Mac (host6 and host3 cannot reach each other). Every wait has a timeout.
 set -u
 R=$1; O=${2:-out}; AH=${AH:-host6}; B=cvsd_final_apr/b9; D=ps_${R}${O}; T=$(mktemp -d)
-case $AH in ''|*[!A-Za-z0-9._@-]*) echo "bad AH='$AH' (hostname expected)"; exit 1;; esac
+export LC_ALL=C
+case $AH in ''|-*|*[!A-Za-z0-9._@-]*) echo "bad AH='$AH' (hostname expected)"; exit 1;; esac
+case $R/$O in -*|*/-*|*[!A-Za-z0-9._/-]*|*/*/*) echo "bad RUN/OUT='$R/$O'"; exit 1;; esac
 q() { timeout "$1" ssh "$2" "$3" 2>/dev/null; }
-q 30 $AH true || { echo "$R/$O: $AH unreachable"; exit 1; }
+for i in 1 2 3; do q 30 $AH true && break; [ $i = 3 ] && { echo "$R/$O: $AH unreachable"; exit 1; }; sleep 10; done
 timeout 14400 bash -c "until [ \"\$(timeout 30 ssh $AH 'ls ~/$B/$R/$O/SCE.gds ~/$B/$R/out/FPGATE_FAIL 2>/dev/null | wc -l' 2>/dev/null)\" -ge 1 ]; do sleep 30; done" || { echo "$R/$O: no GDS"; exit 1; }
 q 30 $AH "test -e ~/$B/$R/out/FPGATE_FAIL"; case $? in 0) echo "$R FPGATE FAIL"; exit 1;; 124|255) echo "$R/$O: $AH unreachable"; exit 1;; esac
 sleep 20
-q 120 $AH "cd ~/$B; OUT=$O bash x/aprsum2.sh $R" || { echo "$R/$O: aprsum2 on $AH failed"; exit 1; }
+q 120 $AH "cd ~/$B; OUT=$O bash x/aprsum2.sh $R"; case $? in 0) ;; 124|255) echo "$R/$O: aprsum2 timed out or $AH dropped, continuing";; *) echo "$R/$O: aprsum2 on $AH failed"; exit 1;; esac
 q 120 host3 "cd ~/cvsd_final; test ! -e $D && mkdir -p $D/05_POST && cp -r ps_P180/00_TB ps_P180/sram_1024x8_t13 $D/ && cd ps_P180/05_POST && cp post_sim.f filt.awk antenna_cell.v ../../$D/05_POST/ && sed 's#ps_P180/#$D/#' run.sh > ../../$D/05_POST/run.sh" || { echo "$D exists or setup failed"; exit 1; }
 src=$(q 60 $AH "cd ~/$B/$R/$O; md5sum SCE_pr.v SCE_pr.sdf | cut -c1-32" | tr '\n' ' ')
 for try in 1 2 3; do
