@@ -12,6 +12,7 @@ for m in re.finditer(r'^\s*(\w+)\s+(\\?\S+)\s*\((.*?)\);',net,re.S|re.M):
     for p,n in pins.items():
         if p in('Y','Q','ECK','GCK','QN'): drv[n]=(inst,p)
 sdf=op(sys.argv[2]).read()
+H=float(sys.argv[3]) if len(sys.argv)>3 else 0.9  # TB half-period
 iop={}; ic={}
 for c in re.finditer(r'\(CELL\s*\(CELLTYPE\s*"(\w+)"\)\s*\(INSTANCE\s*([^)]*)\)(.*?)\n\s*\)\s*\n(?=\s*\(CELL|\s*\)\s*$)',sdf,re.S):
     ct,inst,body=c.groups(); inst=inst.strip()
@@ -50,4 +51,4 @@ for inst,c in inst_cell.items():
     # tr = [rise, fall] delay at the pin (the loop resolves inversions); the pin rises at k*0.9+tr[0] and falls at
     # (k+-1)*0.9+tr[1] for either parity, so low = 0.9 + rise - fall
     lo,hi=tr
-    print(f"{inst} rise {lo:.4f} fall {hi:.4f} low {0.9+lo-hi:.4f} cells {'>'.join(inst_cell[e[0]] for e in ch if isinstance(e[1],tuple))}")
+    print(f"{inst} rise {lo:.4f} fall {hi:.4f} low {H+lo-hi:.4f} cells {'>'.join(inst_cell[e[0]] for e in ch if isinstance(e[1],tuple))}")

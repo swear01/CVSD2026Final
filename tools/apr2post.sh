@@ -6,6 +6,7 @@ set -u
 R=$1; O=${2:-out}; AH=${AH:-host6}; B=cvsd_final_apr/b9; D=ps_${R}${O}; T=$(mktemp -d)
 export LC_ALL=C
 case $AH in ''|-*|*[!A-Za-z0-9._@-]*) echo "bad AH='$AH' (hostname expected)"; exit 1;; esac
+PER=${PER:-1.80}; case $PER in [0-9].[0-9]|[0-9].[0-9][0-9]) ;; *) echo "bad PER='$PER'"; exit 1;; esac
 case $R/$O in -*|*/-*|*[!A-Za-z0-9._/-]*|*/*/*) echo "bad RUN/OUT='$R/$O'"; exit 1;; esac
 q() { timeout "$1" ssh "$2" "$3" 2>/dev/null; }
 for i in 1 2 3; do q 30 $AH true && break; [ $i = 3 ] && { echo "$R/$O: $AH unreachable"; exit 1; }; sleep 10; done
@@ -13,7 +14,7 @@ timeout 14400 bash -c "until [ \"\$(timeout 30 ssh $AH 'ls ~/$B/$R/$O/SCE.gds ~/
 q 30 $AH "test -e ~/$B/$R/out/FPGATE_FAIL"; case $? in 0) echo "$R FPGATE FAIL"; exit 1;; 124|255) echo "$R/$O: $AH unreachable"; exit 1;; esac
 sleep 20
 q 120 $AH "cd ~/$B; OUT=$O bash x/aprsum2.sh $R"; case $? in 0) ;; 124|255) echo "$R/$O: aprsum2 timed out or $AH dropped, continuing";; *) echo "$R/$O: aprsum2 on $AH failed"; exit 1;; esac
-q 120 host3 "cd ~/cvsd_final; test ! -e $D && mkdir -p $D/05_POST && cp -r ps_P180/00_TB ps_P180/sram_1024x8_t13 $D/ && cd ps_P180/05_POST && cp post_sim.f filt.awk antenna_cell.v ../../$D/05_POST/ && sed 's#ps_P180/#$D/#' run.sh > ../../$D/05_POST/run.sh" || { echo "$D exists or setup failed"; exit 1; }
+q 120 host3 "cd ~/cvsd_final; test ! -e $D && mkdir -p $D/05_POST && cp -r ps_P180/00_TB ps_P180/sram_1024x8_t13 $D/ && cd ps_P180/05_POST && cp post_sim.f filt.awk antenna_cell.v ../../$D/05_POST/ && sed 's#ps_P180/#$D/#' run.sh > ../../$D/05_POST/run.sh && sed -i 's/^\`define PERIOD .*/\`define PERIOD    $PER/' ../../$D/00_TB/testbench.sv" || { echo "$D exists or setup failed"; exit 1; }
 src=$(q 60 $AH "cd ~/$B/$R/$O; md5sum SCE_pr.v SCE_pr.sdf | cut -c1-32" | tr '\n' ' ')
 for try in 1 2 3; do
   for f in SCE_pr.v SCE_pr.sdf; do q 600 $AH "gzip -c ~/$B/$R/$O/$f" > $T/$f.gz; done
@@ -22,10 +23,11 @@ for try in 1 2 3; do
   [ "$src" = "$dst" ] && break
 done
 [ "$src" = "$dst" ] || { echo "md5 mismatch $src / $dst"; exit 1; }
-if ! out=$(timeout 300 ssh host3 "cd ~/cvsd_final/$D/05_POST; python3 - SCE_pr.v SCE_pr.sdf" < "$(dirname "$0")/duty.py"); then
+if ! out=$(timeout 300 ssh host3 "cd ~/cvsd_final/$D/05_POST; python3 - SCE_pr.v SCE_pr.sdf $(awk -v p=$PER 'BEGIN{print p/2}')" < "$(dirname "$0")/duty.py"); then
   echo "SRAM CLK low pulse: duty check failed"
 elif [ -z "$out" ]; then echo "SRAM CLK low pulse: duty check produced no output"; fi
 printf '%s\n' "$out" | sort -k7 -g | head -2 | awk 'NF {print "SRAM CLK low pulse", $1, $7, ($7 < 0.887 ? "FAIL (< 0.887)" : "ok")}'
+printf '%s\n' "$out" | awk 'NF && $7 < 0.887 {f=1} END {exit !f}' && { echo "skip post-sim (duty fail)"; rm -rf $T; exit 1; }
 q 60 host3 "cd ~/cvsd_final/$D/05_POST; setsid nohup bash run.sh PAT0 PAT1 PAT2 PAT3 PAT4 PAT5 > run.out 2>&1 < /dev/null &"
 timeout 3600 bash -c "until [ \"\$(timeout 30 ssh host3 'cat ~/cvsd_final/$D/05_POST/post_PAT*.log 2>/dev/null | grep -c TOTAL_TIMING' 2>/dev/null)\" = 6 ]; do sleep 30; done"
 q 60 host3 "cd ~/cvsd_final/$D/05_POST; for p in 0 1 2 3 4 5; do echo \"PAT\$p \$(grep -m1 TOTAL_TIMING post_PAT\$p.log)\"; done"
