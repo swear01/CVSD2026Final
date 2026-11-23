@@ -8,9 +8,12 @@ export LC_ALL=C
 case $AH in ''|-*|*[!A-Za-z0-9._@-]*) echo "bad AH='$AH' (hostname expected)"; exit 1;; esac
 PER=${PER:-1.80}; case $PER in [0-9].[0-9]|[0-9].[0-9][0-9]) ;; *) echo "bad PER='$PER'"; exit 1;; esac
 case $R/$O in -*|*/-*|*[!A-Za-z0-9._/-]*|*/*/*) echo "bad RUN/OUT='$R/$O'"; exit 1;; esac
+# One multiplexed TCP connection per host: dozens of chains opening a fresh SSH session every 30 s looked like a
+# brute-force scan and got this client's IP blocked by the NTU campus firewall (11-24).
+ssh() { command ssh -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/cm-%r@%h:%p" -o ControlPersist=30m "$@"; }; export -f ssh
 q() { timeout "$1" ssh "$2" "$3" 2>/dev/null; }
 for i in 1 2 3; do q 30 $AH true && break; [ $i = 3 ] && { echo "$R/$O: $AH unreachable"; exit 1; }; sleep 10; done
-timeout 14400 bash -c "until [ \"\$(timeout 30 ssh $AH 'ls ~/$B/$R/$O/SCE.gds ~/$B/$R/out/FPGATE_FAIL 2>/dev/null | wc -l' 2>/dev/null)\" -ge 1 ]; do sleep 30; done" || { echo "$R/$O: no GDS"; exit 1; }
+timeout 14400 bash -c "until [ \"\$(timeout 30 ssh $AH 'ls ~/$B/$R/$O/SCE.gds ~/$B/$R/out/FPGATE_FAIL 2>/dev/null | wc -l' 2>/dev/null)\" -ge 1 ]; do sleep 180; done" || { echo "$R/$O: no GDS"; exit 1; }
 q 30 $AH "test -e ~/$B/$R/out/FPGATE_FAIL"; case $? in 0) echo "$R FPGATE FAIL"; exit 1;; 124|255) echo "$R/$O: $AH unreachable"; exit 1;; esac
 sleep 20
 q 120 $AH "cd ~/$B; OUT=$O bash x/aprsum2.sh $R"; case $? in 0) ;; 124|255) echo "$R/$O: aprsum2 timed out or $AH dropped, continuing";; *) echo "$R/$O: aprsum2 on $AH failed"; exit 1;; esac
@@ -29,6 +32,6 @@ elif [ -z "$out" ]; then echo "SRAM CLK low pulse: duty check produced no output
 printf '%s\n' "$out" | sort -k7 -g | head -2 | awk 'NF {print "SRAM CLK low pulse", $1, $7, ($7 < 0.887 ? "FAIL (< 0.887)" : "ok")}'
 printf '%s\n' "$out" | awk 'NF && $7 < 0.887 {f=1} END {exit !f}' && { echo "skip post-sim (duty fail)"; rm -rf $T; exit 1; }
 q 60 host3 "cd ~/cvsd_final/$D/05_POST; setsid nohup bash run.sh PAT0 PAT1 PAT2 PAT3 PAT4 PAT5 > run.out 2>&1 < /dev/null &"
-timeout 3600 bash -c "until [ \"\$(timeout 30 ssh host3 'cat ~/cvsd_final/$D/05_POST/post_PAT*.log 2>/dev/null | grep -c TOTAL_TIMING' 2>/dev/null)\" = 6 ]; do sleep 30; done"
+timeout 3600 bash -c "until [ \"\$(timeout 30 ssh host3 'cat ~/cvsd_final/$D/05_POST/post_PAT*.log 2>/dev/null | grep -c TOTAL_TIMING' 2>/dev/null)\" = 6 ]; do sleep 60; done"
 q 60 host3 "cd ~/cvsd_final/$D/05_POST; for p in 0 1 2 3 4 5; do echo \"PAT\$p \$(grep -m1 TOTAL_TIMING post_PAT\$p.log)\"; done"
 rm -rf $T
