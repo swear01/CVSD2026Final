@@ -18,7 +18,7 @@ column 0 drops L, column w-1 drops R. Backtrace from the leftmost minimum of the
 - Grade: baseline 50 (RTL 10, gate 10, APR 30) + performance 40 (die area × total sim time of the
   32-seam patterns PAT2, PAT5, hidden PAT7) + report 10. Any DRC/LVS error or failing post-layout
   sim (hidden PAT6/7 included) zeroes performance.
-- Area = **die area** (TA reply 11-18 on COOL [Final Project] Discussion Question 1, entry 978057; p.27 "core area" was a slide error). Hand-ICG question posted as Question 2 (entry 978913, 11-21), no answer yet.
+- Area = **die area** (TA reply 11-18 on COOL [Final Project] Discussion Question 1, entry 978057; p.27 "core area" was a slide error). Hand-ICG question posted as Question 2 (entry 978913, 11-21); TA allowed hand-instantiated ICG cells (979385, 11-21) as long as gate-level and post-layout sims pass. Question 3 (entry 981038, 11-24) asks whether the SDC I/O delays and set_load must stay fixed and whether an internal divided clock (core at 2×CYCLE, I/O at CYCLE) is allowed, with I/O delay scaling by CYCLE (the −11 % I/O clock split lever); no answer yet.
 - Max 2,500,000 cycles per pattern. APR: 2 um VDD/VSS ring, ≥1 vertical stripe set, follow pins, core filler, GDS.
 
 ## Golden model
