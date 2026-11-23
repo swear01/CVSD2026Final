@@ -88,3 +88,10 @@ Checked with the golden model (`final/model/sce.py`) on IMG00, IMG01 and stress 
 - Fable candidate A (pointer-anchored incremental DP, exact by fallback): gate replay (`exp/consult/fable11.md` script) needs full-width fallback on 22-31 of 31 seams at G <= 24 (IMG00), 13-31 (IMG01); cycles 42.7k-58k per pattern, worse than today. Dead.
 - Astra checkpoint designs (37 or 32 macros): 4.6-6.0e11. Dense 8192x8 image: >= 1.4e12.
 - Verdict: no provably exact design below 3e11 found by Fable 5.2 or GPT-6.2 Astra; realistic floor of the full-read family ~4.0e11.
+
+## Rounds 13-15 (11-23): big-cut candidates, measured
+- Shaped SRAM clock (fable14a, astra14a): legal, SRAM interface reaches ~1.56-1.64 ns (CEN setup [lib value], CLK->Q [lib value], output ports 1.75 are further walls), but lat_m2 logic itself fails in DC at 1.70 (2,807,852, +59k, WNS -0.10, 97 VIOLATED) and 1.60 (2,853,509, +105k, WNS -0.25). Dead alone.
+- Astra vertical cuts (astra13b lever 2): replay 93,117 cycles at a 4-clock row the M loop cannot do (6-clock: 98,653). Dead.
+- Lever 1, in-place deletion markers (fable14b/fable15a, final/exp/lever1): python model 91,839 cycles (-7.18 %), exact on 6 patterns + 14 stress images; rd_path.v passes its VCS vector test. Kill test (host3 l1k, rd_syn.tcl at 1.80): rd_path 389,757 vs rd_old 191,677 = **+198k DC, WNS -0.38** (Fable estimate +47k; kill line +110k). Net even after the FL saving ~+155k DC = +5.5 % score. Dead. Consult area estimates ran 4x low again.
+- Standing barriers (on top of lever 1, 84,988 cycles) need lever 1's read path: dead with it.
+- Remaining >= 8 % lever: I/O at 0.9 ns with the engine on clk/2 (-11 %), needs a TA ruling on the SDC I/O delays.
