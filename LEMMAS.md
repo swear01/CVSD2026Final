@@ -1,6 +1,6 @@
 # SCE lemmas: what can and cannot shrink (11-22)
 
-Score = die × PERIOD × (PAT2 + PAT5). Deliverable g216: 2,596,438 × 1.83 × 98,941 = 4.701e11.
+Score = die × PERIOD × (PAT2 + PAT5). Deliverable R18s outM6 (11-24): 2,375,409 × 1.80 × 98,941 = 4.230e11 (TA SDC incl. hold uncertainty 0.1). 3e11 at 1.80 x 98,941 needs a 1.685M die, below the 28-macro footprint (1.948M in DC, 1.471M LEF): only cycle or period cuts can reach it.
 Checked with the golden model (`final/model/sce.py`) on IMG00, IMG01 and stress images (uniform noise, gaussian, salt-pepper, gradient+noise, checker, stripes, blocks, sine, three pure 0/255 random images, a 0/255 + random mix). Scripts: scratchpad `mwidth*.py`, `lemmas.py`, `passdir*.py`, `breakdown.py` (to be copied into `final/tools/`).
 
 ## Proven
