@@ -14,5 +14,5 @@ done
 wait
 F=$D/..
 for v in "$@"; do T=${v%%:*}; E=$F/02_SYN/out_$T/Report/SCE_syn.endpoints
-  echo "== $T $(cut -d' ' -f1 $F/02_SYN/out_$T/MODE 2>/dev/null) area $(grep -h 'Total cell area' $F/02_SYN/out_$T/Report/SCE_syn.area 2>/dev/null | awk '{print $4}') wns $(awk '/(VIOLATED|MET)/{print $NF}' $E 2>/dev/null | sort -n | head -1) viol $(grep -c VIOLATED $E 2>/dev/null) $(grep -h -E 'dead run|min=' $L/$T.txt | tr '\n' ' ')"
+  echo "== $T $(cut -d' ' -f1 $F/02_SYN/out_$T/MODE 2>/dev/null) area $(grep -h 'Total cell area' $F/02_SYN/out_$T/Report/SCE_syn.area 2>/dev/null | awk '{print $4}') wns $(awk '/^[^ ].*\// && NF>=4 {v=$NF; if (v ~ /VIOLATED/) v=$(NF-1); print v}' $E 2>/dev/null | sort -g | head -1) viol $(grep -c VIOLATED $E 2>/dev/null) $(grep -h -E 'dead run|min=' $L/$T.txt | tr '\n' ' ')"
 done
