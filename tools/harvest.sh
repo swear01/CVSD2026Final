@@ -6,7 +6,7 @@
 # Never one poller per run: 40 per-run loops got the client IP blocked by the campus firewall (11-24).
 D=$1; mkdir -p $D; touch $D/seen; cd "$(dirname "$0")/.."
 N=0; T0=$(date +%s); NEW=${NEW:-5}; MAXMIN=${MAXMIN:-90}
-list='cd ~/cvsd_final_apr/b9; for d in ${RUNS:-H18* J18* K18* R18* S180a Q180e E180c J180c}; do for o in $d/out $d/outR*; do [ -e $o/SCE.gds ] && echo ${o#*/} $d; done; [ -e $d/out/FPGATE_FAIL ] && echo out $d; done 2>/dev/null'
+list='cd ~/cvsd_final_apr/b9; for d in ${RUNS:-H18* J18* K18* R18* S180a Q180e E180c J180c G180a}; do for o in $d/out $d/outR*; do [ -e $o/SCE.gds ] && echo ${o#*/} $d; done; [ -e $d/out/FPGATE_FAIL ] && echo out $d; done 2>/dev/null'
 while :; do
   for h in host6 host4; do
     timeout 120 ssh -o BatchMode=yes $h "$list" 2>/dev/null | { while read o r; do
