@@ -18,7 +18,9 @@ for try in 1 2 3; do
   [ "$src" = "$dst" ] && break
 done
 [ "$src" = "$dst" ] || { echo "md5 mismatch $src / $dst"; exit 1; }
-q 300 host3 "cd ~/cvsd_final/$D/05_POST; python3 - SCE_pr.v SCE_pr.sdf" < "$(dirname "$0")/duty.py" | sort -k7 -g | head -2 | awk '{print "SRAM CLK low pulse", $1, $7, ($7 < 0.887 ? "FAIL (< 0.887)" : "ok")}'
+out=$(q 300 host3 "cd ~/cvsd_final/$D/05_POST; python3 - SCE_pr.v SCE_pr.sdf" < "$(dirname "$0")/duty.py")
+[ -n "$out" ] || echo "SRAM CLK low pulse: duty check produced no output"
+printf '%s\n' "$out" | sort -k7 -g | head -2 | awk 'NF {print "SRAM CLK low pulse", $1, $7, ($7 < 0.887 ? "FAIL (< 0.887)" : "ok")}'
 q 60 host3 "cd ~/cvsd_final/$D/05_POST; setsid nohup bash run.sh PAT0 PAT1 PAT2 PAT3 PAT4 PAT5 > run.out 2>&1 < /dev/null &"
 timeout 3600 bash -c "until [ \"\$(timeout 30 ssh host3 'cat ~/cvsd_final/$D/05_POST/post_PAT*.log 2>/dev/null | grep -c TOTAL_TIMING' 2>/dev/null)\" = 6 ]; do sleep 30; done"
 q 60 host3 "cd ~/cvsd_final/$D/05_POST; for p in 0 1 2 3 4 5; do echo \"PAT\$p \$(grep -m1 TOTAL_TIMING post_PAT\$p.log)\"; done"

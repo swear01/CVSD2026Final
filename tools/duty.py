@@ -23,8 +23,9 @@ for c in re.finditer(r'\(CELL\s*\(CELLTYPE\s*"(\w+)"\)\s*\(INSTANCE\s*([^)]*)\)(
         ic[b]=(g(r),g(f))
 INV=lambda c: c.startswith(('INV','CLKINV'))
 def trace(inst,pin):
-    chain=[]
-    while True:
+    chain=[]; seen=set()
+    while (inst,pin) not in seen:
+        seen.add((inst,pin))
         n=inst_pins[inst][pin]
         w=ic.get(f'{inst}/{pin}',(0,0))
         chain.append((inst,pin,inst_cell[inst],w))
@@ -32,6 +33,7 @@ def trace(inst,pin):
         inst,op_=drv[n]; ins=[p for p in inst_pins[inst] if p in('A','CK','CLK','I')]
         pin=ins[0] if ins else list(inst_pins[inst])[0]
         chain.append((inst,(pin,op_),'',iop.get(inst,{}).get((pin,op_),(0,0))))
+    sys.exit(f"duty.py: loop in clock path at {inst}/{pin}")
 for inst,c in inst_cell.items():
     if not c.startswith('sram'): continue
     ch=trace(inst,'CLK')[::-1]
@@ -45,5 +47,7 @@ for inst,c in inst_cell.items():
             if INV(cell): tr=[tr[1]+r, tr[0]+f]
             else: tr=[tr[0]+r, tr[1]+f]
         else: tr=[tr[0]+r, tr[1]+f]
-    # pin low pulse = 900 - fall_arr + rise_arr (rise at pin from port rise when non-inverting)
-    print(f"{inst} rise {tr[0]:.4f} fall {tr[1]:.4f} low {0.9-tr[1]+tr[0]:.4f} cells {'>'.join(inst_cell[e[0]] for e in ch if isinstance(e[1],tuple))}")
+    # tr = delays of the pin edges caused by the port's rise/fall; odd inversion count swaps them
+    inv=sum(1 for e in ch if isinstance(e[1],tuple) and INV(inst_cell[e[0]]))
+    lo,hi=(tr[0],tr[1]) if inv%2==0 else (tr[1],tr[0])  # (rise,fall) delay at the pin
+    print(f"{inst} rise {lo:.4f} fall {hi:.4f} low {0.9+lo-hi:.4f} cells {'>'.join(inst_cell[e[0]] for e in ch if isinstance(e[1],tuple))}")
