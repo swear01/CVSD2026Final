@@ -1,5 +1,5 @@
 import sys, math, pickle, os
-sys.path.insert(0, "/Users/user/.agent-worktrees/cvsd-final/final/model")
+sys.path.insert(0, "/Users/user/.agent-worktrees/cvsd-final-sce/model")
 import sce
 H=128
 def seams(name):

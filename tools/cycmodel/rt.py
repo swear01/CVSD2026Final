@@ -1,5 +1,5 @@
 import pickle, sys
-sys.path.insert(0, "/Users/user/.agent-worktrees/cvsd-final/final/model"); import sce
+sys.path.insert(0, "/Users/user/.agent-worktrees/cvsd-final-sce/model"); import sce
 H,W=128,188
 for name in ["IMG00","IMG01"]:
     px=sce.load(sce.PAT/f"{name}_in.dat"); S=pickle.load(open(f"seams_{name}.pkl","rb"))
