@@ -10,5 +10,5 @@ ssh -o BatchMode=yes $RH "G=cvsd_final/g_$TAG; rm -rf \$G; cp -r cvsd_final/$TAG
   source /path/to/tools/vcs.sh cur >/dev/null 2>&1 &&
   for P in ${*:-PAT2 PAT5}; do
     ( timeout 7200 vcs -full64 -R -q -f gate_sim.f -debug_access+all +define+\$P -Mdir=csrc_\$P -o simv_\$P > gate_\$P.log 2>&1;
-      echo \"\$P \$(grep -h -E 'PASS!|FAIL!|Error' gate_\$P.log | head -2 | tr -s ' ') \$(grep -h -E 'Sim. Cycle|Total Time' gate_\$P.log | tr -s ' ' | tr '\n' ' ')\" ) &
+      echo \"\$P \$(grep -h -E 'PASS!|FAIL!|Error' gate_\$P.log | head -2 | tr -s ' ') \$(grep -h -E 'Sim. Cycle|Total Time' gate_\$P.log | tr -s ' ' | tr '\n' ' ') tviol \$(grep -c 'Timing violation' gate_\$P.log)\" ) &
   done; wait"
