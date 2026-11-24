@@ -26,10 +26,10 @@ def base(f):
     f = FLOPMAP.get(f, f)
     return re.sub(r'^CLK(?=INV|BUF)', '', f)
 
-units = {'TLATNCAX2': LIB_VALUE, 'SDFFQX1': LIB_VALUE}   # cells the reference report may lack (lib area)
+units = dict((a, float(b)) for a, b in (l.split() for l in open(__file__.rsplit('/', 1)[0] + '/cell_area.txt')))   # slow.lib areas (tools/cell_area.txt)
 cols = []
 for p in sys.argv[2:]:
-    c, u = rpt(p); units.update(u)
+    c, u = rpt(p)
     cols.append((p.split('/')[-3] if p.count('/') > 2 else p.split('/')[0], c))
 v = open(sys.argv[1]).read()
 c = C(re.findall(r'^\s*([A-Z][A-Z0-9]*X(?:\d+|L))\s+\S+\s*\(', v, re.M))
@@ -47,6 +47,8 @@ def grp(r):
     if 'DFF' in r: return 'flop'
     return 'logic'
 print(f'{"":8s}' + ''.join(f'{n:>10s}: cnt   actual  min-drv  premium' for n, _ in cols))
+miss = sorted({r for _, c in cols for r in c if r not in units and grp(r)})
+if miss: sys.exit(f'floor.py: no unit area for {miss}; add them to units (lib area)')   # unknown cells used to score 0 silently
 tot = [[0, 0, 0] for _ in cols]
 for g in ('flop', 'latch', 'icg', 'logic', 'buf/inv'):
     s = f'{g:8s}'
