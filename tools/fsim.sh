@@ -1,9 +1,10 @@
 #!/bin/bash
-# usage: final/tools/fsim.sh [PAT0 PAT1 ...]   RTL sim of final/01_RTL on a lab server with VCS (never iverilog).
+# usage: [RTL=variant.v] [RH=host] tools/fsim.sh [PAT0 PAT1 ...]   RTL sim of final/01_RTL on a lab server with VCS (never iverilog).
 # Copies final/ to $RH:cvsd_final/<tag>, runs each pattern in parallel without FSDB; env RH (default host3), DEF (extra +define).
 set -e
 RH=${RH:-host3}; F=$(cd "$(dirname "$0")/.." && pwd); TAG=${TAG:-w$$}
 ssh -o BatchMode=yes $RH "mkdir -p cvsd_final/$TAG"; rsync -a --delete --exclude '*.fsdb' --exclude 'materials' "$F/" $RH:cvsd_final/$TAG/
+[ -n "${RTL:-}" ] && rsync -a "$RTL" $RH:cvsd_final/$TAG/01_RTL/SCE.v
 ssh -o BatchMode=yes $RH "cd cvsd_final/$TAG/01_RTL && source /path/to/tools/vcs.sh cur >/dev/null 2>&1 &&
   sed -e '/FSDB/d' -e '/fsdbon/d' rtl_sim.f > fsim.f &&
   for P in ${*:-PAT0 PAT1 PAT2 PAT3 PAT4 PAT5}; do

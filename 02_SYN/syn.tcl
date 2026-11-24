@@ -1,4 +1,7 @@
 # [course template lines removed]
+if {[info exists ::env(CORES)] && $::env(CORES) ne ""} { set_host_options -max_cores $::env(CORES) } ;# tools/syn.sh CORES=n
+
+# [course template lines removed]
 
 set search_path       ". /path/to/cell_library/SynopsysDC/db /path/to/cell_library/SynopsysDC/db ../sram_1024x8_t13 ../sram_8192x8_t13  $search_path ../ ./"
 # [course template lines removed]
@@ -52,16 +55,27 @@ if {[sizeof_collection $_eck] > 0} {
     set_ideal_network $_eck
     if {[info exists ::env(ICG_SKEW)]} { set_clock_latency [expr {0.5 + $::env(ICG_SKEW)}] [get_pins -of [get_nets -of $_eck] -filter "direction==in"] }
 }
+# FAST=1 (exploration): stop after the second optimize_netlist (235 past runs: ~80% of full-flow time, area within 0.04% p90 when timing-clean) and
+# skip all incremental passes when the first compile misses by more than 0.20 ns (235 past host3 runs: 16 such, none ended within 0.02 of closing).
+# Not for deliverables: the last passes fix hold.
+set FAST [expr {[info exists ::env(FAST)] && $::env(FAST) ni {"" 0}}]
+set _wns0 [get_attribute [get_timing_paths -max_paths 1] slack]
+if {$FAST && $_wns0 < -0.20} {
+    puts "FAST: dead run, WNS $_wns0 after the first compile; no incremental passes"
+} else {
 compile_ultra -incremental ;# two incremental passes clean up the last few ps of slack (one pass leaves -0.01)
 compile_ultra -incremental
 optimize_netlist -area   ;# area recovery at unchanged timing: -20.3k on final-int2 at 2.0 (WNS 0.00, hold +0.07)
 compile_ultra -incremental
 optimize_netlist -area
+if {!$FAST} {
 compile_ultra -incremental
 compile_ultra -incremental
 set_critical_range 0.1 [current_design]
 compile_ultra -incremental
 compile_ultra -incremental ;# last pass leaves hold fixing in place
+}
+}
 
 # hold fix for the direct i_in_data -> in_d flops (set_fix_hold leaves them at -0.03): one buffer per D pin
 foreach_in_collection _p [get_pins -quiet {in_d_reg*/D ivR_reg/D}] { insert_buffer $_p BUFX2 }
