@@ -31,14 +31,8 @@ if {[sizeof_collection $_fcg] > 0} {
     set_dont_touch $_fcg
     set_ideal_network [get_pins -of $_fcg -filter "lib_pin_name==ECK"]
 }
-# A latch is never read in the cycle it is written (FL: the written slot holds entry 8, never read), so the D -> Q borrow paths from the source flops through the latches are false.
-foreach {_src _lat} {{g_ML*r_reg*} {g_FL*la_reg* g_FL*lb_reg*}} {
-    set _l [get_cells -quiet -hierarchical $_lat]
-    set _f [get_cells -quiet -hierarchical $_src]
-    if {[sizeof_collection $_l] > 0 && [sizeof_collection $_f] > 0} {
-        set_false_path -from $_f -through [get_pins -of $_l -filter "direction==out"]
-    }
-}
+# No ML -> FL false path (TA rule: no path exceptions). The latch D -> Q borrow paths are timed; r22_b_f re-timed
+# without the exception: 0 VIOLATED, 0 negative endpoints at 1.791.
 
 # [course template lines removed]
 set_max_area 0   ;# -0.4k alone; with autoungroup + extra area pass: -13.1k at 1.9 (fl_best)
