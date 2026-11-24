@@ -26,7 +26,7 @@ def base(f):
     f = FLOPMAP.get(f, f)
     return re.sub(r'^CLK(?=INV|BUF)', '', f)
 
-units = {'TLATNCAX2': LIB_VALUE}
+units = {'TLATNCAX2': LIB_VALUE, 'SDFFQX1': LIB_VALUE}   # cells the reference report may lack (lib area)
 cols = []
 for p in sys.argv[2:]:
     c, u = rpt(p); units.update(u)
