@@ -6,6 +6,7 @@ set -u
 R=$1; O=${2:-out}; AH=${AH:-host6}; B=cvsd_final_apr/b9; D=ps_${R}${O}; T=$(mktemp -d)
 export LC_ALL=C
 case $AH in ''|-*|*[!A-Za-z0-9._@-]*) echo "bad AH='$AH' (hostname expected)"; exit 1;; esac
+trap 'rm -rf "$T"' EXIT
 PER=${PER:-1.80}; case $PER in [0-9].[0-9]|[0-9].[0-9][0-9]) ;; *) echo "bad PER='$PER'"; exit 1;; esac
 case $R/$O in -*|*/-*|*[!A-Za-z0-9._/-]*|*/*/*) echo "bad RUN/OUT='$R/$O'"; exit 1;; esac
 # One multiplexed TCP connection per host: dozens of chains opening a fresh SSH session every 30 s looked like a
@@ -30,7 +31,7 @@ done
 [ "$src" = "$dst" ] || { echo "md5 mismatch $src / $dst"; exit 1; }
 # The TA post_sim.f (only SCE_pr.v + tsmc13_neg.v + SRAM; top section locked) has no ANTENNA model: drop the NanoRoute
 # diode instances (no logic, no SDF delay arcs) exactly like saveNetlist -excludeCellInst ANTENNA would.
-na=$(q 60 host3 "cd ~/cvsd_final/$D/05_POST && sed -i '/^ *ANTENNA /d' SCE_pr.v && grep -c -w ANTENNA SCE_pr.v")
+na=$(q 60 host3 "cd ~/cvsd_final/$D/05_POST && sed -i '/^[[:space:]]*ANTENNA /d' SCE_pr.v && grep -c '^[[:space:]]*ANTENNA ' SCE_pr.v")
 [ "$na" = 0 ] || { echo "$D: ANTENNA strip failed (count '$na')"; exit 1; }
 if ! out=$(timeout 300 ssh host3 "cd ~/cvsd_final/$D/05_POST; python3 - SCE_pr.v SCE_pr.sdf $(awk -v p=$PER 'BEGIN{print p/2}')" < "$(dirname "$0")/duty.py"); then
   echo "SRAM CLK low pulse: duty check failed"
@@ -42,6 +43,7 @@ timeout 3600 bash -c "until [ \"\$(timeout 30 ssh host3 'cat ~/cvsd_final/$D/05_
 res=$(q 60 host3 "cd ~/cvsd_final/$D/05_POST; for p in 0 1 2 3 4 5; do echo \"PAT\$p \$(grep -m1 TOTAL_TIMING post_PAT\$p.log) \$(grep -m1 -o -E \"PAT[0-9] (PASS|FAIL)\" post_PAT\$p.log)\"; done")
 printf '%s\n' "$res"
 # clean = all six PASS banners and 0 timing violations (a missing banner = elaboration error or MAX_CYCLE timeout)
-ok=$(printf '%s\n' "$res" | awk '$3 == 0 && $5 == "PASS" {n++} END {print n+0}')
+[ -n "$res" ] || { echo "$R/$O: could not read post-sim logs from host3"; exit 1; }
+ok=$(printf '%s\n' "$res" | awk '$2 == "TOTAL_TIMING_VIOLATIONS" && $3 == "0" && $5 == "PASS" {n++} END {print n+0}')
 [ "$ok" = 6 ] || { echo "$R/$O: post-sim NOT clean ($ok/6)"; rm -rf $T; exit 1; }
 rm -rf $T
