@@ -313,6 +313,9 @@ module SCE (                // DO NOT modify interface
 `endif
     reg          ovw_r;  reg [31:0] od_r;   // orec being written this cycle (banks 20..23) / its data
     wire [191:0] idw = {ovw_r ? od_r : idat_c[191:160], idat_c[159:0]};
+    reg rq_c, rq_s, rq_k;
+    // synopsys sync_set_reset "rq_c, rq_s, rq_k"
+    reg [7:0] seam_q;           // i_seam_num registered at the port
     reg          org, pfx, pmr, pmq;          // r12rs screen: mode 1 = logical col j at physical 4 + j
     wire         m_c  = org | (pfx && dp_wr);
     wire [191:0] idwp = pmr ? {idw[159:0], idw[191:160]} : idw;
@@ -834,10 +837,7 @@ module SCE (                // DO NOT modify interface
     end
 
     // registered reset copies (i_rst arrives late: input delay 1.0)
-    reg rq_c, rq_s, rq_k;
-    // synopsys sync_set_reset "rq_c, rq_s, rq_k"
     // (DC keeps these resets in front of D: otherwise a rebuilt hold mux, e.g. rem[2] ? a : b with a == b, keeps the power-up X in gate sim)
-    reg [7:0] seam_q;           // i_seam_num registered at the port
     integer jc;
     always @(posedge i_clk) begin rq_c <= i_rst; rq_s <= i_rst; rq_k <= i_rst; end
     always @(posedge i_clk) orv <= rq_s ? 1'b0 : orl || (orv && !ovf_go);   // orec pending (see back-pointer SRAM)
