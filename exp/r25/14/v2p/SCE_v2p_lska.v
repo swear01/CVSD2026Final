@@ -1664,7 +1664,11 @@ module SCE (                // DO NOT modify interface
             if (bt_done) begin
                 lk <= lkN;
 `ifdef LSK_CUTA   // cut (a): seed the checkpoint in pass 4 (p == 3 here), so pass 5 (width 184) can skip
+`ifdef LSK_V3   // V3: the pass-16 write-back (p == 15 here) also seeds via the lent tail write, so pass 17 can skip
+                ckpe <= !lkN && !pn1 && (pp_wrn ? (p == 6'd3 || p == 6'd15) : ckwin);
+`else
                 ckpe <= !lkN && !pn1 && (pp_wrn ? (p == 6'd3) : ckwin);
+`endif
 `else
                 ckpe <= !lkN && !pp_wrn && ckwin && !pn1;
 `endif
