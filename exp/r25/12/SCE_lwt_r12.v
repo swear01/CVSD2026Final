@@ -150,11 +150,6 @@ module SCE (                // DO NOT modify interface
     // The per-slot constants are registers: knx (first chunk changed by the seam, from th[0] of row si) is taken in t = 0..1,
     // then three small stages (A, B, C) derive the next slot's schedule, and slot_end copies it into the active set (a_*).
     // slot_end is at t >= 6 and the last C stage is visible at t = 4. Slot 0 gets its constants in S_PRE (no write-back).
-    reg  [3:0]  knx;
-    reg  [4:0]  A_Wn, A_J;   reg A_ls;
-    reg  [4:0]  B_Wn, B_wst, B_wend;   reg B_ls;
-    reg  [4:0]  n_wst, n_wend, n_se;   reg [2:0] n_knx;   reg n_ls;
-    reg  [4:0]  a_wst, a_wend, a_se;   reg [2:0] a_knx;   reg a_ls;
     wire        slot_end  = se_r;
     wire        pre_ph    = so[S_PRE];
     reg         frd, fwr;                    // img_rd / dp_wr, registered ahead
@@ -234,7 +229,8 @@ module SCE (                // DO NOT modify interface
 
     // ------------------------------------------------------------------ image SRAM
     wire [191:0] iq;
-    reg  [191:0] idat_c, wdat;              // icen/iwen/ia are flops, D is idat_c (its sources in_dd / finD / wpR lag one cycle so it matches
+    reg  [191:0] idat_c;
+    reg  [7:0]   cwr [0:25];                // q0: cw registered (lane lastl + 2 of the last chunk replaced by pixel 0: R wraps); write-back data              // icen/iwen/ia are flops, D is idat_c (its sources in_dd / finD / wpR lag one cycle so it matches
                                             // the registered controls); Q is registered into iqr: 2 cycles more read latency
     reg  [23:0]  icen_c;
     reg          iwen_c;
@@ -252,21 +248,13 @@ module SCE (                // DO NOT modify interface
     reg  [9:0]   ia   [0:5];
     integer a0, a1, b0, ig;
 
-    reg  [47:0]  wpR;                       // write-back chunk k (from prv), per 4 lanes: [6k + lane / 4]
     reg  [6:0]   finR;                      // st == S_IN: [0..5] idat lanes / 4, [6] icen / iwen / ia
-    always @* begin                         // write-back data: chunk wk of row si-1 (prv)
-        wdat = 192'd0;
-        for (a0 = 0; a0 < 8; a0 = a0 + 1)
-            for (a1 = 0; a1 < 24; a1 = a1 + 1)
-                wdat[8*a1 +: 8] = wdat[8*a1 +: 8] | ({8{wpR[6*a0 + a1/4]}} & prv[24*a0 + a1]);
-    end
-
     always @* begin
         icen_c = {24{1'b1}};
         iwen_c = 1'b1;
         ia_c   = rd_addr;
         for (b0 = 0; b0 < 24; b0 = b0 + 1)
-            idat_c[8*b0 +: 8] = finD[b0 / 4] ? in_dd[31 - 8*(b0 % 4) -: 8] : wdat[8*b0 +: 8];
+            idat_c[8*b0 +: 8] = finD[b0 / 4] ? in_dd[31 - 8*(b0 % 4) -: 8] : cwr[b0 + 1];
         if (finR[6]) begin
             iwen_c = 1'b0;
             ia_c   = {ir, ic};
@@ -459,7 +447,6 @@ module SCE (                // DO NOT modify interface
     reg  [7:0] cw [0:25];                   // row[24k-1 .. 24k+24] of the firing chunk k = fk
     reg  [7:0] pw [0:23];                   // prv chunk k (row above); S_OUT: the output word
     reg  [7:0] Un [0:23];                   // stage 0: U neighbours, registered raw (the abs diffs + sums are stage 1)
-    reg  [7:0] cwr [0:25];                  // q0: cw registered (lane lastl + 2 of the last chunk replaced by pixel 0: R wraps)
     reg  [7:0] Lr [0:23], Ur [0:23], Rr [0:23];    // Lr / Rr are views of cwr (L = cwr[e], R = cwr[e + 2])
     reg  [55:0] tsR;                        // fk == e, per 4 lanes: [7e + lane / 4]; S_OUT: prv word one-hot ([7e + 6] unused)
     reg  [23:0] rpz;                        // fk == lastk && lane == lastl (R neighbour wraps to pixel 0)
@@ -963,11 +950,24 @@ module SCE (                // DO NOT modify interface
     // tN / siN / dpL are flops holding t_n / si_n / dp_n (the next cycle's t, si, ...); rk / wk are the chunks of the read / write
     // in the next cycle (counted from the slot start). Their own next values are the shadow's next-next state: seN (slot_end in the
     // next cycle) replaces se_r; n_* are stable from t = 4 up to slot_end (a_se >= 6). Checked against the shadow under SCE_DBG.
-    reg  [4:0] tN, tN_d;   reg [7:0] siN, siN_d;   reg [6:0] siN1, siNm1;   reg dpL;   reg [2:0] rk, wk;
-    reg  [15:0] S_se, S_rd, S_wr;
+    reg  [4:0] tN, tN_d;   reg [7:0] siN, siN_d;   reg [6:0] siN1, siNm1;   reg dpL;   reg [2:0] rk;
+    // Dynamic schedule: a write-back of chunk c of row r is issued in the fire cycle of that chunk (D = cwr in the cycle after), when
+    // c >= knx(r) in a write-back pass; a read yields to it. wfm_q / wfl_q are the registered pre-decodes (frm / frl fire next cycle and
+    // its chunk is changed by the seam), compared at the p1 stage against tk (thermometer of knx, taken in t = 0..1 from th[0]).
+    reg  [3:0]  nRm1, nRm2;
+    reg  [7:0]  rot_pre;                     // rotR two cycles ahead, one flop per 2 rotR flops
     wire       seN;
     wire       iswN  = so[S_IN] && in_v && inpos[46];
     wire [4:0] nR5_n = {1'b0, so[S_PREP] ? pp_nR : nR};
+    reg        nRC;                         // nR == nC: no stored chunk after the last one
+    reg  [6:0] rdr_p1, rdr_p2, rdr_d;       // row of the read in flight (with rdv_p1 / rdv_p2 / rdv_d)
+    reg        wfm_q, wfl_q, kl1;           // write at the next cycle: frm / frl fire (c >= knx)
+    reg  [9:0] wram_q;                      // {row, chunk} of the frm fire / row of the frl fire (from rdr_d)
+    reg  [7:0] tk;                          // tk[j] = (j >= knx)
+    reg        rklast;                      // rk == nR - 1
+    wire       wf_n   = dpL && (wfm_q || wfl_q);
+    wire       rd_n   = dpL && !siN[7] && !wf_n;
+    wire       se128  = dpL && siN[7] && (tN == 5'd4);
     always @* begin
         tN_d = tN;
         if (dpL)         tN_d = seN ? 5'd0 : tN + 5'd1;
@@ -981,57 +981,40 @@ module SCE (                // DO NOT modify interface
         // rq_k (a sync_set_reset signal), not an rqx copy: DC folded rqx[6] into tN[4]'s next-state AOI with tN[4] as an input,
         // so the power-up X survived reset in gate sim and hung it
         if (rq_k) begin
-            tN <= 5'd0; siN <= 8'd0; siN1 <= 7'd1; siNm1 <= 7'h7F; dpL <= 1'b0; rk <= 3'd0; wk <= 3'd0;
+            tN <= 5'd0; siN <= 8'd0; siN1 <= 7'd1; siNm1 <= 7'h7F; dpL <= 1'b0; rk <= 3'd0; rklast <= 1'b0;
         end else begin
             tN  <= tN_d;
             siN <= siN_d;
             if (prep_n) begin siN1 <= 7'd1; siNm1 <= 7'h7F; end
             else if (dpL && seN) begin siN1 <= siN1 + 7'd1; siNm1 <= siNm1 + 7'd1; end
             dpL <= (pre_n && tN == 5'd1) || (dpL && !(seN && siN[7]));
-            rk  <= (!dpL || seN) ? 3'd0 : rk + {2'd0, S_rd[0]};
-            wk  <= seN ? n_knx : wk + {2'd0, dpL && S_wr[0]};
+            rk  <= (!dpL || seN) ? 3'd0 : rk + {2'd0, rd_n};
+            rklast <= (!dpL || seN) ? (nRm1 == 4'd0) : rd_n ? ({1'b0, rk} == nRm2) : rklast;
         end
     end
-    // ------------------------------------------------------------------ slot event vectors (bit j = the event at t == j of a slot, t <= 15)
-    // V_* = next slot, decoded from n_* (registered: valid from t = 5, used at t = a_se - 1 >= 5); P_* = slot 0, from nR (registered in S_PREP,
-    // used in the first S_PRE cycle). S_* are the active vectors in the lookahead domain: S_x[j] = event at t_n + j; loaded with V at seN
-    // (t_n is the last cycle of the slot) or P when t_n is the second S_PRE cycle, shifted right otherwise.
-    reg  [15:0] V_se, V_wr, P_rd;
-    reg         V_nls;                       // !n_ls: V_rd = V_nls & !V_wr; P_se[j] = !P_rd[j + 1] (j < 15)
-    wire [15:0] V_rd = {16{V_nls}} & ~V_wr;
-    wire [15:0] P_se = {1'b1, ~P_rd[15:1]};   // nR5_n <= 8: jv + 1 >= nR5_n holds at jv = 15
-    reg  [3:0]  nRm1, nRm2;
-    reg  [7:0]  rot_pre;                     // rotR two cycles ahead, one flop per 2 rotR flops
-    integer     jv;
     always @(posedge i_clk) begin
-        for (jv = 0; jv < 16; jv = jv + 1) begin
-            V_se[jv]  <= (jv >= n_se);
-            V_wr[jv]  <= (jv >= n_wst) && (jv < n_wend);
-            P_rd[jv]  <= (jv < nR5_n);
-        end
-        V_nls <= !n_ls;
         nRm1 <= nR - 4'd1;
         nRm2 <= nR - 4'd2;
     end
-    wire       ld0 = pre_n && tN[0];
-    assign     seN = dpL && S_se[0];
-    always @(posedge i_clk) begin
-        if (rqx[7]) begin
-            S_se <= 16'd0; S_rd <= 16'd0; S_wr <= 16'd0;
-        end else begin
-            S_se  <= ld0 ? P_se  : seN ? V_se  : {1'b0, S_se[15:1]};
-            S_rd  <= ld0 ? P_rd  : seN ? V_rd  : {1'b0, S_rd[15:1]};
-            S_wr  <= ld0 ? 16'd0 : seN ? V_wr  : {1'b0, S_wr[15:1]};
-        end
-    end
+    assign     seN = (rd_n && rklast) || se128;
+    // fire two cycles ahead (comb inputs of wfm_q / the kl1 flop): the write at c + 2
+    wire [6:0] wfm_oh;
+    wire       wfm_d, kl1_d;
+    genvar gw;
+    generate for (gw = 0; gw < 7; gw = gw + 1) begin : g_wfm
+        assign wfm_oh[gw] = rdv_p1 && (rdk_p1 == gw + 1) && tk[gw];
+    end endgenerate
+    reg  kl1_c; integer jw;
+    always @* begin kl1_c = 1'b0; for (jw = 0; jw < 8; jw = jw + 1) if (rdk_p1 == jw && lastk == jw && tk[jw]) kl1_c = 1'b1; end
+    assign wfm_d = wrp && (|wfm_oh);
+    assign kl1_d = wrp && rdv_p1 && nRC && kl1_c;
+    wire   wf2   = wfm_d || kl1;
     wire [2:0] rdk_n = dpL ? rk : rt_n[2:0];
     wire [6:0] rdr_n = dpL ? siN[6:0] : orow_n[6:0];
     wire       ord_n = so[S_OUT] && ((rbusy && rt < nRm1) || o_go);   // out_n && rb_n && rt_n < nR
     integer    k0, kf, kg;
     always @(posedge i_clk) rqx <= {8{i_rst}};
     // fire lookahead (see stream chunk): the fire of the next cycle from the read pipeline / input position flops
-    reg  [6:0] rdr_p1, rdr_p2, rdr_d;       // row of the read in flight (with rdv_p1 / rdv_p2 / rdv_d)
-    reg        nRC;                         // nR == nC: no stored chunk after the last one
     wire       frm_n = rdv_p2 && (rdk_p2 != 3'd0);                 // stored chunk rdk_p2 lands: chunk rdk_p2 - 1 fires
     wire       frl_n = frl_q;                                      // the last chunk landed with nothing after it
     // fim_q: a word 6 kf is next in S_IN (in_end only ever precedes word 0); the fire itself waits for i_in_valid, but the chunk
@@ -1082,18 +1065,20 @@ module SCE (                // DO NOT modify interface
             so    <= 10'd1 << st_n;
             se_r  <= seN;
             finR  <= {7{in_n}};
-            frd   <= (dpL && S_rd[0]) || ord_n;
-            fwr   <= dpL && S_wr[0];
+            frd   <= rd_n || ord_n;
+            fwr   <= wf_n;
             rdA   <= {rdr_n, rdk_n};
         end
-        wra <= {siNm1, wk};   wk_d <= wk;
-        for (k0 = 0; k0 < 48; k0 = k0 + 1) wpR[k0] <= (wk_d == k0 / 6);   // one cycle after wra: D is not registered
+        wra <= wfl_q ? {rdr_d, lastk} : wram_q;
+        wram_q <= {rdr_p1, rdk_p1 - 3'd1};
+        if (rqx[0]) begin wfm_q <= 1'b0; wfl_q <= 1'b0; kl1 <= 1'b0; end
+        else begin wfm_q <= wfm_d; kl1 <= kl1_d; wfl_q <= kl1; end
         if (rqx[1]) begin tupR <= 16'd0; end
         else begin tupR <= {16{(so[S_DRN] && dn == DN) || (dec && lo)}}; end
         // rot_pre = rotR of the next cycle: DP the slot end of slots 0..127 (t_n + 1 == a_se without a slot end), or S_OUT rt == nR after a burst
         if (rqx[2]) begin rot_pre <= 8'd0; rotR <= 16'd0; end
         else begin
-            rot_pre <= {8{(dpL && !seN && !siN[7] && S_se[1]) || (so[S_OUT] && rbusy && rt == nRm2)}};
+            rot_pre <= {8{(dpL && !seN && !siN[7] && !wf2 && (rd_n ? ({1'b0, rk} == nRm2) : rklast)) || (so[S_OUT] && rbusy && rt == nRm2)}};
             for (k0 = 0; k0 < 16; k0 = k0 + 1) rotR[k0] <= rot_pre[k0 / 2];
         end
         ivR <= i_in_valid;
@@ -1245,35 +1230,10 @@ module SCE (                // DO NOT modify interface
 `endif
 
     // ------------------------------------------------------------------ slot constants (see slot control)
+    integer tki;
     always @(posedge i_clk) begin
-        if (rq_k) begin
-            knx <= 4'd0;
-            A_Wn <= 5'd0; A_J <= 5'd0; A_ls <= 1'b0;
-            B_Wn <= 5'd0; B_wst <= 5'd0; B_wend <= 5'd0; B_ls <= 1'b0;
-            n_wst <= 5'd0; n_wend <= 5'd0; n_se <= 5'd0; n_knx <= 3'd0; n_ls <= 1'b0;
-            a_wst <= 5'd0; a_wend <= 5'd0; a_se <= 5'd0; a_knx <= 3'd0; a_ls <= 1'b0;
-        end else begin
-            if (dp && t < 5'd2) knx <= div24(th[0]);
-            // A: from knx / nR / nC / wrp / si
-            A_Wn  <= (wrp && {1'b0, knx} < {1'b0, nC}) ? {1'b0, nC} - {1'b0, knx} : 5'd0;
-            A_J   <= ({1'b0, knx} + 5'd5 > {1'b0, nR}) ? {1'b0, knx} + 5'd5 - {1'b0, nR} : 5'd0;
-            A_ls  <= (si == 8'd127);
-            // B
-            B_Wn   <= A_Wn; B_ls <= A_ls;
-            B_wst  <= A_J;
-            B_wend <= A_J + A_Wn;
-            // C: the schedule of the next slot
-            n_wst  <= B_wst;
-            n_wend <= B_wend;
-            n_ls   <= B_ls;
-            n_knx  <= knx[2:0];
-            n_se   <= B_ls ? ((B_wend > 5'd5) ? B_wend - 5'd1 : 5'd4) : {1'b0, nR} + B_Wn - 5'd1;
-            if (st == S_PRE) begin          // slot 0: no write-back
-                a_wst <= 5'd0; a_wend <= 5'd0; a_se <= {1'b0, nR} - 5'd1; a_knx <= 3'd0; a_ls <= 1'b0;
-            end else if (slot_end) begin
-                a_wst <= n_wst; a_wend <= n_wend; a_se <= n_se; a_knx <= n_knx; a_ls <= n_ls;
-            end
-        end
+        if (rq_k) tk <= 8'd0;
+        else if (dp && t < 5'd2) for (tki = 0; tki < 8; tki = tki + 1) tk[tki] <= (th[0] <= 24 * tki + 23);
     end
 
     // ------------------------------------------------------------------ datapath registers
