@@ -288,7 +288,7 @@ module SCE (                // DO NOT modify interface
     wire [PW-1:0] pp_pe = (wrp ? {PW{1'b0}} : pend) + 1'b1;
     // GPT30-2.1 (nseam % 4 == 0 and >= 28: output width a multiple of 4, stored width <= 165): the last write-back moves to pass nseam - 5 (3 seams), passes
     // nseam - 5 .. nseam - 1 stay pending (5): the stream drops 4 (NL) of them and the output gearbox skips the last (ovb)
-    wire        ovok    = (nseam[1:0] == 2'd0) && (nseam >= 8'd28);   // stored width 193 - nseam <= 165: chunk 7 free, no GPT28-4 tail width
+    wire        ovok    = (nseam[1:0] == 2'd0) && (nseam >= 8'd32);   // stored width 193 - nseam <= 161: chunk 7 free, no GPT28-4 tail width; nseam 28 would write back at pass 23, inside a GPT29-1 stripe group
     wire [7:0]  pp_p1   = {2'd0, p} + 8'd1;
     wire        pp_wrn  = (pp_p1 != nseam) && (((pp_pe == NL) && !(ovok && pp_p1 + 8'd1 == nseam)) ||
                                                (ovok && pp_pe == NL - 1 && pp_p1 + 8'd5 == nseam));   // the next pass writes back
