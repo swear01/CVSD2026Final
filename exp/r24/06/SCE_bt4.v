@@ -387,7 +387,9 @@ module SCE (                // DO NOT modify interface
     reg  [1:0]  nTe [0:5];
     reg         cx3, cx2;
     wire [3:0]  enj = {en3, en2, en1, 1'b1};
-    integer     cb, cj, cx, cl, cp;
+    integer     cb, cj, cx, cl, cp, spa3, spa2, spa1, spl2, spl1, spl0;
+    reg  [5:0]  rSj [0:3];
+    reg         spt3, spt2;
     always @* begin
         for (cb = 0; cb < 4; cb = cb + 1) ovb[cb] = |(ks & pqo[8*cb +: 8]);
         for (cj = 0; cj < 4; cj = cj + 1) begin
@@ -402,12 +404,27 @@ module SCE (                // DO NOT modify interface
                 rRj[cj][cl] = enj[cj] && pdec(cd, cl % 2) == 2'd2;
             end
         end
+        // per start lane cp: the three moves (rows 3, 2, 1) as a sum over paths (one AND3 per path), not a chain of steps
+        for (cj = 0; cj < 4; cj = cj + 1) rSj[cj] = ~rLj[cj] & ~rRj[cj];
         for (cp = 0; cp < 6; cp = cp + 1) begin
-            P2 = 6'd0; P2[cp] = !rLj[3][cp] && !rRj[3][cp];
-            if (cp > 0) P2[cp - 1] = rLj[3][cp];
-            if (cp < 5) P2[cp + 1] = rRj[3][cp];
-            P1 = (P2 & ~rLj[2] & ~rRj[2]) | ((P2 & rLj[2]) >> 1) | ((P2 & rRj[2]) << 1);
-            P0 = (P1 & ~rLj[1] & ~rRj[1]) | ((P1 & rLj[1]) >> 1) | ((P1 & rRj[1]) << 1);
+            P2 = 6'd0; P1 = 6'd0; P0 = 6'd0;
+            nS2L[cp] = 1'b0; nS2R[cp] = 1'b0; nS1L[cp] = 1'b0; nS1R[cp] = 1'b0;
+            for (spa3 = 0; spa3 < 3; spa3 = spa3 + 1) if (cp + spa3 >= 1 && cp + spa3 <= 6) begin
+                spl2 = cp + spa3 - 1;
+                spt3 = (spa3 == 0) ? rLj[3][cp] : (spa3 == 1) ? rSj[3][cp] : rRj[3][cp];
+                P2[spl2] = P2[spl2] | spt3;
+                nS2L[cp] = nS2L[cp] | (spt3 & rLj[2][spl2]);  nS2R[cp] = nS2R[cp] | (spt3 & rRj[2][spl2]);
+                for (spa2 = 0; spa2 < 3; spa2 = spa2 + 1) if (spl2 + spa2 >= 1 && spl2 + spa2 <= 6) begin
+                    spl1 = spl2 + spa2 - 1;
+                    spt2 = spt3 & ((spa2 == 0) ? rLj[2][spl2] : (spa2 == 1) ? rSj[2][spl2] : rRj[2][spl2]);
+                    P1[spl1] = P1[spl1] | spt2;
+                    nS1L[cp] = nS1L[cp] | (spt2 & rLj[1][spl1]);  nS1R[cp] = nS1R[cp] | (spt2 & rRj[1][spl1]);
+                    for (spa1 = 0; spa1 < 3; spa1 = spa1 + 1) if (spl1 + spa1 >= 1 && spl1 + spa1 <= 6) begin
+                        spl0 = spl1 + spa1 - 1;
+                        P0[spl0] = P0[spl0] | (spt2 & ((spa1 == 0) ? rLj[1][spl1] : (spa1 == 1) ? rSj[1][spl1] : rRj[1][spl1]));
+                    end
+                end
+            end
             cx3 = (cp == 0 && rLj[3][0]) || (cp == 5 && rRj[3][5]);
             cx2 = (P2[0] && rLj[2][0]) || (P2[5] && rRj[2][5]);
             nXinL[cp] = (cp == 0 && rLj[3][0]) || (P2[0] && rLj[2][0]) || (P1[0] && rLj[1][0]);
@@ -415,8 +432,6 @@ module SCE (                // DO NOT modify interface
             nX0L[cp]  = P0[0] && rLj[0][0];
             nX0R[cp]  = P0[5] && rRj[0][5];
             nS3L[cp]  = rLj[3][cp];            nS3R[cp] = rRj[3][cp];
-            nS2L[cp]  = |(P2 & rLj[2]);        nS2R[cp] = |(P2 & rRj[2]);
-            nS1L[cp]  = |(P1 & rLj[1]);        nS1R[cp] = |(P1 & rRj[1]);
             nTe[cp]   = cx3 ? 2'd2 : cx2 ? 2'd1 : 2'd0;
             nP0[cp]   = P0;
         end
