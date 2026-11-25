@@ -1,15 +1,15 @@
 # [course template lines removed]
-RTL-SIM clock period (ns): 1.80
-RTL-SIM total simulation time (ns): 178097.4
+RTL-SIM clock period (ns): 1.78
+RTL-SIM total simulation time (ns): 175817.72
 
 # [course template lines removed]
-GATE-SIM clock period (ns): 1.80
-GATE-SIM total simulation time (ns): 178097.4
+GATE-SIM clock period (ns): 1.78
+GATE-SIM total simulation time (ns): 175817.72
 
 # [course template lines removed]
-POST-SIM clock period (ns): 1.80
-POST-SIM total simulation time (ns): 178093.8
+POST-SIM clock period (ns): 1.78
+POST-SIM total simulation time (ns): 175814.16
 
-APR area (um^2): 2375409.456
+APR area (um^2): 2355402.768
 
 # [course template lines removed]
