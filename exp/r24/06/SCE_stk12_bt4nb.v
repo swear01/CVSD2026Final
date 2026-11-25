@@ -975,6 +975,7 @@ module SCE (                // DO NOT modify interface
             bcol <= (d127 == 2'd1) ? c127 - 8'd1 : (d127 == 2'd2) ? c127 + 8'd1 : c127;
         end
         if (st == S_BT && dec) begin bq <= bq_n; bl <= bl_n; bcol <= bcol_n; end
+        if (rq_s) bq <= 5'd0;   // gate sim: DC shares bq-derived logic with the load-phase bank-22 / PTR address, so an X bq corrupts load writes
         in_d  <= i_in_data;
         if (st == S_OUT && cur_vld) begin
             if (rem >= 8'd4) od <= ow;
