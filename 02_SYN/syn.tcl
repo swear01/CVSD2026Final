@@ -11,6 +11,11 @@ set enable_recovery_removal_arcs true ;# time the rq_p -> p/dn async reset relea
 # [course template lines removed]
 if {[info exists ::env(EXTRA_SDC)] && $::env(EXTRA_SDC) ne ""} { source -echo $::env(EXTRA_SDC) } ;# diagnostics only (tools/syn.sh EXTRA_SDC=...)
 
+set_clock_uncertainty -setup 0.11 [get_clocks i_clk] ;# DC-only over-constraint, reset to 0.1 before the reports
+set _s1 {}
+foreach_in_collection _p [get_pins -quiet -hierarchical sL_r_reg*/clocked_on] { if {[regexp {^sL_r_reg\[1\]\[} [get_object_name $_p]]} { lappend _s1 [get_object_name $_p] } }
+if {[llength $_s1] > 0} { set_clock_uncertainty -setup 0.13 [get_pins $_s1] }
+puts "H178 sL_r[1] pins: [llength $_s1]"
 # one path group per register family (all sequential base names) so DC optimizes each family's worst path, not just the global worst
 set _fam {}
 foreach_in_collection c [get_cells -hierarchical -filter "is_sequential==true"] {
@@ -22,18 +27,16 @@ foreach f [lsort -unique $_fam] {
     if {[sizeof_collection $c] > 0} { group_path -name g_$f -to $c }
 }
 set compile_enable_register_merging false
-group_path -name g_mnr -critical_range 0.1 -to [get_cells -quiet -hierarchical mnr_reg*] ;# the sync-reset p/dn re-map left 250 mnr endpoints at -0.01/-0.02 (sr_a); 0 VIOLATED with this (sr_c)
+group_path -name g_mnr -critical_range 0.25 -to [get_cells -quiet -hierarchical mnr_reg*] ;# the sync-reset p/dn re-map left 250 mnr endpoints at -0.01/-0.02 (sr_a); 0 VIOLATED with this (sr_c)
 group_path -name g_tsR -critical_range 0.05 -to [get_cells -quiet -hierarchical tsR_reg*] ;# with clock gating g_tsR missed by -0.00x (host3 cg_c); 0 VIOLATED with this (cg_f)
 
+foreach _g {tpP bl st sL_r ia bcol pc} { group_path -name g_$_g -critical_range 0.4 -to [get_cells -quiet -hierarchical ${_g}_reg*] }
 # hand-instantiated ICGs of the latch file (RTL u_fcg): keep them, and time their ECK nets as ideal clock nets from the first compile
 set _fcg [get_cells -quiet -hierarchical *u_fcg*]
 if {[sizeof_collection $_fcg] > 0} {
     set_dont_touch $_fcg
     set_ideal_network [get_pins -of $_fcg -filter "lib_pin_name==ECK"]
 }
-# No ML -> FL false path (TA rule: no path exceptions). The latch D -> Q borrow paths are timed; r22_b_f re-timed
-# without the exception: 0 VIOLATED, 0 negative endpoints at 1.791.
-
 # [course template lines removed]
 set_max_area 0   ;# -0.4k alone; with autoungroup + extra area pass: -13.1k at 1.9 (fl_best)
 # [course template lines removed]
@@ -59,21 +62,32 @@ if {$FAST && $_wns0 < -0.20} {
 } else {
 compile_ultra -incremental ;# two incremental passes clean up the last few ps of slack (one pass leaves -0.01)
 compile_ultra -incremental
+compile_ultra -incremental
 optimize_netlist -area   ;# area recovery at unchanged timing: -20.3k on final-int2 at 2.0 (WNS 0.00, hold +0.07)
+compile_ultra -incremental
 compile_ultra -incremental
 optimize_netlist -area
 if {!$FAST} {
 compile_ultra -incremental
 compile_ultra -incremental
+compile_ultra -incremental
+compile_ultra -incremental
 set_critical_range 0.1 [current_design]
+compile_ultra -incremental
 compile_ultra -incremental
 compile_ultra -incremental ;# last pass leaves hold fixing in place
 }
 }
 
 # hold fix for the direct i_in_data -> in_d flops (set_fix_hold leaves them at -0.03): one buffer per D pin
-foreach_in_collection _p [get_pins -quiet {in_d_reg*/D ivR_reg/D}] { insert_buffer $_p BUFX2 }
+foreach_in_collection _p [get_pins -quiet {in_d_reg*/D}] { insert_buffer $_p BUFX2 }
+# ivR_reg/D (GPT27 3.4): buffer only when its hold is negative without it (it costs ivR -0.06 setup otherwise)
+if {[get_attribute [get_timing_paths -delay_type min -to ivR_reg/D] slack] < 0.0} { insert_buffer [get_pins ivR_reg/D] BUFX2; echo "NB ivR buffer inserted" }
 
+set_clock_uncertainty -setup 0.1 [get_clocks i_clk]
+if {[llength $_s1] > 0} { set_clock_uncertainty -setup 0.1 [get_pins $_s1] }
+# DC-only margins back to the TA 0.10 for the reports and write_sdc: the SEQGEN clocked_on pins have migrated to the mapped CK pins, so reset those by name too
+foreach _r {sL_r mnr} { set_clock_uncertainty -setup 0.1 [get_pins -quiet -hierarchical ${_r}_reg*/clocked_on]; set_clock_uncertainty -setup 0.1 [get_pins -quiet -hierarchical ${_r}_reg*/CK] }
 # [course template lines removed]
 report_timing -delay max -max_paths 4000 -nworst 1 -path_type end > "./Report/${DESIGN}_syn.endpoints"
 # [course template lines removed]
