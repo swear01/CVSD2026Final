@@ -1619,6 +1619,13 @@ module SCE (                // DO NOT modify interface
 `endif
     assign ckmask = ckv && dp_wr && !img_rd && (wra[2:0] == 3'd7);
     assign ckw    = {bs2[23], dirr[47:46] == 2'd2, oaccm[27:24], oaccm[19:16], oaccm[11:8], oaccm[3:0]};
+`ifdef LSK_CUTB   // cut (b): pass 22 (width 168) seeds the checkpoint through its dummy chunk-7 read (lanes 16..19 = cols 184..187), pass 23 may skip
+    wire   lkwin  = ((pp_w >= 8'd172) && (pp_w <= 8'd184)) || (p == 6'd22);   // p = upcoming pass - 1 at bt_done
+    wire   ckwin  = ((pp_w >= 8'd172) && (pp_w <= 8'd184)) || (p == 6'd21);
+`else
+    wire   lkwin  = (pp_w >= 8'd172) && (pp_w <= 8'd184);
+    wire   ckwin  = lkwin;
+`endif
     integer k9;
     always @(posedge i_clk) begin
         // data (no reset)
@@ -1637,7 +1644,7 @@ module SCE (                // DO NOT modify interface
         end else begin
             dmQ <= fv && lk && (fk == 3'd3);   dmA <= dmQ;   dmS <= dmA;   dmC <= dmS;   dmM <= dmC;
             rdp <= rdg;
-            lk_n <= ckv && !pp_wrn && (pp_w >= 8'd172) && (pp_w <= 8'd184) && !hl && (bqmin >= 5'd20) && !pn1;
+            lk_n <= ckv && !pp_wrn && lkwin && !hl && (bqmin >= 5'd20) && !pn1;
             if (so[S_DRN]) bqmin <= 5'd31; else if (so[S_BT] && bq < bqmin) bqmin <= bq;
             if (so[S_DRN]) bcl <= 1'b0; else bcl <= bclN;
             // checkpoint capture (non-skip capture pass) / write-out
@@ -1649,13 +1656,17 @@ module SCE (                // DO NOT modify interface
             // speculation checks
             if (lk && so[S_DP] && !pa && (tc[pins] < 8'd98 || tc[pins] == lastj + 8'd1)) rdo <= 1'b1;
             if (dmC && (ckR[16] ? (nR95 != ckR[31:17]) : (nR95 < ckR[31:17]))) rdo <= 1'b1;
+`ifdef LSK_HL4   // hold rule of the replay (lsk.py: older pending holes not in stored cols 0..3) instead of cols 0..95
+            if (!wrp && so[S_DP] && !pa && tc[pins] < 8'd4) hlD <= 1'b1;
+`else
             if (!wrp && so[S_DP] && !pa && tc[pins] < 8'd96) hlD <= 1'b1;
+`endif
             if (bt_done) begin
                 lk <= lkN;
 `ifdef LSK_CUTA   // cut (a): seed the checkpoint in pass 4 (p == 3 here), so pass 5 (width 184) can skip
-                ckpe <= !lkN && !pn1 && (pp_wrn ? (p == 6'd3) : ((pp_w >= 8'd172) && (pp_w <= 8'd184)));
+                ckpe <= !lkN && !pn1 && (pp_wrn ? (p == 6'd3) : ckwin);
 `else
-                ckpe <= !lkN && !pp_wrn && (pp_w >= 8'd172) && (pp_w <= 8'd184) && !pn1;
+                ckpe <= !lkN && !pp_wrn && ckwin && !pn1;
 `endif
                 hl <= wrp ? 1'b0 : (hl | hlD);   hlD <= 1'b0;
                 ckbad <= 1'b0;
