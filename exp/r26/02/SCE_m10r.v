@@ -748,7 +748,7 @@ module SCE (                // DO NOT modify interface
             si <= 8'd0; t <= 5'd0; isw <= 1'b0;
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
-            bm <= {MW{1'b1}}; rty <= 1'b0; r15 <= 1'b0;
+            bm <= {MW{1'b1}}; rty <= 1'b0; r15 <= 1'b0; im <= 5'd0; km <= 3'd0; cmn <= 8'd0; dm <= 2'd0;   // an all-saturated first pass never fires upd: the (discarded) BT seed must not be X
             rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; frl_q <= 1'b0; frm_r <= 1'b0; frm_oh <= 7'd0; ifl <= 3'd0; tpo <= 6'd0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
