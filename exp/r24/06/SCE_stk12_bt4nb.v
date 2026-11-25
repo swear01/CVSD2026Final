@@ -109,7 +109,7 @@ module SCE (                // DO NOT modify interface
     reg  [31:0] pqo;            // image banks 20..23 Q (overflow bits)
 `endif
     reg  [31:0] pd;             // pointer write data: one quarter byte per macro
-    reg  [31:0] oacc, orec;     // overflow bits of the quarter code: [8 bank + k], of the row being written / of the last finished row
+    reg  [31:0] oacc, orec, oaccm;    // overflow bits of the quarter code: [8 bank + k], of the row being written / of the last finished row
     reg         s3l;            // s3k == lastk, registered off the lastk fanout
     reg  [6:0]  ovrow;          // image row that orec goes to (chunk 7, banks 20..23)
     reg         orv;            // orec waiting for a free cycle of banks 20..23
@@ -328,7 +328,7 @@ module SCE (                // DO NOT modify interface
         iwen[4] <= o_wen; for (ig = 0; ig < 4; ig = ig + 1) ia[4 + ig] <= oa[ig];
 `endif
         in_dd <= in_d;   finD <= finR[5:0];
-        ovw_r <= ovf_go;   if (ovf_go) od_r <= orec;      // orec write: D of banks 20..23 in the cycle its registered pins act
+        ovw_r <= ovf_go;   if (ovf_go) od_r <= orv ? orec : oaccm;      // orec write (or the finishing row's, bypassed in its orl cycle): D of banks 20..23 in the cycle its registered pins act
         iqr  <= iq;   k7p2d <= k7p2;   // raw capture (the mask sits after the flop, off the SRAM Q path)
     end
 
@@ -512,7 +512,6 @@ module SCE (                // DO NOT modify interface
     always @* for (pe = 0; pe < 12; pe = pe + 1) pk[3*pe +: 3] = penc(dirr[4*pe +: 2], dirr[4*pe + 2 +: 2]);
     wire        pwr    = s3v && (s3row != 7'd127);                 // pointer write (row 127 is not stored)
     wire        orl    = pwr && s3l;                    // the row's last write: its overflow bits are complete
-    reg  [31:0] oaccm;
     reg  [1:0]  wiq [0:3];                  // quarter of the row macro / bank pg takes: (pg - 1 - j) % 4
     integer     ob;
     always @* begin
@@ -524,7 +523,7 @@ module SCE (                // DO NOT modify interface
     end
 
     always @* begin                         // image banks 20..23: backtrace overflow read / orec write / like the other banks
-        ovf_go = orv && !bt && (icen_c[23:20] == 4'hF || (!finR[6] && !wx && img_rd && rd_k == hk) ||
+        ovf_go = (orv || orl) && !bt && (icen_c[23:20] == 4'hF || (!finR[6] && !wx && img_rd && rd_k == hk) ||
                                (!finR[6] && !img_rd && dp_wr && (wra[2:0] == 3'd7 || (wx && wra[2:0] == 3'd6))));
         o_cen  = (dp_wr && !img_rd && !finR[6] && (wra[2:0] == 3'd7 || (wx && wra[2:0] == 3'd6))) ? 4'hF : icen_c[23:20];
         o_wen  = iwen_c;
@@ -534,7 +533,7 @@ module SCE (                // DO NOT modify interface
             for (ob = 0; ob < 4; ob = ob + 1) oa[ob] = {bgrp[ob], bjr[ob], 3'd7};
         end else if (ovf_go) begin
             o_cen = 4'h0; o_wen = 1'b0;
-            for (ob = 0; ob < 4; ob = ob + 1) oa[ob] = {ovrow, 3'd7};
+            for (ob = 0; ob < 4; ob = ob + 1) oa[ob] = {orv ? ovrow : s3rm, 3'd7};
         end
     end
 
@@ -835,7 +834,7 @@ module SCE (                // DO NOT modify interface
     reg [7:0] seam_q;           // i_seam_num registered at the port
     integer jc;
     always @(posedge i_clk) begin rq_c <= i_rst; rq_s <= i_rst; rq_k <= i_rst; end
-    always @(posedge i_clk) orv <= rq_s ? 1'b0 : orl || (orv && !ovf_go);   // orec pending (see back-pointer SRAM)
+    always @(posedge i_clk) orv <= rq_s ? 1'b0 : (orl && (orv || !ovf_go)) || (orv && !ovf_go);   // orec pending (see back-pointer SRAM); a free bank cycle in the orl cycle itself writes the row directly (BT4 needs every row's overflow bits)
 
     // ------------------------------------------------------------------ control
     always @(posedge i_clk) begin
