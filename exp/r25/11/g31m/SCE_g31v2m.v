@@ -573,8 +573,8 @@ module SCE (                // DO NOT modify interface
     assign      os3_d = orec;
     // Complete BT request tuples (GPT31-1), each from registers only: pair, half, next ra/iss/tl, CEN, stripe eligibility
     // (slg: pair below 61 reads stripes), stripe bank addresses/rows and the bank 20..23 addresses; q = half[0].
-    localparam TW = 93;
-    function [TW-1:0] btc;
+    localparam BTW = 93;
+    function [BTW-1:0] btc;
         input [5:0] pr, pr1; input [3:0] hf; input [5:0] rn; input isn, lon, isc, q, s61, s62, sp;
         reg [6:0] ow, ow2, o1, o21; reg sl; reg [9:0] sa, sa2;
         begin
@@ -586,12 +586,12 @@ module SCE (                // DO NOT modify interface
     endfunction
     wire [5:0]  ra1     = ra + 6'd1;
     wire [3:0]  bhm1    = bh - 4'd1, bhp1 = bh + 4'd1;
-    wire [TW-1:0] tS  = btc(ra,    ra1,   bh,   ra - 6'd1, ra != 6'd0,   1'b0, iss,  bh[0],  ra < 6'd61, ra1 < 6'd62, stp);
-    wire [TW-1:0] tUL = btc(tp3,   tp3p1, bhm1, tp3m1,     !tz3,         1'b1, 1'b1, !bh[0], tp3_lt61,   tp3p1_lt62,  stp);
-    wire [TW-1:0] tUR = btc(tp3,   tp3p1, bhp1, tp3m1,     !tz3,         1'b1, 1'b1, !bh[0], tp3_lt61,   tp3p1_lt62,  stp);
-    wire [TW-1:0] tLL = btc(tp3m1, tp3,   bhm1, tp3m2,     tp3 != 6'd1,  1'b0, 1'b1, !bh[0], tp3m1_lt61, tp3_lt62,    stp);
-    wire [TW-1:0] tLR = btc(tp3m1, tp3,   bhp1, tp3m2,     tp3 != 6'd1,  1'b0, 1'b1, !bh[0], tp3m1_lt61, tp3_lt62,    stp);
-    wire [TW-1:0] tq  = ({TW{sS}} & tS) | ({TW{sUL}} & tUL) | ({TW{sUR}} & tUR) | ({TW{sLL}} & tLL) | ({TW{sLR}} & tLR);
+    wire [BTW-1:0] tS  = btc(ra,    ra1,   bh,   ra - 6'd1, ra != 6'd0,   1'b0, iss,  bh[0],  ra < 6'd61, ra1 < 6'd62, stp);
+    wire [BTW-1:0] tUL = btc(tp3,   tp3p1, bhm1, tp3m1,     !tz3,         1'b1, 1'b1, !bh[0], tp3_lt61,   tp3p1_lt62,  stp);
+    wire [BTW-1:0] tUR = btc(tp3,   tp3p1, bhp1, tp3m1,     !tz3,         1'b1, 1'b1, !bh[0], tp3_lt61,   tp3p1_lt62,  stp);
+    wire [BTW-1:0] tLL = btc(tp3m1, tp3,   bhm1, tp3m2,     tp3 != 6'd1,  1'b0, 1'b1, !bh[0], tp3m1_lt61, tp3_lt62,    stp);
+    wire [BTW-1:0] tLR = btc(tp3m1, tp3,   bhp1, tp3m2,     tp3 != 6'd1,  1'b0, 1'b1, !bh[0], tp3m1_lt61, tp3_lt62,    stp);
+    wire [BTW-1:0] tq  = ({BTW{sS}} & tS) | ({BTW{sUL}} & tUL) | ({BTW{sUR}} & tUR) | ({BTW{sLL}} & tLL) | ({BTW{sLR}} & tLR);
     wire [6:0]  orow_i, orow_i2;   wire [9:0] oa_i, oa2_i;   wire isc_i, q_i;
     assign {pair_i, half_i, ra_i, iss_i, lo_i, isc_i, slg, sba, sba2, sbl, sbl2, oa_i, oa2_i, q_i, orow_i, orow_i2, oi1, oi21} = tq;
     assign issue = bt && isc_i;
