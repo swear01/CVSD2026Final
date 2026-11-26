@@ -132,8 +132,18 @@ module SCE (                // DO NOT modify interface
                                 // legal and dRL <= 255, so M <= 255 r and every candidate <= 32,640 < 15'h7fff
     reg  [14:0] msave;
     // left-skip (Fable F3 V2): skip chunks 0..2 (cols 0..71 + dummy chunk 3) in passes whose new seam stays right of column 98
+`ifdef LSK_WRP
+    reg         hw, hwD, skt1, tz0, tz1, dmW;   reg [6:0] dmRq, dmRa, dmRs, dmRw;   wire dmy_n;
+`endif
     reg         lk, lk_n, skt, dmQ, dmA, dmS, dmC, dmM, ckhv, ckgr, ckpe, bcl, ckv, ckc, ckbad, rdo, rdp, hl, hlD, iwen16_r;
     reg  [4:0]  bqmin;
+`ifdef LSK_TQ
+    reg         bqlo, rdoT, rdoM;
+    reg  [7:0]  lj1;
+`define RDO (rdo | rdoT | rdoM)
+`else
+`define RDO rdo
+`endif
     reg  [14:0] mprev, nR95;
     reg  [31:0] ckq, ckR;
     reg  [6:0]  ckrw, ckRr;
@@ -676,7 +686,18 @@ module SCE (                // DO NOT modify interface
             for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = mwn[f1] | ({MW{tpP[7*(f1 / 4) + f0]}} & FL[24*f0 + f1]);
             mwn[24] = mwn[24] | ({MW{tpP[42 + f0]}} & FL[24*f0]);
         end
+`ifdef LSK_TQ   // tpP is all 0 while skt (and tpP[48:42] while skt1): OR terms instead of a mux in front of mwr
+        for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = mwn[f1] | ({MW{skt}} & ML[f1]);
+        mwn[24] = mwn[24] | ({MW{skt}} & bs2[0]);
+`ifdef LSK_WRP
+        mwn[24] = mwn[24] | ({MW{skt1}} & ML[0]);
+`endif
+`elsif LSK_WRP
+        if (skt) begin for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = ML[f1]; mwn[24] = bs2[0]; end   // left-skip: tap 0 (entry 0 = ML)
+        if (skt1) mwn[24] = ML[0];                                                                   // left-skip: tap 1, lane 24 = entry 0
+`else
         if (skt) begin for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = ML[f1]; mwn[24] = bs2[0]; end   // left-skip: 5-cycle slot
+`endif
     end
 
     // ------------------------------------------------------------------ DP stage 2b: min / direction (s2, M push), dirr (s3)
@@ -909,7 +930,11 @@ module SCE (                // DO NOT modify interface
             wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
             orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
             bm <= 15'h7FFF;
-            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; frl_q <= 1'b0; frm_r <= 1'b0; frm_oh <= 7'd0; ifl <= 3'd0; tpo <= 6'd0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; in_v <= 1'b0;
+            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; frl_q <= 1'b0; frm_r <= 1'b0; frm_oh <= 7'd0; ifl <= 3'd0; tpo <= 6'd0;
+`ifdef LSK_WRP
+            tz0 <= 1'b0; tz1 <= 1'b0;
+`endif
+            q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
             frl_q <= rdv_p2 && (rdk_p2 == lastk) && (nR == nC);
@@ -917,7 +942,13 @@ module SCE (                // DO NOT modify interface
             for (kq = 0; kq < 7; kq = kq + 1) frm_oh[kq] <= rdv_p1 && (rdk_p1 == kq + 1) && !(lk && rdk_p1 == 3'd3);
             q0v   <= fd;
             ifl   <= {2'd0, fd} + {2'd0, q0v} + {2'd0, qav} + {2'd0, s1v};
+`ifdef LSK_WRP
+            // lk: chunks 4..lastk are the real fires of a row; the dummy chunk-3 fire reads lane 24 = M(i-1, 96) = previous row's chunk 4, one entry deeper
+            tap_e = (lk ? lastk - 3'd3 : nC[2:0]) - 3'd1 - ({2'd0, fd} + {2'd0, q0v} + {2'd0, qav} + {2'd0, s1v}) + {2'd0, dmy_n};
+            tz0 <= lk && tap_e == 3'd0;   tz1 <= lk && tap_e == 3'd1;
+`else
             tap_e = nC[2:0] - 3'd1 - ({2'd0, fd} + {2'd0, q0v} + {2'd0, qav} + {2'd0, s1v});
+`endif
             for (kq = 2; kq < 8; kq = kq + 1) tpo[kq] <= tap_e == kq;
             qav   <= q0v;
             s1v   <= qav;
@@ -963,10 +994,16 @@ module SCE (                // DO NOT modify interface
                 end
                 S_DRN: begin
                     if (dn == DN) begin
-                        if (rdo) begin st <= S_DP; si <= 8'd1; t <= 5'd0; bm <= 15'h7FFF; end   // left-skip redo
+                        if (`RDO) begin st <= S_DP; si <= 8'd1; t <= 5'd0; bm <= 15'h7FFF; end   // left-skip redo
                         else begin st <= S_BT; iss <= 1'b1; ra <= 5'd31; ent <= 2'd1; end
                     end
-                    if (rdo) pins <= pend - 1'b1;
+                    if (`RDO) pins <= pend - 1'b1;
+`ifdef LSK_WRP
+                    if (`RDO && wrp) begin   // wrp skip redo: compaction is done, so 0 pending seams on width wdp
+                        pins <= {PW{1'b0}};
+                        if (dn == DN) begin wrp <= 1'b0; w_img <= wdp; pend <= {PW{1'b0}}; wx <= 1'b0; end
+                    end
+`endif
                 end
                 S_BT: begin
 `ifdef SCE_DBG
@@ -1020,9 +1057,15 @@ module SCE (                // DO NOT modify interface
         for (mq = 0; mq < 49; mq = mq + 1) begin
             tpS = 1'b0;
             for (mt = 2; mt < 8; mt = mt + 1) tpS = tpS | (tpo[mt] && pc[(mq % 7 + mt - (mq / 7 == 6 ? 1 : 0)) % 7]);
+`ifdef LSK_WRP
+            tpP[mq] <= (frw != 7'd1) && (tpS || (tz1 && mq / 7 < 6 && pc[(mq % 7 + 1) % 7]));   // tap 1: FL entry 1 (lanes 0..23)
+        end
+        skt <= lk && (frw != 7'd1) && tz0;   skt1 <= lk && (frw != 7'd1) && tz1;
+`else
             tpP[mq] <= (frw != 7'd1) && tpS && !lk;
         end
         skt <= lk && (frw != 7'd1);
+`endif
         s1k   <= qak;
         s1row <= qarow;
         s2k   <= s1k;
@@ -1035,7 +1078,7 @@ module SCE (                // DO NOT modify interface
         tg2 <= tg1;  te2 <= te1;
         tgx <= tg2;  tex <= te2;
         tg3 <= tgx;  te3 <= tex;
-        if (st == S_DRN && !rdo) begin      // row 127's argmin, stepped to row 126 by its direction (d127)
+        if (st == S_DRN && !`RDO) begin      // row 127's argmin, stepped to row 126 by its direction (d127)
             bq   <= (d127 == 2'd1 && l127[0]) ? q127 - 5'd1 : (d127 == 2'd2 && l127[5]) ? q127 + 5'd1 : q127;
             bl   <= (d127 == 2'd1) ? {l127[0], l127[5:1]} : (d127 == 2'd2) ? {l127[4:0], l127[5]} : l127;
             bcol <= (d127 == 2'd1) ? c127 - 8'd1 : (d127 == 2'd2) ? c127 + 8'd1 : c127;
@@ -1091,7 +1134,7 @@ module SCE (                // DO NOT modify interface
             end
             S_DP:   begin t_n = slot_end ? 5'd0 : t + 5'd1; if (slot_end) begin si_n = si + 8'd1; if (last_slot) st_n = S_ARG; end end
             S_ARG:  st_n = S_DRN;
-            S_DRN:  if (dn == DN) begin if (rdo) begin st_n = S_DP; si_n = 8'd1; t_n = 5'd0; end else st_n = S_BT; end
+            S_DRN:  if (dn == DN) begin if (`RDO) begin st_n = S_DP; si_n = 8'd1; t_n = 5'd0; end else st_n = S_BT; end
             S_BT:   if (bt_done) begin st_n = pn1 ? S_PREP : S_DP; si_n = {7'd0, skp}; t_n = 5'd0; end
             S_OUT: begin
                 if (o_go) begin rb_n = 1'b1; rt_n = 4'd0; end
@@ -1222,6 +1265,9 @@ module SCE (                // DO NOT modify interface
     end
     wire       fire_n = frm_n || frl_n || fim_n || iswN;
     wire [2:0] fk_n   = frm_n ? rdk_p2 - 3'd1 : (fim_q && !frl_n) ? fic_n : lastk;
+`ifdef LSK_WRP
+    assign     dmy_n  = lk && (fk_n == 3'd3);
+`endif
     wire       fim_qA = fimA && so[S_IN], fim_qB = fimB && so[S_IN];                  // fim_q for in_v = 0 / 1
     wire [2:0] fk_nA  = frm_n ? rdk_p2 - 3'd1 : (fim_qA && !frl_n) ? ficA : lastk;   // fk_n for in_v = 0 / 1
     wire [2:0] fk_nB  = frm_n ? rdk_p2 - 3'd1 : (fim_qB && !frl_n) ? ficB : lastk;
@@ -1571,7 +1617,7 @@ module SCE (                // DO NOT modify interface
                 if (k1 < pend)
                     tc[k1] <= a126 ? tanc[k1] : tstep(a127 ? tanc[k1] : tc[k1], tsd[k1]);
             end
-        end else if (so[S_DRN] && rdo) begin
+        end else if (so[S_DRN] && `RDO) begin
             for (k1 = 0; k1 < NL; k1 = k1 + 1) th[k1] <= thS[k1];   // redo: th as the skip pass's pa found it
         end
         // remainders of the entry that will sit in T[127] after this edge (for the push re-encode)
@@ -1603,10 +1649,27 @@ module SCE (                // DO NOT modify interface
     // the R candidate of column 95 from the new M(i-1, 96)), checks it against the checkpoint and restores msave / oacc from it.
     // A failed check or a seam left of column 98 sets rdo: the pass is redone in full from S_DRN.
     // previous seam on the last column (model 'lastcol'): the skip pass would redo, so do not speculate
+`ifdef LSK_TQ
+    // bcol_n == lastj without the bcol_n adder/select: bcol_n is cq0 - 1 (xL), cq0 + 6 (xR) or cq0 + ck of lane cp's one-hot
+    // cB0[cp] (cq0 = 6 bq), and lastj = 6 ljq + ljr (registered once lastj settles), so every term is register-only
+    reg  [4:0] ljq;  reg [5:0] ljro;  reg ljr0, ljr5;  integer kbh;
+    always @(posedge i_clk) begin
+        ljq <= lastj / 8'd6;   ljr0 <= (lastj % 8'd6) == 8'd0;   ljr5 <= (lastj % 8'd6) == 8'd5;
+        for (kbh = 0; kbh < 6; kbh = kbh + 1) ljro[kbh] <= (lastj % 8'd6) == kbh;
+    end
+    reg    bhit;
+    always @* begin
+        bhit = 1'b0;
+        for (kbh = 0; kbh < 6; kbh = kbh + 1) bhit = bhit | (bl[kbh] && |(cB0[kbh] & ljro));
+        bhit = (bhit && bq == ljq) || (xL && ljr5 && bq == ljq + 5'd1) || (xR && ljr0 && bq + 5'd1 == ljq);
+    end
+    wire   bclN   = bcl || (so[S_BT] && (bcol == lastj || (dec && bhit)));
+`else
     wire   bclN   = bcl || (so[S_BT] && (bcol == lastj || (dec && bcol_n == lastj)));
+`endif
     wire   lkN    = lk_n && !bclN;
     assign lkL    = bt_done && lkN;
-    assign rdg    = so[S_DRN] && (dn == DN) && rdo;
+    assign rdg    = so[S_DRN] && (dn == DN) && `RDO;
 `ifdef LSK_CUTA
     // cut (a): pass 4 (write-back) seeds the checkpoint. Its chunk-7 image read carries real pixels in lanes 16..19 (width 188),
     // so it cannot be stolen; instead the next row's tail write lends banks 16..19 (cols 184..187, past width 184, garbage)
@@ -1638,14 +1701,42 @@ module SCE (                // DO NOT modify interface
             sbm <= upd ? ycv : bm;   sbi <= upd ? yci : im;   sbk <= upd ? yck : km;   sbc <= upd ? ycc : cmn;   sbd <= upd ? ycd : dm;
         end
         if (rq_c) begin
+`ifdef LSK_WRP
+            hw <= 1'b0; hwD <= 1'b0; dmW <= 1'b0;
+`endif
             lk <= 1'b0; lk_n <= 1'b0; dmQ <= 1'b0; dmA <= 1'b0; dmS <= 1'b0; dmC <= 1'b0; dmM <= 1'b0;
             ckhv <= 1'b0; ckpe <= 1'b0; ckv <= 1'b0; ckc <= 1'b0; ckbad <= 1'b0; rdo <= 1'b0; rdp <= 1'b0;
             hl <= 1'b0; hlD <= 1'b0; bqmin <= 5'd31; bcl <= 1'b0;
+`ifdef LSK_TQ
+            bqlo <= 1'b0; rdoT <= 1'b0; rdoM <= 1'b0;
+`endif
         end else begin
+`ifdef LSK_WRP
+            dmQ <= fv && lk && (fk == 3'd3) && (frw != 7'd0);   dmA <= dmQ;   dmS <= dmA;   dmM <= dmC;
+            dmRq <= frw;   dmRa <= dmRq;   dmRs <= dmRa;   if (dmS) dmRw <= dmRs;
+            // compare when ckR holds the same row's checkpoint word (fixed timing without write stalls)
+            dmC <= !pa && (dmS || dmW) && (((rdv_d && rdk_d == 3'd7) ? rdr_d : ckRr) == (dmS ? dmRs : dmRw));
+            dmW <= !pa && (dmS || dmW) && (((rdv_d && rdk_d == 3'd7) ? rdr_d : ckRr) != (dmS ? dmRs : dmRw));
+`else
             dmQ <= fv && lk && (fk == 3'd3);   dmA <= dmQ;   dmS <= dmA;   dmC <= dmS;   dmM <= dmC;
+`endif
             rdp <= rdg;
-            lk_n <= ckv && !pp_wrn && lkwin && !hl && (bqmin >= 5'd20) && !pn1;
+`ifdef LSK_WRP
+`define LKW (pp_wrn ? !(hw || hwD) : 1'b1)
+            if (!wrp && so[S_DP] && !pa && tc[pins] < 8'd97) hwD <= 1'b1;   // wrp skip: the group's pending seams stay at cols >= 97
+`ifdef LSK_FORCE_WRP_MISS
+            if (dmC && wrp && dmRw == 7'd64) rdo <= 1'b1;
+`endif
+`else
+`define LKW !pp_wrn
+`endif
+`ifdef LSK_TQ
+            lk_n <= ckv && `LKW && lkwin && !hl && !bqlo && !pn1;
+            if (so[S_DRN]) bqlo <= 1'b0; else if (so[S_BT] && (!bq[4] || !(bq[3] | bq[2]))) bqlo <= 1'b1;   // some bq < 20
+`else
+            lk_n <= ckv && `LKW && lkwin && !hl && (bqmin >= 5'd20) && !pn1;
             if (so[S_DRN]) bqmin <= 5'd31; else if (so[S_BT] && bq < bqmin) bqmin <= bq;
+`endif
             if (so[S_DRN]) bcl <= 1'b0; else bcl <= bclN;
             // checkpoint capture (non-skip capture pass) / write-out
             if (s3v && s3k == 3'd3 && ckpe) ckhv <= 1'b1; else if (ckg || ckt) ckhv <= 1'b0;
@@ -1654,8 +1745,15 @@ module SCE (                // DO NOT modify interface
             if (ckc && ckRr == ckrw && ckq != ckR) ckbad <= 1'b1;
             if (so[S_ARG]) ckv <= ckpe ? 1'b1 : lk ? ckv : (wrp && ckv) ? !ckbad : 1'b0;
             // speculation checks
+`ifdef LSK_TQ   // the two set conditions land in pulse flops; RDO = rdo | rdoT | rdoM is the old flop, cycle for cycle
+            rdoT <= lk && so[S_DP] && !pa && (tc[pins] < 8'd98 || tc[pins] == lj1) && !rdg;
+            rdoM <= dmC && (ckR[16] ? (nR95 != ckR[31:17]) : (nR95 < ckR[31:17])) && !rdg;
+            if (rdoT || rdoM) rdo <= 1'b1;
+            lj1 <= lastj + 8'd1;
+`else
             if (lk && so[S_DP] && !pa && (tc[pins] < 8'd98 || tc[pins] == lastj + 8'd1)) rdo <= 1'b1;
             if (dmC && (ckR[16] ? (nR95 != ckR[31:17]) : (nR95 < ckR[31:17]))) rdo <= 1'b1;
+`endif
 `ifdef LSK_HL4   // hold rule of the replay (lsk.py: older pending holes not in stored cols 0..3) instead of cols 0..95
             if (!wrp && so[S_DP] && !pa && tc[pins] < 8'd4) hlD <= 1'b1;
 `else
@@ -1673,6 +1771,9 @@ module SCE (                // DO NOT modify interface
                 ckpe <= !lkN && !pp_wrn && ckwin && !pn1;
 `endif
                 hl <= wrp ? 1'b0 : (hl | hlD);   hlD <= 1'b0;
+`ifdef LSK_WRP
+                hw <= wrp ? 1'b0 : (hw | hwD);   hwD <= 1'b0;
+`endif
                 ckbad <= 1'b0;
             end else if (rdg) begin
                 lk <= 1'b0; rdo <= 1'b0; ckpe <= 1'b1;
@@ -1684,7 +1785,22 @@ module SCE (                // DO NOT modify interface
         if (s3v && s3k == 3'd3 && ckpe && ckg) $display("LSK CK RACE @%0t", $time);
         if (wrp && ckhv && !ckt && s3v && s3k == 3'd3) $display("LSK CK LOST row %0d @%0t", ckrw, $time);   // a new capture before the old one went out
         if (lkL) $display("LSK skip p=%0d w=%0d @%0t", p, pp_w, $time);
-        if (rdg) $display("LSK REDO p=%0d @%0t", p, $time);
+`ifdef LSK_TQ
+        if (dec && bhit != (bcol_n == lastj)) $display("LSK BHIT MISMATCH bcol_n=%0d lastj=%0d @%0t", bcol_n, lastj, $time);
+        if (skt && |tpP) $display("LSK SKT TPP @%0t", $time);
+`ifdef LSK_WRP
+        if (skt1 && |tpP[48:42]) $display("LSK SKT TPP @%0t", $time);
+`endif
+`endif
+        if (rdg) $display("LSK REDO p=%0d wrp=%0d @%0t", p, wrp, $time);
+`ifdef LSK_WRP
+        if (lkL && pp_wrn) $display("LSK WRP skip p=%0d w=%0d @%0t", p, pp_w, $time);
+        if (lk && wrp && so[S_DP] && !pa && (tc[0] < 8'd97 || tc[1] < 8'd97 || tc[2] < 8'd97 || tc[3] < 8'd97 || th[0] < 8'd97))
+            $display("LSK WRP HOLE tc %0d %0d %0d %0d th0 %0d @%0t", tc[0], tc[1], tc[2], tc[3], th[0], $time);
+        if (dmS && dmW) $display("LSK DM OVERRUN row %0d @%0t", dmRs, $time);
+        if (dmW && !wrp) $display("LSK DM LATE row %0d @%0t", dmRw, $time);   // only write stalls may delay the witness
+        if (dmW && rdv_d && rdk_d == 3'd7 && rdr_d > dmRw) $display("LSK DM SKIPPED row %0d @%0t", dmRw, $time);
+`endif
         if (ckc && ckRr == ckrw && ckq != ckR) $display("LSK CKBAD row %0d @%0t", ckrw, $time);
         if (dmC && (ckR[16] ? (nR95 != ckR[31:17]) : (nR95 < ckR[31:17]))) $display("LSK MISS row %0d @%0t", ckRr, $time);
     end
@@ -1703,7 +1819,7 @@ module SCE (                // DO NOT modify interface
 `ifdef SCE_DBG
     // M loop check: every read must see the previous row's chunk k at the tap (and chunk k+1 next to it); the line carries row/chunk tags.
     // Argmin check: every row-127 chunk has been reduced (and none is still in flight) when S_DRN registers the result.
-    reg [6:0] lrow [0:7]; reg [2:0] lchk [0:7]; integer mk, tp, ntp;
+    reg [6:0] lrow [0:7]; reg [2:0] lchk [0:7]; integer mk, tp, ntp, tlk;
     reg [41:0] tpR;   // logical one-hot tap (the tpP before the slot mapping)
     always @(posedge i_clk) for (mk = 0; mk < 42; mk = mk + 1) tpR[mk] <= (frw != 7'd1) && (tap_n == mk % 6 + 2);
     // shadow shift line: mwn must equal the tpR-selected entries of a plain 8-entry shift register
@@ -1716,7 +1832,7 @@ module SCE (                // DO NOT modify interface
         for (sk = 0; sk < 25; sk = sk + 1) begin
             shx = {MW{1'b0}};
             for (sj = 0; sj < 6; sj = sj + 1) shx = shx | ({MW{tpR[6*(sk / 4) + sj]}} & (sk < 24 ? shd[24*(sj + 2) + sk] : shd[24*(sj + 1)]));
-            if (!skt && shx !== mwn[sk]) $display("M LATCH MISMATCH lane %0d @%0t", sk, $time);
+            if (!lk && shx !== mwn[sk]) $display("M LATCH MISMATCH lane %0d @%0t", sk, $time);
         end
     end
     reg [14:0] bs2_d [0:23];
@@ -1733,7 +1849,27 @@ module SCE (                // DO NOT modify interface
             (q0k < lastk && (lrow[tp - 1] != q0row - 7'd1 || lchk[tp - 1] != q0k + 3'd1))))
             $display("M HAZARD row %0d chunk %0d @%0t", q0row, q0k, $time);
         if (q0v && q0row == 7'd1 && tpR != 42'd0) $display("M HAZARD row 1 not zero @%0t", $time);
-        if (fd && tap_n >= 3'd2 && tpo != 6'd1 << (tap_n - 3'd2)) $display("M HAZARD tpo @%0t", $time);
+`ifdef LSK_WRP
+        // lk: entry tL = lastk - 4 - in flight holds the previous row's chunk q0k, lane 24 = chunk q0k + 1 (entry tL - 1, or bs2 at s3)
+        if (q0v && lk && q0row >= 7'd2) begin
+            tlk = lastk - 4 - qav - s1v - s2v - s3v;
+            if (!wrp && tlk != 0) $display("LSK M TAP %0d non-wrp @%0t", tlk, $time);
+            if (tlk < 0 || lrow[tlk] != q0row - 7'd1 || lchk[tlk] != q0k || (tlk == 0) != skt || (tlk == 1) != skt1 ||
+                (q0k < lastk && (tlk == 0 ? (!s3v || s3row != q0row - 7'd1 || s3k != q0k + 3'd1) : (lrow[tlk - 1] != q0row - 7'd1 || lchk[tlk - 1] != q0k + 3'd1))))
+                $display("LSK M HAZARD tap %0d row %0d chunk %0d @%0t", tlk, q0row, q0k, $time);
+            for (sk = 0; sk < 24; sk = sk + 1) if (mwn[sk] !== shd[24*tlk + sk]) $display("LSK M MISMATCH lane %0d tap %0d @%0t", sk, tlk, $time);
+            if (q0k < lastk && mwn[24] !== (tlk == 0 ? bs2[0] : shd[24*(tlk - 1)])) $display("LSK M MISMATCH lane 24 tap %0d @%0t", tlk, $time);
+        end
+        // dummy chunk 3 (dmQ = its q0 slot): lane 24 = previous row's chunk 4, at s3 (bs2) or entry lastk - 4 - in flight
+        if (dmQ && q0row >= 7'd2) begin   // row 1 reads the boundary row 0
+            tlk = lastk - 4 - qav - s1v - s2v - s3v;
+            if (tlk < 0 ? (!s3v || s3row != q0row - 7'd1 || s3k != 3'd4 || mwn[24] !== bs2[0])
+                        : (lrow[tlk] != q0row - 7'd1 || lchk[tlk] != 3'd4 || mwn[24] !== shd[24*tlk]))
+                $display("LSK M DUMMY tap %0d row %0d @%0t", tlk, q0row, $time);
+            if (!wrp && tlk >= 0) $display("LSK M DUMMY TAP %0d non-wrp @%0t", tlk, $time);
+        end
+`endif
+        if (fd && !lk && tap_n >= 3'd2 && tpo != 6'd1 << (tap_n - 3'd2)) $display("M HAZARD tpo @%0t", $time);
         // bm / c0l must be final in DN (both registered from the last update one cycle earlier)
         if (st == S_DRN && dn >= DN && (bvp != 4'd0 || gm || q0v || qav || s1v || s2v || s3v)) $display("M HAZARD argmin @%0t", $time);
         if (bvp[0] && (ML[0] != bs2_d[0] || ML[23] != bs2_d[23])) $display("M HAZARD v1 @%0t", $time);
