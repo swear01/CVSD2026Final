@@ -79,7 +79,7 @@ module SCE (                // DO NOT modify interface
     reg         rbusy, rowin, cur_vld;  // S_OUT: read burst / next row's chunk 0 is in prv / a row is in the gearbox
     // GPT30-2.1 seam store (ov5 backtrace): row r's column in bank r % 4 of {r / 4, 2'b00, 3'd7}
     reg         sb_v, sb_d;   reg [7:0] sb_c, sb_s;   reg [1:0] sb_te;   reg [4:0] sb_g;   // registered dec
-    reg  [7:0]  gb [0:3], gn [0:3], gc;   reg [3:0] go;   integer sj;                                         // group row columns
+    reg  [7:0]  gb [0:3], gn [0:3], gc;   reg [3:0] go, gmi, gmd;   reg [2:0] gpi, gpd;   integer sj, sr;                                         // group row columns
     reg         svq, svw, btd1;   reg [31:0] svqd, svd;   reg [4:0] svqa;                     // queued / issued group write
     reg         sv_rd, sreq, sx1, sx2, sx3;   reg [1:0] srp1, srp2, srp3;
     reg  [7:0]  osn, oq;                    // osn: skipped column of the next row (side read) / oq: wout - skipped column of this row
@@ -775,9 +775,14 @@ module SCE (                // DO NOT modify interface
     wire [5:0]  l127 = c0l ? 6'd1 : 6'd1 << (im % 5'd6);
     wire [7:0]  c127 = c0l ? 8'd0 : cmn;
     always @* begin                         // rows 4g + te .. 4g: column one row up, stepped by the row's BP (L: -1, R: +1)
-        go = 4'd0;                          // parallel form: gn[sj] = sb_c + (signed sum of the steps of rows 3 .. sj)
-        for (sj = 3; sj >= 0; sj = sj - 1) begin
-            if (sj <= sb_te) go = (sb_s[2*sj +: 2] == 2'd1) ? go - 4'd1 : (sb_s[2*sj +: 2] == 2'd2) ? go + 4'd1 : go;
+        for (sj = 0; sj < 4; sj = sj + 1) begin   // masked steps: +1 (R) / -1 (L) of row sj
+            gmi[sj] = (sj <= sb_te) && (sb_s[2*sj +: 2] == 2'd2);
+            gmd[sj] = (sj <= sb_te) && (sb_s[2*sj +: 2] == 2'd1);
+        end
+        for (sj = 0; sj < 4; sj = sj + 1) begin   // parallel: gn[sj] = sb_c + (steps of rows 3 .. sj), counted, not chained
+            gpi = 3'd0; gpd = 3'd0;
+            for (sr = sj; sr < 4; sr = sr + 1) begin gpi = gpi + {2'd0, gmi[sr]}; gpd = gpd + {2'd0, gmd[sr]}; end
+            go = {1'b0, gpi} - {1'b0, gpd};
             gn[sj] = (sj <= sb_te) ? sb_c + {{4{go[3]}}, go} : gb[sj];
         end
     end
