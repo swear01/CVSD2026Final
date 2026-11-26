@@ -78,12 +78,12 @@ module SCE (                // DO NOT modify interface
     reg  [7:0]  orow;
     reg         rbusy, rowin, cur_vld;  // S_OUT: read burst / next row's chunk 0 is in prv / a row is in the gearbox
     // GPT30-2.1 seam store (ov5 backtrace): row r's column in bank r % 4 of {r / 4, 2'b00, 3'd7}
-    reg         sb_v, sb_d;   reg [7:0] sb_c, sb_s;   reg [1:0] sb_te;   reg [4:0] sb_g;   // registered dec
-    reg  [7:0]  gb [0:3], gn [0:3], gc;   reg [3:0] go, gmi, gmd;   reg [2:0] gpi, gpd;   integer sj, sr;                                         // group row columns
+    reg         sb_v, sb_d;   reg [7:0] sb_c;   reg [3:0] sb_i, sb_k;   reg [1:0] sb_te;   reg [4:0] sb_g;   // registered dec
+    reg  [7:0]  gb [0:3], gn [0:3], gc;   reg [3:0] go;   reg [2:0] gpi, gpd;   reg [7:0] gcs [0:8];   integer sj, sr;                                         // group row columns
     reg         svq, svw, btd1;   reg [31:0] svqd, svd;   reg [4:0] svqa;                     // queued / issued group write
     reg         sv_rd, sreq, sx1, sx2, sx3;   reg [1:0] srp1, srp2, srp3;
     reg  [7:0]  osn, oq;                    // osn: skipped column of the next row (side read) / oq: wout - skipped column of this row
-    reg  signed [8:0] ds, ds_n;   reg [3:0] skm, sko;   reg [7:0] osn_n;   integer skx, skc;   // ds = rem - oq; skm[x] = (rem <= oq + x), registered ahead of the gearbox
+    reg  signed [8:0] ds, ds_n;   reg [3:0] skm, sko, skq;   reg [7:0] osn_n;   integer skx, skc;   // ds = rem - oq; skm[x] = (rem <= oq + x), registered ahead of the gearbox
     reg  [3:0]  rt;
     reg  [7:0]  rem;
     reg  [7:0]  wout;           // output width (wdp, less the skipped seam when osk)
@@ -775,19 +775,17 @@ module SCE (                // DO NOT modify interface
     wire [5:0]  l127 = c0l ? 6'd1 : 6'd1 << (im % 5'd6);
     wire [7:0]  c127 = c0l ? 8'd0 : cmn;
     always @* begin                         // rows 4g + te .. 4g: column one row up, stepped by the row's BP (L: -1, R: +1)
-        for (sj = 0; sj < 4; sj = sj + 1) begin   // masked steps: +1 (R) / -1 (L) of row sj
-            gmi[sj] = (sj <= sb_te) && (sb_s[2*sj +: 2] == 2'd2);
-            gmd[sj] = (sj <= sb_te) && (sb_s[2*sj +: 2] == 2'd1);
-        end
+        for (sj = 0; sj < 9; sj = sj + 1) gcs[sj] = sb_c + sj - 4;   // carry-select: every column sb_c - 4 .. sb_c + 4, off registers
         for (sj = 0; sj < 4; sj = sj + 1) begin   // parallel: gn[sj] = sb_c + (steps of rows 3 .. sj), counted, not chained
             gpi = 3'd0; gpd = 3'd0;
-            for (sr = sj; sr < 4; sr = sr + 1) begin gpi = gpi + {2'd0, gmi[sr]}; gpd = gpd + {2'd0, gmd[sr]}; end
+            for (sr = sj; sr < 4; sr = sr + 1) begin gpi = gpi + {2'd0, sb_i[sr]}; gpd = gpd + {2'd0, sb_k[sr]}; end
             go = {1'b0, gpi} - {1'b0, gpd};
-            gn[sj] = (sj <= sb_te) ? sb_c + {{4{go[3]}}, go} : gb[sj];
+            gn[sj] = (sj <= sb_te) ? gcs[go + 4'd4] : gb[sj];
         end
     end
     always @(posedge i_clk) begin
-        sb_v <= dec && ov5;   sb_d <= !xin;   sb_c <= bcol;   sb_s <= {stp3, stp2, stp1, stp0};   sb_te <= te3;   sb_g <= tg3;
+        sb_v <= dec && ov5;   sb_d <= !xin;   sb_c <= bcol;   sb_i <= {stp3 == 2'd2 && te3 == 2'd3, stp2 == 2'd2 && te3[1], stp1 == 2'd2 && te3 != 2'd0, stp0 == 2'd2};   // masked steps of rows 3..0: +1 (R) / -1 (L)
+        sb_k <= {stp3 == 2'd1 && te3 == 2'd3, stp2 == 2'd1 && te3[1], stp1 == 2'd1 && te3 != 2'd0, stp0 == 2'd1};   sb_te <= te3;   sb_g <= tg3;
         if (st == S_DRN && ov5) begin gb[3] <= c127; gb[2] <= (d127 == 2'd1) ? c127 - 8'd1 : (d127 == 2'd2) ? c127 + 8'd1 : c127; end
         else if (sb_v) for (sj = 0; sj < 4; sj = sj + 1) gb[sj] <= gn[sj];
         svq <= sb_v && sb_d;   svqa <= sb_g;   svqd <= {gn[3], gn[2], gn[1], gn[0]};
@@ -800,6 +798,12 @@ module SCE (                // DO NOT modify interface
         if (btd1) osn_n = bcol;
         else if (sx3) case (srp3) 2'd0: osn_n = iqr[7:0]; 2'd1: osn_n = iqr[15:8]; 2'd2: osn_n = iqr[23:16]; default: osn_n = iqr[31:24]; endcase
         ds_n = ds;
+        for (skx = 0; skx < 4; skx = skx + 1) skq[skx] = ds <= skx;   // skq[x] = (ds_n <= x), each source compared by itself
+        if (st == S_OUT) begin
+            if (!cur_vld) begin if (rowin) for (skx = 0; skx < 4; skx = skx + 1) skq[skx] = {1'b0, osn} <= skx; end
+            else if (rem >= 8'd4) for (skx = 0; skx < 4; skx = skx + 1) skq[skx] = ds <= skx + 4;
+            else if (rowin) for (skx = 0; skx < 4; skx = skx + 1) skq[skx] = {2'd0, osn} + rem[1:0] <= skx + 4;
+        end
         if (st == S_OUT) begin
             if (!cur_vld) begin if (rowin) ds_n = {1'b0, osn}; end
             else if (rem >= 8'd4) ds_n = ds - 9'sd4;
@@ -1167,7 +1171,7 @@ module SCE (                // DO NOT modify interface
         osn <= osn_n;                                                          // row 0's skipped column (bcol after bt_done) / side read
         if (st == S_OUT && rowin && (!cur_vld || rem < 8'd4)) oq <= wout - osn;
         ds <= ds_n;                          // ds tracks rem - oq through rem's S_OUT updates
-        for (skx = 0; skx < 4; skx = skx + 1) begin skm[skx] <= osk && ds_n <= skx; sko[skx] <= osk && skx >= osn_n; end
+        for (skx = 0; skx < 4; skx = skx + 1) begin skm[skx] <= osk && skq[skx]; sko[skx] <= osk && skx >= osn_n; end
         if (st == S_PREP) sreq <= 1'b0;
         else if (sv_rd) sreq <= 1'b0;
         else if (st == S_OUT && rowin && (!cur_vld || rem < 8'd4)) sreq <= 1'b1;
