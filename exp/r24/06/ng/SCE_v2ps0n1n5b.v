@@ -1471,8 +1471,8 @@ module SCE (                // DO NOT modify interface
         bvp <= rqx[5] ? 4'd0 : {bvp[2:0], s3v && s3row == 7'd127}; bkp[0] <= s3k; for (j0 = 1; j0 < 4; j0 = j0 + 1) bkp[j0] <= bkp[j0 - 1];
         ycv <= yv; yci <= yi; ycd <= yd; yck <= bkp[3]; ycc <= {bkp[3], 4'd0} + {1'b0, bkp[3], 3'd0} + {3'd0, yi};
         gm <= !rqx[5] && bvp[3];
-        // upd one cycle ahead: ycv_n = yv, gm_n as above, bm_n = 7FFF (rq_c / S_IN load) : upd ? ycv : bm (no compare in front of bm)
-        upd <= !rqx[5] && bvp[3] && ((rq_c || (st == S_IN && in_v)) ? !(&yv) : upd ? (yv < ycv) : (yv < bm));
+        // upd one cycle ahead: ycv_n = yv, gm_n as above, bm_n = 7FFF (rq_c / S_BT bt_done load) : upd ? ycv : bm (no compare in front of bm)
+        upd <= !rqx[5] && bvp[3] && ((rq_c || (st == S_BT && bt_done)) ? !(&yv) : upd ? (yv < ycv) : (yv < bm));
         p0xd <= p0x; dirq <= dirr;
         if (p0xd) begin c0v <= cs0; c0d <= ltrr[0] ? 2'd2 : ltlr[0] ? 2'd1 : 2'd0; end
         c0s  <= c0v + {7'd0, cz};   plq <= plq_n;
