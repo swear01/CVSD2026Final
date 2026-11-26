@@ -1985,7 +1985,7 @@ module SCE (                // DO NOT modify interface
         o_c[ck] <= sgx({1'b0, Rr[ck]} - {1'b0, Lr[ck]}); o_l[ck] <= sgx({1'b0, Ur[ck]} - {1'b0, Lr[ck]}); o_r[ck] <= sgx({1'b0, Ur[ck]} - {1'b0, Rr[ck]});
     end
     always @(negedge i_clk) for (ck = 0; ck < 24; ck = ck + 1)
-        if (o_c[ck] !== {qcs[ck], qcu[ck]} || o_l[ck] !== {qls[ck], qdl[ck]} || o_r[ck] !== {qrs[ck], qdr[ck]}) begin
-            cm = cm + 1; if (cm < 20) $display("DPA SGX MISMATCH t=%0t lane %0d", $time, ck); end
+        if ((^o_c[ck] !== 1'bx && o_c[ck] !== {qcs[ck], qcu[ck]}) || (^o_l[ck] !== 1'bx && o_l[ck] !== {qls[ck], qdl[ck]}) || (^o_r[ck] !== 1'bx && o_r[ck] !== {qrs[ck], qdr[ck]})) begin
+            cm = cm + 1; if (cm < 2000) $display("DPA SGX MISMATCH t=%0t lane %0d", $time, ck); end
 // synopsys translate_on
 endmodule

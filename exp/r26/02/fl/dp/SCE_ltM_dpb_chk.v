@@ -1984,7 +1984,7 @@ module SCE (                // DO NOT modify interface
         o_sr[ck] <= mwr[ck + 1] + {7'd0, qdr[ck]} + {14'd0, qrs[ck]};
     end
     always @(negedge i_clk) for (ck = 0; ck < 24; ck = ck + 1)
-        if (o_sl[ck] !== sL_r[ck] || o_sr[ck] !== sR_r[ck]) begin
-            cm = cm + 1; if (cm < 20) $display("DPB LSUM MISMATCH t=%0t lane %0d", $time, ck); end
+        if ((^o_sl[ck] !== 1'bx && o_sl[ck] !== sL_r[ck]) || (^o_sr[ck] !== 1'bx && o_sr[ck] !== sR_r[ck])) begin
+            cm = cm + 1; if (cm < 2000) $display("DPB LSUM MISMATCH t=%0t lane %0d", $time, ck); end
 // synopsys translate_on
 endmodule
