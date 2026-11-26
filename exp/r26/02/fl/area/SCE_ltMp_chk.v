@@ -1973,28 +1973,53 @@ module SCE (                // DO NOT modify interface
         end
     endgenerate
     // synopsys translate_off
-    // shadow of the old flop file; a read of a byte that differs is legal only as the U of a pad lane in a chunk-lastk fire
-    reg  [7:0] prs [0:191], pws;
-    integer    pj, pe, pnt = 0, pnu = 0, pni = 0;
+    // shadow of the old flop file. DP side: a U read of a differing byte is legal only on a pad lane of a chunk-lastk fire.
+    // S_OUT side: a shadow gearbox (oC/oR/od from the shadow file) must emit the same od on every o_out_valid cycle.
+    reg  [7:0] prs [0:191], pws [0:23], sOC [0:3], sOR [0:3], sOP [0:3], smb;
+    reg  [31:0] sod, sow, smix;
+    integer    pj, pe, pnt = 0, pnu = 0, pno = 0, pnd = 0, pnv = 0;
     always @(posedge i_clk) for (pj = 0; pj < 192; pj = pj + 1) if (cpR[pj / 8]) prs[pj] <= cw[pj % 24 + 1];
-    always @(negedge i_clk) begin
+    always @* begin
         for (pj = 0; pj < 24; pj = pj + 1) begin
-            pws = 8'd0;
-            for (pe = 0; pe < 8; pe = pe + 1) pws = pws | ({8{tsR[7*pe + pj / 4]}} & prs[24*pe + pj]);
-            if (^pws !== 1'bx && pws !== pw[pj]) begin
-                if (st != S_OUT && fv && fk == lastk && lm_gt[pj]) begin
-                    pnt = pnt + 1; if (pnt <= 3) $display("PRV PAD diff lane %0d fk %0d old %h new %h @%0t", pj, fk, pws, pw[pj], $time);
-                end else if (st != S_OUT && !fv) begin
-                    pni = pni + 1; if (pni <= 3) $display("PRV IDLE diff lane %0d (no fire) @%0t", pj, $time);
-                end else begin
-                    pnu = pnu + 1; if (pnu <= 50) $display("PRV USED MISMATCH lane %0d st %0d fv %0d fk %0d old %h new %h @%0t", pj, st, fv, fk, pws, pw[pj], $time);
-                end
+            pws[pj] = 8'd0;
+            for (pe = 0; pe < 8; pe = pe + 1) pws[pj] = pws[pj] | ({8{tsR[7*pe + pj / 4]}} & prs[24*pe + pj]);
+        end
+        for (pj = 0; pj < 4; pj = pj + 1) begin
+            sOP[pj] = 8'd0;
+            for (pe = 0; pe < 6; pe = pe + 1) sOP[pj] = sOP[pj] | pws[4*pe + pj];
+        end
+        for (pj = 0; pj < 4; pj = pj + 1) begin
+            smb = (pj + oh < 4) ? sOC[(pj + oh) % 4] : sOR[(pj + oh) % 4];
+            sow[31 - 8*pj -: 8] = smb;
+            for (pe = 0; pe < 4; pe = pe + 1) if (pj >= rem[1:0] && pj - rem[1:0] == pe) smb = prs[pe];
+            smix[31 - 8*pj -: 8] = smb;
+        end
+    end
+    always @(posedge i_clk) begin
+        if (st == S_OUT && cur_vld) begin if (rg4) sod <= sow; else if (rowin) sod <= smix; end
+        if (!rq_s && st == S_OUT) begin
+            if (!cur_vld) begin
+                if (rowin) for (pj = 0; pj < 4; pj = pj + 1) begin sOC[pj] <= prs[pj]; sOR[pj] <= prs[4 + pj]; end
+            end else if (rg4) begin
+                for (pj = 0; pj < 4; pj = pj + 1) begin sOC[pj] <= sOR[pj]; sOR[pj] <= sOP[pj]; end
+            end else if (rowin) begin
+                for (pj = 0; pj < 4; pj = pj + 1)
+                    if (rem[1:0] == 2'd0) begin sOC[pj] <= prs[4 + pj]; sOR[pj] <= prs[8 + pj]; end
+                    else                  begin sOC[pj] <= prs[pj];     sOR[pj] <= prs[4 + pj]; end
             end
         end
-        if (st == S_OUT) for (pj = 0; pj < 12; pj = pj + 1)
-            if (^prs[pj] !== 1'bx && prs[pj] !== prv[pj]) begin
-                pnu = pnu + 1; if (pnu <= 50) $display("PRV USED MISMATCH S_OUT byte %0d old %h new %h @%0t", pj, prs[pj], prv[pj], $time);
-            end
     end
+    always @(negedge i_clk) begin
+        for (pj = 0; pj < 24; pj = pj + 1) if (^pws[pj] !== 1'bx && pws[pj] !== pw[pj]) begin
+            if (st == S_OUT) pno = pno + 1;
+            else if (fv && fk == lastk && lm_gt[pj]) begin pnt = pnt + 1; if (pnt <= 2) $display("PRV PAD diff lane %0d fk %0d old %h new %h @%0t", pj, fk, pws[pj], pw[pj], $time); end
+            else if (fv) begin pnu = pnu + 1; if (pnu <= 50) $display("PRV DP USED MISMATCH lane %0d fk %0d old %h new %h @%0t", pj, fk, pws[pj], pw[pj], $time); end
+        end
+        if (ov) begin
+            pnv = pnv + 1;
+            if (^sod !== 1'bx && sod !== od) begin pnd = pnd + 1; if (pnd <= 50) $display("PRV OUT MISMATCH old %h new %h @%0t", sod, od, $time); end
+        end
+    end
+    final $display("PRV CHECK outwords %0d out_mism %0d dp_used %0d pad_diff %0d sout_pw_diff %0d", pnv, pnd, pnu, pnt, pno);
     // synopsys translate_on
 endmodule
