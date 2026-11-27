@@ -142,6 +142,7 @@ module SCE (                // DO NOT modify interface
     reg         hw, hwD, skt1, tz0, tz1, dmW;   reg [6:0] dmRq, dmRa, dmRs, dmRw;   wire dmy_n;
 `endif
     reg         lk, lk_n, skt, dmQ, dmA, dmS, dmC, dmM, ckhv, ckgr, ckpe, bcl, ckv, ckc, ckbad, rdo, rdp, hl, hlD, iwen16_r;
+    wire        lkN;
     reg  [4:0]  bqmin;
 `ifdef LSK_TQ
     reg         bqlo, rdoT, rdoM;
@@ -936,7 +937,7 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) begin
         ynz <= yv != 15'h7FFF;  ylt_y <= yv < ycv;  ylt_b <= yv < bm;  ylt_s <= yv < sbm;
         bmi_q <= rq_c || (st == S_DRN && dn == DN && `RDO) || (st == S_BT && bt_done);
-        bms_q <= !rq_c && st == S_BT && bt_done && lk_n;
+        bms_q <= !rq_c && st == S_BT && bt_done && lkN;
         bmu_q <= upd;
     end
     always @(posedge i_clk) orv <= rq_s ? 1'b0 : (orl && (orv || !ovf_go)) || (orv && !ovf_go);   // orec pending (see back-pointer SRAM); a free bank cycle in the orl cycle itself writes the row directly (BT4 needs every row's overflow bits)
@@ -1041,8 +1042,9 @@ module SCE (                // DO NOT modify interface
                         lastl <= pp_ll[4:0];
                         si <= {7'd0, skp}; t <= 5'd0;
                         wrp   <= pp_wrn;
-                        if (lk_n) begin im <= sbi; km <= sbk; cmn <= sbc; dm <= sbd; end
-                        bm <= lk_n ? sbm : 15'h7FFF;      // argmin minimum (row 127 streams in during the last slot)
+                        // A right-edge veto forces a full scan and invalidates the cached prefix.
+                        if (lkN) begin im <= sbi; km <= sbk; cmn <= sbc; dm <= sbd; end
+                        bm <= lkN ? sbm : 15'h7FFF;       // argmin minimum (row 127 streams in during the last slot)
                         st <= pn1 ? S_PREP : S_DP;         // the first DP cycle does S_PREP's work (pa)
                     end
                 end
@@ -1694,7 +1696,7 @@ module SCE (                // DO NOT modify interface
 `else
     wire   bclN   = bcl || (so[S_BT] && (bcol == lastj || (dec && bcol_n == lastj)));
 `endif
-    wire   lkN    = lk_n && !bclN;
+    assign lkN    = lk_n && !bclN;
     assign lkL    = bt_done && lkN;
     assign rdg    = so[S_DRN] && (dn == DN) && `RDO;
 `ifdef LSK_CUTA
