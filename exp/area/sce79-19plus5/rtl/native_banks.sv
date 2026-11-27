@@ -1,0 +1,69 @@
+// A command accepted at edge t launches on the macro at t+1.
+// Read Q and its association are registered and available after edge t+2.
+module sce79_native_banks #(
+    parameter integer TAG_W = 1
+) (
+    input  wire                      i_clk,
+    input  wire                      i_rst,
+    input  wire [23:0]               i_hold,
+    input  wire [23:0]               i_req_valid,
+    output wire [23:0]               o_req_ready,
+    input  wire [23:0]               i_req_write,
+    input  wire [24*10-1:0]          i_req_addr,
+    input  wire [24*8-1:0]           i_req_data,
+    input  wire [24*TAG_W-1:0]       i_req_tag,
+    output reg  [23:0]               o_rsp_valid,
+    output reg  [24*8-1:0]           o_rsp_data,
+    output reg  [24*TAG_W-1:0]       o_rsp_tag
+);
+    assign o_req_ready = ~i_hold & {24{!i_rst}};
+
+    genvar bank;
+    generate
+        for (bank = 0; bank < 24; bank = bank + 1) begin : banks
+            wire accept = i_req_valid[bank] && o_req_ready[bank];
+            reg launch_valid;
+            reg launch_write;
+            reg [9:0] launch_addr;
+            reg [7:0] launch_data;
+            reg [TAG_W-1:0] launch_tag;
+            reg read_wait;
+            reg [TAG_W-1:0] read_tag;
+            wire [7:0] macro_q;
+
+            sram_1024x8_t13 memory (
+                .CLK(i_clk),
+                .CEN(i_rst || !launch_valid),
+                .WEN(!launch_write),
+                .A(launch_addr),
+                .D(launch_data),
+                .Q(macro_q)
+            );
+
+            always @(posedge i_clk) begin
+                if (i_rst) begin
+                    launch_valid <= 1'b0;
+                    read_wait <= 1'b0;
+                    o_rsp_valid[bank] <= 1'b0;
+                end else begin
+                    launch_valid <= accept;
+                    read_wait <= launch_valid && !launch_write;
+                    o_rsp_valid[bank] <= read_wait;
+                end
+
+                if (accept) begin
+                    launch_write <= i_req_write[bank];
+                    launch_addr <= i_req_addr[bank*10 +: 10];
+                    launch_data <= i_req_data[bank*8 +: 8];
+                    launch_tag <= i_req_tag[bank*TAG_W +: TAG_W];
+                end
+                if (!i_rst && launch_valid && !launch_write)
+                    read_tag <= launch_tag;
+                if (!i_rst && read_wait) begin
+                    o_rsp_data[bank*8 +: 8] <= macro_q;
+                    o_rsp_tag[bank*TAG_W +: TAG_W] <= read_tag;
+                end
+            end
+        end
+    endgenerate
+endmodule
