@@ -1,11 +1,38 @@
     // Simulation-only checks, injected into an isolated copy of the DUT.
     reg [4:0] check_trace_group;
     reg check_push;
+    reg check_arg_load, check_arg_cache, check_arg_redo;
+    reg [14:0] check_arg_bm;
+    reg [17:0] check_arg_tag;
     integer check_redo = 0, check_skip = 0, check_flush = 0, check_done = 0;
     integer check_phase [0:9];
     initial for (integer phase = 0; phase < 10; phase++) check_phase[phase] = 0;
 
     always @(posedge i_clk) begin
+        check_arg_load <= !rq_c && bt_done;
+        check_arg_redo <= !rq_c && rdg;
+        if (!rq_c && bt_done) begin
+            check_arg_cache <= lkL;
+            check_arg_bm <= lkL ? sbm : 15'h7fff;
+            check_arg_tag <= {sbi, sbk, sbc, sbd};
+        end
+        if (!rq_c) begin
+            if (check_arg_load && (lk !== check_arg_cache || bms_q !== check_arg_cache ||
+                bm !== check_arg_bm || (check_arg_cache && {im, km, cmn, dm} !== check_arg_tag)))
+                $fatal(1, "ARG initialization p=%0d lk=%b bms=%b bm=%0d want=%0d", p, lk, bms_q, bm, check_arg_bm);
+            if (check_arg_redo && (lk !== 1'b0 || bms_q !== 1'b0 || bm !== 15'h7fff))
+                $fatal(1, "ARG redo initialization p=%0d", p);
+            if (gm && upd !== (ycv < bm))
+                $fatal(1, "ARG update p=%0d k=%0d bm=%0d ycv=%0d", p, yck, bm, ycv);
+            if ($test$plusargs("TPTR_SEED7")) begin
+                if (p == 17 && bt_done)
+                    $display("SEED7 VETO lk_n=%b bclN=%b lkN=%b", lk_n, bclN, lkN);
+                if (p == 18 && check_arg_load)
+                    $display("SEED7 LOAD lk=%b bms=%b bm=%0d", lk, bms_q, bm);
+                if (p == 18 && st == S_DRN && dn == DN && !`RDO)
+                    $display("SEED7 ARG p=%0d col=%0d cost=%0d", p, c127, bm);
+            end
+        end
         check_push <= dec && !xin;
         if (dec && !xin) check_trace_group <= tg3;
         if (check_push)
