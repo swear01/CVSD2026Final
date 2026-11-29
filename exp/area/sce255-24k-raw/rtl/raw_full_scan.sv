@@ -77,15 +77,18 @@ module sce255_raw_full_scan (
     logic [3:0] wb_word [0:23];
     logic [7:0] forward_read_row; // 128 marks the end of the read stream
     logic checkpoint_skip, seam_unsafe, map_seed_ready;
+    logic checkpoint_wide, seam_below_wide;
+    wire [7:0] checkpoint_boundary=checkpoint_wide ? 8'd120 : 8'd96;
+    wire [3:0] checkpoint_word=checkpoint_wide ? 4'd5 : 4'd4;
     wire [7:0] collar_wrap, collar_left, collar_guard_left, collar_upper;
     logic [1:0] retry_drain;
-    logic [6:0] bottom_left_x; // costs below column 96 survive a validated skip
+    logic [6:0] bottom_left_x; // leftmost minimum of the retained prefix on the bottom row
     wire [191:0] checkpoint_tags, map_query_data;
     wire checkpoint_restart;
     wire g4_y112_valid;
     wire [7:0] g4_y112_x;
-    wire [3:0] first_read_word=checkpoint_skip ? 4'd4 : 4'd0;
-    wire [7:0] first_dp_x=checkpoint_skip ? 8'd96 : 8'd0;
+    wire [3:0] first_read_word=checkpoint_skip ? checkpoint_word : 4'd0;
+    wire [7:0] first_dp_x=checkpoint_skip ? checkpoint_boundary : 8'd0;
     logic [7:0] column;
     logic [15:0] old_left, best_value;
     logic [7:0] best_x;
@@ -232,35 +235,57 @@ module sce255_raw_full_scan (
     assign checkpoint_restart=checkpoint_bad;
     wire query_seed_valid=map_seed_ready || g4_y112_valid;
     wire [7:0] query_x=(map_index==6 && g4_y112_valid) ? g4_y112_x : map_column;
-    logic unsafe_result;
+    typedef struct packed {
+        logic at_last, below_120_halo, below_96_halo;
+    } cut_bounds_t;
+    function automatic cut_bounds_t cut_bounds(input logic [7:0] x);
+        return {x>=width-1'b1,x<8'd122,x<8'd98};
+    endfunction
+    cut_bounds_t retired_bounds;
     always_comb begin
-        unsafe_result=state==MAP_WAIT && map_result && map_index==0 &&
-                      (map_answer<98 || map_answer>=width-1'b1);
+        retired_bounds='0;
+        if (state==MAP_WAIT && map_result && map_index==0)
+            retired_bounds=cut_bounds(map_answer);
         for (int u=0;u<2;u++)
             for (int j=0;j<4;j++)
-                if (g4_result_valid[u] && j<int'(g4_result_count[3*u+:3]) &&
-                    (g4_result_x[32*u+8*j+:8]<98 || g4_result_x[32*u+8*j+:8]>=width-1'b1))
-                    unsafe_result=1;
+                if (g4_result_valid[u] && j<int'(g4_result_count[3*u+:3]))
+                    retired_bounds|=cut_bounds(g4_result_x[32*u+8*j+:8]);
     end
-    // WB epochs retire before BT. Counts 0..2 become non-WB 1..3 on
-    // commit. A true seam crossing x<=97 or the wrap boundary forces FULL.
+    wire unsafe_result=retired_bounds.at_last ||
+                       (checkpoint_wide ? retired_bounds.below_120_halo : retired_bounds.below_96_halo);
+    // The existing FULL epoch authorizes a skip only when every retired
+    // row preserves its entire prefix, both halo pixels, and the wrap end.
     wire next_skip=remaining>1 && pending<3 && checkpoint_full_valid &&
                    !seam_unsafe && !unsafe_result;
     always @(posedge i_clk) begin
         if (i_rst || i_start) begin
             checkpoint_skip<=0;
+            checkpoint_wide<=1;
+            seam_below_wide<=0;
             retry_drain<=0;
             seam_unsafe<=0;
             map_seed_ready<=0;
         end else begin
             if (state==G4_START) begin
                 seam_unsafe<=0;
+                seam_below_wide<=0;
                 map_seed_ready<=0;
-            end else if (unsafe_result) seam_unsafe<=1;
+            end else begin
+                if (unsafe_result) seam_unsafe<=1;
+                if (retired_bounds.below_120_halo) seam_below_wide<=1;
+            end
             if (g4_y112_valid) map_seed_ready<=1;
-            if (cut_retire) checkpoint_skip<=next_skip;
+            if (cut_retire) begin
+                checkpoint_skip<=next_skip;
+                // Change geometry only when opening a new FULL source.
+                if (!next_skip) checkpoint_wide<=!(seam_below_wide || retired_bounds.below_120_halo);
+            end
             if (retry_drain!=0) retry_drain<=retry_drain-1'b1;
-            if (checkpoint_restart) begin checkpoint_skip<=0;retry_drain<=3;end
+            if (checkpoint_restart) begin
+                checkpoint_skip<=0;
+                checkpoint_wide<=0;
+                retry_drain<=3;
+            end
         end
     end
 
@@ -282,14 +307,14 @@ module sce255_raw_full_scan (
         integer x, upper, right, left, old, side, best;
         logic [1:0] direction;
         dp_dirs = 0;
-        left_next = checkpoint_skip && dp_column==96 ? checkpoint_prev_cost95 : old_left;
+        left_next = checkpoint_skip && dp_column==checkpoint_boundary ? checkpoint_prev_cost95 : old_left;
         for (integer i = 0; i < DP_LANES; i++) begin
             x = int'(dp_column) + i;
             dp_value[i] = 0;
             if (dp_valid && x<int'(width)) begin
                 old = previous_cost(x);
                 upper = int'(pixels[!dp_slot][x]);
-                left = checkpoint_skip && x==96 ? int'(collar_left) :
+                left = checkpoint_skip && x==int'(checkpoint_boundary) ? int'(collar_left) :
                        x==0 && wb_seed_valid && wb_wrap_return ?
                        int'(raw_q_data[8*wb_wrap_lane+:8]) :
                        int'(pixels[dp_slot][x==0 ? int'(width)-1 : x-1]);
@@ -407,7 +432,7 @@ module sce255_raw_full_scan (
         .i_skip(checkpoint_skip), .i_left_seed(checkpoint_prev_tag95), .i_anchor_x(best_x), .o_bottom_ancestor(map_bottom),
         .o_w_valid(map_w_valid), .o_w_addr(map_w_addr), .o_w_data(map_w_data), .i_w_grant(map_w_grant),
         .o_quiescent(map_idle), .o_table_done(), .o_done_band(), .o_s3_tags(checkpoint_tags),
-        .o_prev_f96(checkpoint_last_f96)
+        .o_prev_f96(checkpoint_last_f96), .i_wide_boundary(checkpoint_wide)
     );
 
     // The forward bound is an address hint for the immutable seven tables.
@@ -473,7 +498,7 @@ module sce255_raw_full_scan (
         .i_collar_write(collar_write[0+:203]), .i_collar_data(collar_data[0+:1624]),
         .o_collar_live(collar_live[0+:1624]),
         .i_frontier_mask(checkpoint_f_write_mask), .i_frontier_data(checkpoint_f_write_data),
-        .i_frontier_summary({checkpoint_next_d,6'(int'(checkpoint_tag95)-79)}),
+        .i_frontier_summary({checkpoint_next_d,6'(int'(checkpoint_tag95)-int'(checkpoint_boundary)+17)}),
         .o_frontier_snapshot(checkpoint_frontier_staging),
         .i_ck_write(checkpoint_full_g3), .i_ck_row(dp_row),
         .i_ck_data({dp_value[23][14:0],dp_dirs[47:46]==2'd2}), .o_ck_snapshot(checkpoint_staging),
@@ -588,7 +613,7 @@ module sce255_raw_full_scan (
             if (dp_step) begin
                 if (dp_row==127) begin
                     {best_value,best_x}<=bottom_min_next;
-                    if (!checkpoint_skip && dp_column==72) bottom_left_x<=bottom_min_next[6:0];
+                    if (checkpoint_full_g3) bottom_left_x<=bottom_min_next[6:0];
                 end
                 for (int i=0;i<DP_LANES;i++) begin
                     if (int'(dp_column)+i<int'(width))
@@ -692,7 +717,7 @@ module sce255_raw_full_scan (
                     end
                 end
                 G4_WAIT: if (cut_retire) begin
-                    rd_issue<=next_skip ? 4'd4 : bt_next_word;
+                    rd_issue<=next_skip ? checkpoint_word : bt_next_word;
                     forward_read_row<=bt_next_row;
                     row<=0;
                     selected_row<=0;

@@ -73,11 +73,15 @@ module sce284_skip_events;
         if(`U284.i_rst) cycle<=0;
         else begin
             cycle<=cycle+1;
+            if ((`U284.dp_valid && `U284.dp_row==1 &&
+                 `U284.dp_column==(`U284.checkpoint_skip ? `U284.checkpoint_boundary : 0)) ||
+                `U284.state==`U284.G4_START)
+                $display("K293B %0d %0d %0d",width,cycle,`U284.checkpoint_boundary);
             if(`U284.map_write.i_s3_valid && `U284.map_write.o_s3_ready)
                 $display("K284G %0d %0d %0d %0d %b %012h %096h %048h %h",width,cycle,
                     `U284.map_write.i_s3_row,`U284.map_write.i_s3_x,`U284.map_write.i_skip,
                     `U284.map_write.i_s3_dirs,mats,`U284.checkpoint_tags,`U284.map_write.i_left_seed);
-            if(`U284.checkpoint_skip && `U284.dp_valid && `U284.dp_column==96)
+            if(`U284.checkpoint_skip && `U284.dp_valid && `U284.dp_column==`U284.checkpoint_boundary)
                 $display("K284CK %0d %0d %0d %0d %b %04h %04h %05h %02h %02h %b",width,cycle,
                     `U284.dp_row,`U284.checkpoint_epoch_width,`U284.checkpoint_full_valid,
                     `U284.checkpoint_prev_cost95,`U284.checkpoint_row_ck,`U284.checkpoint_right_cost,
@@ -90,7 +94,7 @@ module sce284_skip_events;
                 if(`U284.checkpoint_skip)
                     for(int b=0;b<7;b++)
                         $display("K284META %0d %0d %0d %08h %0d %0d %b %0d",width,cycle,b,
-                            `U284.checkpoint_r[b],174+`U284.checkpoint_s_bias[b],`U284.checkpoint_d[b],
+                            `U284.checkpoint_r[b],(2*int'(`U284.checkpoint_boundary)-18)+`U284.checkpoint_s_bias[b],`U284.checkpoint_d[b],
                             `U284.checkpoint_r_valid[b],`U284.checkpoint_r_width);
             end
             if(`U284.g4_y112_valid)
