@@ -88,7 +88,8 @@ module sce255_raw_full_scan (
     logic seam_m_unsafe, seam_below_96, seam_hi12, seam_hi36, seam_hi60;
     // E = smallest of 24/48/72 with widest cut column + margin <= E.
     // SCE305: margin 20 for E=24/48 (eligible x<=4, x<=28), 12 for E=72 (x<=60).
-    localparam int MIRROR_MARGIN_LO=20;
+    localparam int MIRROR_MARGIN_24=20;   // SCE316: E=24 stays at 20 (eligible x<=4)
+    localparam int MIRROR_MARGIN_48=22;   // SCE316: E=48 20 -> 22 (eligible x<=26)
     localparam int MIRROR_MARGIN_HI=12;
     wire [7:0] mirror_e=mirror_esel==2'd0 ? 8'd24 : mirror_esel==2'd1 ? 8'd48 : 8'd72;
     wire [3:0] mirror_word={2'b0,mirror_esel}+4'd1; // word E/24: pixels at L, L+1
@@ -336,7 +337,7 @@ module sce255_raw_full_scan (
     localparam int MIRROR_ADMIT_GAP=6;
     typedef struct packed { logic m_unsafe, hi12, hi36, hi60; } mirror_bounds_t;
     function automatic mirror_bounds_t mirror_bounds(input logic [7:0] x);
-        return {int'(x)+int'(mk)>int'(mirror_e)-MIRROR_ADMIT_GAP, int'(x)>24-MIRROR_MARGIN_LO, int'(x)>48-MIRROR_MARGIN_LO, int'(x)>72-MIRROR_MARGIN_HI};
+        return {int'(x)+int'(mk)>int'(mirror_e)-MIRROR_ADMIT_GAP, int'(x)>24-MIRROR_MARGIN_24, int'(x)>48-MIRROR_MARGIN_48, int'(x)>72-MIRROR_MARGIN_HI};
     endfunction
     mirror_bounds_t mirror_rb;
     always_comb begin
