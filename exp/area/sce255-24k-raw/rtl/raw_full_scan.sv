@@ -74,6 +74,12 @@ module sce255_raw_full_scan (
     function automatic logic [2:0] word_of(input logic [7:0] x); // floor(x/24), exact
         return 3'(x[7:3]/5'd3);
     endfunction
+    function automatic logic [4:0] div24(input logic [8:0] y); // floor(y/24), exact for 9 bits
+        return 5'(y[8:3]/6'd3);
+    endfunction
+    function automatic logic [4:0] mod24(input logic [8:0] y);
+        return 5'(y-9'(24*int'(div24(y))));
+    endfunction
     wire [7:0]  pw [0:1][0:7][0:23];
     wire [15:0] cw [0:7][0:23];
     for (genvar w=0;w<8;w++) begin : G_WORD_VIEW
@@ -139,7 +145,7 @@ module sce255_raw_full_scan (
     logic [7:0] wb_wrap_stored;
     logic [4:0] wb_wrap_lane;
     logic [2:0] wb_wrap_word, read_word;
-    wire merge_issue, merge_last; // SCE309: merged mirror read / the row's merged final group
+    wire merge_issue, merge_last, merge_last_dp; // SCE309: merged mirror read / the row's merged final group
     logic [6:0] dp_row;
     logic [7:0] dp_column;
     logic dp_slot;
@@ -181,6 +187,10 @@ module sce255_raw_full_scan (
     assign fused_wb=job==FORWARD && pending==4;
     assign wb_active=fused_wb && (state==DP_ROW || state==WRITE_ROW);
     assign wb_row_done=~|wb_pending;
+    // SCE319 loop cut: the WRITE_ROW seed test sees the WRITE_ROW read vector. There the read
+    // admission is prefetch && row!=127 on word rd_issue at fetch_row (no WB-ahead, no merge).
+    wire [23:0] read_valid_wr, read_p_valid_wr, wb_p_grant_wr, wb_grant_wr, wb_pending_wr;
+    wire wb_row_done_wr=~|wb_pending_wr;
     assign map_input_ready=dp_valid && map_writer_ready;
     assign dp_step=map_input_ready;
     assign dp_row_done=state==DP_ROW && dp_step &&
@@ -195,21 +205,26 @@ module sce255_raw_full_scan (
     assign fetch_slot=prefetch ? !selected_row : selected_row;
     assign fetch_cuts=row_cuts_of(cuts,pixel_row);
     assign free_upper_end=int'(column)+(dp_step ? DP_LANES : 0);
+    // SCE319 loop cut: in DP_ROW the WB seed is idle (it needs READ_ROW/WRITE_ROW), so the
+    // DP_ROW-only read admission uses the DP_ROW form of dp_step, which has no seed term.
+    wire dp_step_dp=state==DP_ROW && (!stream_forward || row==127 || raw_q_valid[0]) && map_writer_ready;
+    wire dp_row_done_dp=dp_step_dp && (int'(column)+DP_LANES>=int'(width) || merge_last_dp);
+    wire [8:0] free_upper_dp=9'(column)+(dp_step_dp ? 9'd24 : 9'd0);
     assign fetch_allowed=forward_scan ? stream_can_issue : state==READ_ROW || (prefetch && row!=127 &&
-        (state!=DP_ROW || dp_row_done || 24*(int'(rd_issue)+1)<=free_upper_end));
+        (state!=DP_ROW || dp_row_done_dp || 24*(int'(rd_issue)+1)<=int'(free_upper_dp)));
     assign fetch_done=int'(rd_take)==word_count ||
                        ((|raw_q_valid) && int'(rd_take)+1==word_count);
     // The first 48 stored bytes contain at least 44 survivors. That
     // covers x0..24. The only other tap of the first DP group is wrap L.
     // Use the registered Q byte directly if its real row/word owns wrap.
     assign wb_wrap_stored=8'(stored_column(int'(width)-1,fetch_cuts,pending));
-    assign wb_wrap_word=3'(int'(wb_wrap_stored)/24);
-    assign wb_wrap_lane=5'(int'(wb_wrap_stored)%24);
+    assign wb_wrap_word=3'(div24({1'b0,wb_wrap_stored}));
+    assign wb_wrap_lane=mod24({1'b0,wb_wrap_stored});
     assign wb_wrap_return=rd_take==4'(wb_wrap_word) && raw_q_valid[wb_wrap_lane] &&
         raw_q_tag[10*wb_wrap_lane+:10]=={fetch_row,wb_wrap_word};
     // SCE307: a WB-skip seed starts at x=B (words B/24, B/24+1); its wrap is the collar.
     assign wb_seed_valid=fused_wb && !wb_seed_done && rd_take>=first_read_word+4'd2 &&
-        ((state==READ_ROW && row!=0) || (state==WRITE_ROW && row!=127 && wb_row_done)) &&
+        ((state==READ_ROW && row!=0) || (state==WRITE_ROW && row!=127 && wb_row_done_wr)) &&
         (checkpoint_skip || rd_take>4'(wb_wrap_word) || wb_wrap_return);
     assign wb_seed_fire=wb_seed_valid && map_writer_ready;
     assign dp_row=wb_seed_valid ? fetch_row : row;
@@ -253,7 +268,7 @@ module sce255_raw_full_scan (
     assign load_last=i_load_valid && i_load_x==184;
     assign o_load_ready=state==IDLE || (state==INGRESS_ROW && i_load_row==row) ||
         (state==DP_ROW && width==188 && row!=127 && i_load_row==row+1'b1 &&
-         int'(i_load_x)+4<=free_upper_end);
+         int'(i_load_x)+4<=int'(free_upper_dp));
 
     sce280_wb_epoch history (
         .i_clk(i_clk), .i_rst(i_rst), .i_begin(i_start),
@@ -269,8 +284,8 @@ module sce255_raw_full_scan (
     endfunction
 
     always_comb begin
-        word_count = (int'(store_width) + 23) / 24;
-        write_words = (int'(width) + 23) / 24;
+        word_count = int'(div24(9'(store_width) + 9'd23));
+        write_words = int'(div24(9'(width) + 9'd23));
         emit_count = 4 - int'(carry_size);
         emit_next = int'(column) + emit_count;
 
@@ -297,6 +312,7 @@ module sce255_raw_full_scan (
     wire mirror_merge=checkpoint_mirror && stream_forward && int'(mirror_split)>=2+int'(mirror_pe);
     assign merge_issue=forward_scan && mirror_merge && rd_issue==mirror_word;
     assign merge_last=mirror_merge && dp_column==mirror_e;
+    assign merge_last_dp=mirror_merge && column==mirror_e; // SCE319: DP_ROW form (dp_column==column)
     // The epoch's column-E record of the current row rides in the collar: tap0/tap1 = M(y,E),
     // tap2 = {tag(y,E)-E+16, dir(y,E)}; tap2 of the previous row gives its tag.
     wire [14:0] mirror_ck_m={collar_guard_left[6:0],collar_wrap};
@@ -379,7 +395,8 @@ module sce255_raw_full_scan (
                     mirror_rb|=mirror_bounds(g4_result_x[32*u+8*j+:8]);
     end
     // The next pass streams with one DP group per word (width - 1 + pending + 1 stored).
-    wire next_streams=(int'(width)+int'(pending)+23)/24==(int'(width)+22)/24;
+    wire [4:0] width_words22=div24(9'(width)+9'd22);
+    wire next_streams=div24(9'(width)+9'(pending)+9'd23)==width_words22;
     wire next_mirror=remaining>1 && pending<3 && checkpoint_full_valid && epoch_mirror &&
                      !seam_m_unsafe && !mirror_rb.m_unsafe && next_streams;
     // The existing FULL epoch authorizes a skip only when every retired
@@ -550,6 +567,10 @@ module sce255_raw_full_scan (
                                 lane+24*int'(lane_word[lane])<int'(store_width);
         assign wb_valid[lane]=wb_active && (24*int'(wb_word[lane])+lane)<int'(width);
         assign wb_data[8*lane+:8]=wb_valid[lane] ? pw[selected_row][wb_word[lane][2:0]][lane] : 8'd0;
+        assign read_valid_wr[lane]=prefetch && row!=127 && int'(rd_issue)<word_count &&
+                                   lane+24*int'(rd_issue[2:0])<int'(store_width);
+        assign wb_pending_wr[lane]=wb_valid[lane] &&
+                               (!wb_grant_wr[lane] || (24*int'(wb_word[lane])+lane+24)<int'(width));
         assign wb_pending[lane]=wb_valid[lane] &&
                                (!wb_grant[lane] || (24*int'(wb_word[lane])+lane+24)<int'(width));
     end
@@ -564,7 +585,7 @@ module sce255_raw_full_scan (
     wire bt_next_full=remaining>1 && pending<3 &&
                       (!checkpoint_full_valid || (epoch_mirror ? (seam_m_unsafe || mirror_rb.m_unsafe || !next_streams) :
                                                                  (seam_unsafe || unsafe_result))) &&
-                      word_count==(int'(width)+22)/24;
+                      word_count==int'(width_words22);
     wire bt_prefetch_fire=state==G4_WAIT && bt_next_full && !i_rst &&
                           (!forward_read_row[0] || int'(rd_issue)+1<word_count) &&
                           !(|(raw_p_valid | map_r_grant | map_w_grant | cone_r_grant)) &&
@@ -588,6 +609,9 @@ module sce255_raw_full_scan (
         assign read_p_valid[b]=read_row[0] ? read_valid[PEER] : read_valid[b];
         assign wb_p_grant[b]=!i_rst && wb_offer && !read_p_valid[b] && i_bank_ready[b];
         assign wb_grant[b]=row[0] ? wb_p_grant[PEER] : wb_p_grant[b];
+        assign read_p_valid_wr[b]=fetch_row[0] ? read_valid_wr[PEER] : read_valid_wr[b];
+        assign wb_p_grant_wr[b]=!i_rst && wb_offer && !read_p_valid_wr[b] && i_bank_ready[b];
+        assign wb_grant_wr[b]=row[0] ? wb_p_grant_wr[PEER] : wb_p_grant_wr[b];
         assign raw_p_valid[b]=read_p_valid[b] || wb_p_grant[b];
         assign raw_p_addr[10*b+:10]=read_p_valid[b] ? {read_row,read_row[0] ? lane_word[PEER] : lane_word[b]} :
                                                       {row,wb_addr_word};
@@ -1036,6 +1060,11 @@ module sce255_raw_full_scan (
                 $display("K309P width=%0d pend=%0d k=%0d split=%0d merge=%0d",width,pending,mirror_k,mirror_split,mirror_merge);
             if (dp_valid && dp_column%24!=0)
                 $fatal(1,"SCE319 unaligned DP column=%0d",dp_column);
+            if (state==DP_ROW && (dp_step!==dp_step_dp || free_upper_end!=int'(free_upper_dp) ||
+                                  dp_row_done!==dp_row_done_dp))
+                $fatal(1,"SCE319 DP_ROW step split");
+            if (state==WRITE_ROW && wb_row_done!==wb_row_done_wr)
+                $fatal(1,"SCE319 WRITE_ROW wb split");
             if (i_load_valid && i_load_x[1:0]!=0)
                 $fatal(1,"SCE319 unaligned load x=%0d",i_load_x);
             if (first_changed<0 || first_changed>255)
