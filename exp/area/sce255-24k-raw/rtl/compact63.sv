@@ -532,6 +532,10 @@ module sce255_compact63_query #(
         logic [4:0] count;
         logic [3:0] bit_id;
         logic rank_ok;
+        logic [1:0] c2 [0:7];
+        logic [2:0] c4 [0:3];
+        logic [3:0] c8 [0:1];
+        logic [15:0] hit;
         fbits={fdec[2],fdec[1],fdec[0],5'b0}>>sh;
         page=6'd0;
         rank='0;
@@ -549,17 +553,24 @@ module sce255_compact63_query #(
                 page_bits={pdec[2*t+1],pdec[2*t]};
             end
         end
+        // Rank-th set bit: prefix counts from aligned block counts.
         rank_ok=rank>11'sd0 && rank<=11'sd16;
-        count=5'd0;
+        for (int i=0;i<8;i++) c2[i]=2'(page_bits[2*i])+2'(page_bits[2*i+1]);
+        for (int i=0;i<4;i++) c4[i]=3'(c2[2*i])+3'(c2[2*i+1]);
+        for (int i=0;i<2;i++) c8[i]=4'(c4[2*i])+4'(c4[2*i+1]);
         bit_id=4'd0;
         legal=1'b0;
         for (int j=0;j<16;j++) begin
-            count=count+5'(page_bits[j]);
-            if (rank_ok && page_bits[j] && count==rank[4:0]) begin
-                bit_id=4'(j);
-                legal=1'b1;
-            end
+            count=5'd0;
+            if ((j+1)&8) count=count+5'(c8[0]);
+            if ((j+1)&4) count=count+5'(c4[((j+1)&8)/4]);
+            if ((j+1)&2) count=count+5'(c2[((j+1)&12)/2]);
+            if ((j+1)&1) count=count+5'(page_bits[j]);
+            if ((j+1)==16) count=5'(c8[0])+5'(c8[1]);
+            hit[j]=rank_ok && page_bits[j] && count==rank[4:0];
         end
+        for (int j=0;j<16;j++) if (hit[j]) bit_id|=4'(j);
+        legal=|hit;
         ancestor_dec={page[3:0],4'b0}+8'(bit_id)-column;
     end
 
