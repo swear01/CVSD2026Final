@@ -245,7 +245,9 @@ endmodule
 
 // A query is created only by the pre-grant guard's accepted request. The
 // query tracks each accepted physical M until its address-matched Q arrives.
-module sce255_compact63_query (
+module sce255_compact63_query #(
+    parameter bit CHAIN = 0
+) (
     input  logic         i_clk, i_rst, i_cancel,
     input  logic         i_query_valid,
     output logic         o_query_ready,
@@ -272,8 +274,17 @@ module sce255_compact63_query (
     logic [7:0] ancestor_dec;
     logic legal;
     int selected [0:23];
+    logic start_query;
+    logic [2:0] issue_band;
+    logic [62:0] issue_mask;
+    logic [7:0] decode_bytes [0:62];
 
-    assign o_query_ready=state==IDLE && !i_rst && !i_cancel;
+    assign o_query_ready=(state==IDLE || (CHAIN && state==OUT && i_result_ready)) &&
+                         !i_rst && !i_cancel;
+    assign start_query=i_query_valid && o_query_ready;
+    assign issue_band=CHAIN && start_query ? i_query_band : band;
+    assign issue_mask=CHAIN && start_query ? query_bytes(int'(i_query_col),int'(i_width)) :
+                      state==READ ? left_mask : 63'b0;
     assign o_quiescent=state==IDLE;
     assign o_result_valid=state==OUT && !i_rst && !i_cancel;
 
@@ -285,9 +296,9 @@ module sce255_compact63_query (
         accepted='0;
         returned='0;
         for (int k=0;k<63;k++) begin
-            slot=map_slot(int'(band),k);
+            slot=map_slot(int'(issue_band),k);
             b=map_bank(slot);
-            if (state==READ && !i_cancel && !i_rst && left_mask[k] && selected[b]<0) begin
+            if (!i_cancel && !i_rst && issue_mask[k] && selected[b]<0) begin
                 selected[b]=k;
                 o_m_valid[b]=1'b1;
                 o_m_addr[10*b+:10]=map_addr(slot);
@@ -297,6 +308,12 @@ module sce255_compact63_query (
                 returned[k]=1'b1;
         end
         flight_next=(flight_q|accepted)&~returned;
+    end
+
+    // A final registered Q can feed the rank decoder on its arrival cycle.
+    for (genvar k=0;k<63;k++) begin : G_DECODE_BYTE
+        assign decode_bytes[k]=CHAIN && returned[k] ?
+            i_q_data[8*map_bank(map_slot(int'(band),k))+:8] : bytes[k];
     end
 
     always_comb begin : decode
@@ -314,7 +331,7 @@ module sce255_compact63_query (
                 else begin
                     field=5*(p-1);
                     idx=48+field/8;
-                    enc=(int'(bytes[idx]) | ((field%8>3 ? int'(bytes[idx+1]) : 0)<<8));
+                    enc=(int'(decode_bytes[idx]) | ((field%8>3 ? int'(decode_bytes[idx+1]) : 0)<<8));
                     local_rank=col+9-min_value(8*p,int'(width))-((enc>>(field%8))&31);
                 end
                 if (local_rank>0) begin
@@ -323,7 +340,7 @@ module sce255_compact63_query (
                 end
             end
         end
-        page_bits={bytes[2*page+1],bytes[2*page]};
+        page_bits={decode_bytes[2*page+1],decode_bytes[2*page]};
         count=0;
         bit_id=0;
         legal=1'b0;
@@ -356,19 +373,23 @@ module sce255_compact63_query (
             if (i_cancel) begin
                 left_mask<=0;
                 state<=flight_next=='0 ? IDLE : DRAIN;
+            end else if (start_query) begin
+                band<=i_query_band;
+                column<=i_query_col;
+                width<=i_width;
+                left_mask<=query_bytes(int'(i_query_col),int'(i_width))&~accepted;
+                for (int k=0;k<63;k++) bytes[k]<=0;
+                state<=READ;
             end else case (state)
-                IDLE: if (i_query_valid && o_query_ready) begin
-                    band<=i_query_band;
-                    column<=i_query_col;
-                    width<=i_width;
-                    left_mask<=query_bytes(int'(i_query_col),int'(i_width));
-                    for (int k=0;k<63;k++) bytes[k]<=0;
-                    state<=READ;
-                end
+                IDLE: begin end
                 READ: begin
                     left_mask<=left_mask&~accepted;
-                    if ((left_mask&~accepted)=='0 && flight_next=='0)
-                        state<=DECODE;
+                    if ((left_mask&~accepted)=='0 && flight_next=='0) begin
+                        if (CHAIN) begin
+                            o_ancestor<=ancestor_dec;
+                            state<=OUT;
+                        end else state<=DECODE;
+                    end
                 end
                 DECODE: begin
                     o_ancestor<=ancestor_dec;
@@ -383,7 +404,8 @@ module sce255_compact63_query (
 
 `ifndef SYNTHESIS
     always @(posedge i_clk) begin
-        if (!i_rst && state==DECODE && !i_cancel && !legal)
+        if (!i_rst && !i_cancel && !legal &&
+            (state==DECODE || (CHAIN && state==READ && (left_mask&~accepted)=='0 && flight_next=='0)))
             $fatal(1,"compact63 rank outside returned page band=%0d x=%0d",band,column);
         if (!i_rst && (i_m_grant & ~o_m_valid)!='0)
             $fatal(1,"compact63 unsolicited M grant");
