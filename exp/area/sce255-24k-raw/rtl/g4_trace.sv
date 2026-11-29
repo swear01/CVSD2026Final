@@ -175,7 +175,9 @@ module sce255_g4_trace (
     output logic [13:0]  o_result_y,
     output logic [5:0]   o_result_count,
     output logic [63:0]  o_result_x,
-    output logic        o_done
+    output logic        o_done,
+    output logic        o_y112_valid,
+    output logic [7:0]  o_y112_x
 );
     import sce255_g4_geometry::*;
 
@@ -338,6 +340,16 @@ module sce255_g4_trace (
             o_result_x[32*u+:32]=feedback[u].coords;
         end
     end
+
+    // The final bottom-band packet covers rows 115..113. Its actual
+    // predecessor is row 112, ready at the same feedback edge.
+    wire [1:0] y112_result;
+    for (genvar u=0;u<2;u++) begin : BOTTOM_RESULT
+        assign y112_result[u]=o_result_valid[u] && feedback[u].band==7 &&
+                              feedback[u].depth==5'(feedback[u].count);
+    end
+    assign o_y112_valid=active && !i_begin && (|y112_result);
+    assign o_y112_x=y112_result[0] ? feedback[0].prior_x : feedback[1].prior_x;
 
     always_ff @(posedge i_clk) begin
         if (i_rst || i_cancel || i_begin) begin
