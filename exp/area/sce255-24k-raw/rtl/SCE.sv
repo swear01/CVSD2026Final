@@ -22,18 +22,29 @@ module SCE (
 
     wire [2:0] physical_quad = !load_row[0] ? load_quad :
                                load_quad>=3 ? load_quad-3'd3 : load_quad+3'd3;
+    wire first_word = {load_row,load_word,load_quad} == 13'd0;
+    wire [7:0] active_seam_count = state==LOAD && first_word ? i_seam_num : seam_count;
+    wire stream_p0 = active_seam_count != 0;
+    wire load_slot_ready;
+    wire [7:0] load_x = 8'(24*int'(load_word)+4*int'(load_quad));
     assign in_mask = 24'h00000f << (4 * physical_quad);
-    assign o_in_ready = !i_rst && state == LOAD && (ready & in_mask) == in_mask;
+    assign o_in_ready = !i_rst && state == LOAD && (!stream_p0 || load_slot_ready) &&
+                        (ready & in_mask) == in_mask;
     wire accept = o_in_ready && i_in_valid;
-    wire [23:0] req_valid = state == LOAD ? (accept ? in_mask : 24'b0) : scan_req;
-    wire [23:0] req_write = state == LOAD ? req_valid : scan_write;
-    wire [239:0] req_addr = state == LOAD ? {24{{load_row,load_word}}} : scan_addr;
-    wire [239:0] req_tag = state == LOAD ? req_addr : scan_tag;
+    wire [23:0] ingest_req = accept ? in_mask : 24'b0;
+    wire [23:0] scan_ready = ready & ~ingest_req;
+    wire [23:0] req_valid, req_write;
+    wire [239:0] req_addr, req_tag;
+    wire [191:0] req_data;
 
-    // Every group of four adjacent command lanes sees the same A0 word.
-    wire [191:0] ingest_data = {6{{i_in_data[7:0],i_in_data[15:8],
-                                  i_in_data[23:16],i_in_data[31:24]}}};
-    wire [191:0] req_data = state == LOAD ? ingest_data : scan_data;
+    // Ingress owns its four RAW banks and leaves the rest for compact63.
+    for (genvar b=0;b<24;b++) begin : ingress_port
+        assign req_valid[b]=ingest_req[b] || scan_req[b];
+        assign req_write[b]=ingest_req[b] || scan_write[b];
+        assign req_addr[10*b+:10]=ingest_req[b] ? {load_row,load_word} : scan_addr[10*b+:10];
+        assign req_tag[10*b+:10]=ingest_req[b] ? {load_row,load_word} : scan_tag[10*b+:10];
+        assign req_data[8*b+:8]=ingest_req[b] ? i_in_data[31-8*(b%4)-:8] : scan_data[8*b+:8];
+    end
 
     sce255_banks #(.TAG_W(10)) u_banks (
         .i_clk(i_clk), .i_rst(i_rst), .i_hold(24'b0),
@@ -43,13 +54,21 @@ module SCE (
     );
 
     sce255_raw_full_scan u_scan (
-        .i_clk(i_clk), .i_rst(i_rst), .i_start(state == START),
-        .i_seam_num(seam_count), .i_bank_ready(ready),
+        .i_clk(i_clk), .i_rst(i_rst), .i_start(state==START || (accept && first_word && stream_p0)),
+        .i_seam_num(active_seam_count), .i_bank_ready(scan_ready),
+        .i_load_valid(accept && stream_p0), .i_load_row(load_row), .i_load_x(load_x),
+        .i_load_data(i_in_data), .o_load_ready(load_slot_ready),
         .i_bank_rsp_valid(qr_valid), .i_bank_rsp_data(qr_data), .i_bank_rsp_tag(qr_tag),
         .o_bank_valid(scan_req), .o_bank_write(scan_write),
         .o_bank_addr(scan_addr), .o_bank_tag(scan_tag), .o_bank_data(scan_data),
         .o_out_data(o_out_data), .o_out_valid(o_out_valid), .o_done(done)
     );
+
+`ifndef SYNTHESIS
+    always @(posedge i_clk)
+        if (!i_rst && |(ingest_req & scan_req))
+            $fatal(1,"ingress and scan share a physical bank");
+`endif
 
     always @(posedge i_clk) begin
         if (i_rst) begin
@@ -61,12 +80,12 @@ module SCE (
         end else begin
             case (state)
                 LOAD: if (accept) begin
-                    if ({load_row,load_word,load_quad} == 13'd0)
+                    if (first_word)
                         seam_count <= i_seam_num;
                     if (load_word == 3'd7 && load_quad == 3'd4) begin
                         load_word <= 3'd0;
                         load_quad <= 3'd0;
-                        if (load_row == 7'd127) state <= START;
+                        if (load_row == 7'd127) state <= stream_p0 ? SCAN : START;
                         else load_row <= load_row + 7'd1;
                     end else if (load_quad == 3'd5) begin
                         load_quad <= 3'd0;
