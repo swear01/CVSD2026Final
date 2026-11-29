@@ -331,10 +331,12 @@ module sce255_raw_full_scan (
     end
     wire unsafe_result=retired_bounds.at_last ||
                        (checkpoint_wide ? retired_bounds.below_120_halo : retired_bounds.below_96_halo);
-    // Mirror: every cut since the epoch removed only epoch columns <= E-2.
+    // Mirror: every cut since the epoch removed only epoch columns <= E-2. SCE311 (R1): admit only when
+    // hi+k <= E-6; attempts at E-5..E-2 vetoed 8/8 in the SCE310 sample (they only decline reuse).
+    localparam int MIRROR_ADMIT_GAP=6;
     typedef struct packed { logic m_unsafe, hi12, hi36, hi60; } mirror_bounds_t;
     function automatic mirror_bounds_t mirror_bounds(input logic [7:0] x);
-        return {int'(x)+int'(mk)>int'(mirror_e)-2, int'(x)>24-MIRROR_MARGIN_LO, int'(x)>48-MIRROR_MARGIN_LO, int'(x)>72-MIRROR_MARGIN_HI};
+        return {int'(x)+int'(mk)>int'(mirror_e)-MIRROR_ADMIT_GAP, int'(x)>24-MIRROR_MARGIN_LO, int'(x)>48-MIRROR_MARGIN_LO, int'(x)>72-MIRROR_MARGIN_HI};
     endfunction
     mirror_bounds_t mirror_rb;
     always_comb begin
