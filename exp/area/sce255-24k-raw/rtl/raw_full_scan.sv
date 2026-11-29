@@ -21,7 +21,7 @@ module sce255_raw_full_scan (
 );
     typedef enum logic [3:0] {
         IDLE, READ_ROW, DP_ROW, BOTTOM, WRITE_ROW=5, OUTPUT_ROW, DONE,
-        INGRESS_ROW=8, MAP_START=11, MAP_WAIT, G4_START, G4_WAIT
+        INGRESS_ROW=8, WB_BOTTOM=9, MAP_START=11, MAP_WAIT, G4_START, G4_WAIT
     } state_t;
     typedef enum logic [1:0] { FORWARD, EMIT=2 } row_job_t;
     localparam int DP_LANES=24;
@@ -105,6 +105,9 @@ module sce255_raw_full_scan (
     logic [2*DP_LANES-1:0] dp_dirs;
     logic [15:0] left_next, min_value_next;
     logic [7:0] min_x_next;
+    wire [23:0] min_tree [0:62];
+    wire [23:0] wb_min_next=column==0 || min_tree[0] < {best_value,best_x} ?
+                            min_tree[0] : {best_value,best_x};
     logic [7:0] visible_lane [0:23];
 
     assign store_width=width+8'(pending);
@@ -166,6 +169,18 @@ module sce255_raw_full_scan (
         return row==1 ? 0 : int'(costs[x]);
     endfunction
 
+    // Packed {cost, x} preserves the leftmost column on equal costs.
+    // This is only consumed by the bottom row of a periodic WB pass.
+    for (genvar i=0;i<32;i++) begin : G_WB_MIN_LEAF
+        if (i<DP_LANES) begin
+            wire [7:0] x=column+8'(i);
+            assign min_tree[31+i]=x<width ? {dp_value[i],x} : 24'hffffff;
+        end else assign min_tree[31+i]=24'hffffff;
+    end
+    for (genvar i=0;i<31;i++) begin : G_WB_MIN_NODE
+        assign min_tree[i]=min_tree[2*i+1]<min_tree[2*i+2] ? min_tree[2*i+1] : min_tree[2*i+2];
+    end
+
     always_comb begin : data_path
         integer x, upper, right, left, old, side, best;
         logic [1:0] direction;
@@ -205,7 +220,7 @@ module sce255_raw_full_scan (
         end
         for (integer i = 0; i < 4; i++) begin
             x = int'(column) + i;
-            if (state == BOTTOM && x < int'(width) && costs[x] < min_value_next) begin
+            if (state==BOTTOM && x<int'(width) && costs[x] < min_value_next) begin
                 min_value_next = costs[x];
                 min_x_next = 8'(x);
             end
@@ -424,6 +439,7 @@ module sce255_raw_full_scan (
                     endcase
                 end
                 DP_ROW: if (map_input_ready) begin
+                    if (fused_wb && row==127) {best_value,best_x}<=wb_min_next;
                     for (int i=0;i<DP_LANES;i++) begin
                         if (int'(column)+i<int'(width))
                             costs[int'(column)+i]<=dp_value[i];
@@ -432,11 +448,11 @@ module sce255_raw_full_scan (
                     column<=column+8'(DP_LANES);
                     if (dp_row_done && !row_retire) state<=WRITE_ROW;
                 end
-                BOTTOM: begin
+                BOTTOM, WB_BOTTOM: begin
                     best_value <= min_value_next;
                     best_x <= min_x_next;
                     column <= column + 8'd4;
-                    if (int'(column)+4 >= int'(width)) begin
+                    if (state==WB_BOTTOM || int'(column)+4>=int'(width)) begin
                         anchors[8] <= min_x_next;
                         anchors[7] <= map_bottom;
                         map_column <= map_bottom;
@@ -497,9 +513,20 @@ module sce255_raw_full_scan (
             if (row_retire) begin
                 if (row==127) begin
                     column<=0;
-                    best_value<=16'hffff;
-                    best_x<=0;
-                    state<=BOTTOM;
+                    if (fused_wb && state==WRITE_ROW) begin
+                        // The last DP group has already updated compact63 history.
+                        anchors[8]<=best_x;
+                        anchors[7]<=map_bottom;
+                        map_column<=map_bottom;
+                        map_index<=3'd6;
+                        state<=G4_START;
+                    end else begin
+                        if (!fused_wb) begin
+                            best_value<=16'hffff;
+                            best_x<=0;
+                        end
+                        state<=fused_wb ? WB_BOTTOM : BOTTOM;
+                    end
                 end else begin
                     row<=row+1'b1;
                     selected_row<=!selected_row;
