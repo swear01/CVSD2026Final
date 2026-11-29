@@ -178,9 +178,8 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
     output logic        o_done,
     output logic        o_y112_valid,
     output logic [7:0]  o_y112_x,
-    // Standalone callers can omit speculation controls.
-    input  tri1  [7:0]  i_trace_permit,
-    input  tri0         i_rewind,
+    input  wire  [7:0]  i_trace_permit,
+    input  wire         i_rewind,
     output wire  [7:0]  o_prepared,
     input  wire [180:0]   i_collar_write,
     input  wire [1447:0]  i_collar_data,

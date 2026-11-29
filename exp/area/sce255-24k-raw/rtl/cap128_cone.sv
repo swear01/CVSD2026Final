@@ -25,7 +25,7 @@ module sce255_cap128_cone #(
     output logic [9:0]    o_reserved,
     output logic [4:0]    o_cells,
     output logic          o_done,
-    input  tri0           i_rewind,
+    input  wire           i_rewind,
     input  logic          i_ck_write,
     input  logic [6:0]    i_ck_row,
     input  logic [15:0]   i_ck_data,

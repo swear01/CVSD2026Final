@@ -21,6 +21,7 @@ module sce255_g4_mixed_tb;
         .i_clk(clk), .i_rst(rst), .i_cancel(1'b0),
         .i_begin(open_pass), .i_width(8'd188), .i_anchors({9{8'd10}}),
         .i_band_valid({8{open_pass}}), .i_row_valid(packed_valid), .o_row_ready(packed_ready),
+        .i_trace_permit(8'hff), .i_rewind(1'b0),
         .i_row_depth({8{depth}}), .i_row_dirs({8{trits}}),
         .o_issue(issue), .o_issue_band(issue_band), .o_issue_chunk(issue_chunk),
         .o_result_valid(result_valid), .o_result_band(result_band),

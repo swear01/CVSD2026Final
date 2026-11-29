@@ -21,6 +21,7 @@ module sce255_g4_cap128_tb;
     sce255_g4_trace dut(
         .i_clk(clk), .i_rst(rst), .i_cancel(1'b0), .i_begin(begin_pass), .i_width(width),
         .i_anchors(anchors), .i_band_valid(band_valid),
+        .i_trace_permit(8'hff), .i_rewind(1'b0),
         .i_row_valid(row_valid), .o_row_ready(row_ready), .i_row_depth(depth), .i_row_dirs(dirs),
         .o_issue(issue), .o_issue_band(issue_band), .o_issue_chunk(issue_chunk),
         .o_result_valid(valid), .o_result_band(result_band), .o_result_y(y),
