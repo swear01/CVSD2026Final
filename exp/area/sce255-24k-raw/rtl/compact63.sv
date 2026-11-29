@@ -302,6 +302,12 @@ endmodule
 
 // A query is created only by the pre-grant guard's accepted request. The
 // query tracks each accepted physical M until its address-matched Q arrives.
+//
+// SCE325 narrow form. Slot 63*band+k lives in bank lane r=(k-band)&7
+// (physical bank r<4 ? 8+r : 16+r) at word 8*band+k/8-(k%8<band), so lane
+// c=k%8 of every k is one rotation of the eight MAP banks. A query covers
+// at most three pages (first..first+2), so only their six page bytes and
+// three field bytes are kept: 9 bytes instead of 63.
 module sce255_compact63_query #(
     parameter bit CHAIN = 0
 ) (
@@ -323,97 +329,238 @@ module sce255_compact63_query #(
     output logic         o_quiescent,
     output wire [2:0]    o_response_band
 );
-    import sce255_compact63_layout::*;
     typedef enum logic [2:0] {IDLE, READ, DECODE, OUT, DRAIN} state_t;
     state_t state;
     logic [7:0] column, width;
     logic [2:0] band;
     logic [62:0] left_mask, flight_q, accepted, returned, flight_next;
-    logic [7:0] bytes [0:62];
     logic [7:0] ancestor_dec;
     logic legal;
-    int selected [0:23];
     logic start_query;
     logic [2:0] issue_band;
-    logic [62:0] issue_mask;
-    logic [7:0] decode_bytes [0:62];
+    logic [62:0] start_mask, issue_mask;
+
+    // Physical bank of lane r.
+    function automatic int lane_bank(input int r);
+        return r<4 ? 8+r : 16+r;
+    endfunction
+
+    // first_page(col) = max(col,2col-16)/16.
+    function automatic logic [4:0] first_of(input logic [7:0] col);
+        return col<8'd16 ? 5'd0 : 5'(col[7:3]-5'd1);
+    endfunction
+
+    // last_page(col,width) = min(col+width-1, 2col+16)/16 (-1/16 is 0).
+    function automatic logic [5:0] last_of(input logic [7:0] col, w);
+        logic [9:0] a, b;
+        a={2'b0,col}+{2'b0,w};          // col+width, last column is a-1
+        b={1'b0,col,1'b0}+10'd17;       // 2col+16+1
+        if (a==10'd0) return 6'd0;
+        return a<b ? 6'((a-10'd1)>>4) : 6'((b-10'd1)>>4);
+    endfunction
+
+    // in_width(k,width).
+    function automatic logic in_w(input int k, input logic [7:0] w);
+        logic [4:0] m;
+        logic [7:0] lim;
+        if (k<48) return {1'b0,w}>9'(4*k);
+        m=w==8'd0 ? 5'd0 : 5'((w-8'd1)>>3);
+        lim=8'((8'(5*m)+8'd7)>>3);
+        return 8'(k-48)<lim;
+    endfunction
+
+    // query_bytes(col,width) as threshold tests on col/8, (col+width-1)/16,
+    // (width-1)/4 and (width-1)/8.
+    function automatic logic [62:0] query_mask(input logic [7:0] col, w);
+        logic [62:0] mask;
+        logic [8:0] s, s1;
+        logic [4:0] cq, m;
+        logic [5:0] q;
+        logic nz, sz;
+        logic [23:0] rng;
+        int field, byte_id;
+        nz=w!=8'd0;
+        q=6'((w-8'd1)>>2);
+        m=5'((w-8'd1)>>3);
+        s={1'b0,col}+{1'b0,w};
+        s1=s-9'd1;
+        sz=s==9'd0;
+        cq=col[7:3];
+        for (int p=0;p<24;p++)
+            rng[p]=6'(cq)<=6'(p+1) && (p==0 || (6'(cq)>=6'(p-1) && !sz && 5'(s1[8:4])>=5'(p)));
+        mask='0;
+        for (int p=0;p<24;p++) begin
+            mask[2*p]=rng[p] && nz && q>=6'(2*p);
+            mask[2*p+1]=rng[p] && nz && q>=6'(2*p+1);
+        end
+        for (int i=0;i<15;i++) begin
+            logic member;
+            member=1'b0;
+            for (int p=1;p<24;p++) begin
+                field=5*(p-1);
+                byte_id=field/8;
+                if (byte_id==i || (field%8>3 && byte_id+1==i)) member|=rng[p];
+            end
+            mask[48+i]=member && nz && m>=5'((8*i+5)/5);
+        end
+        return mask;
+    endfunction
 
     assign o_query_ready=(state==IDLE || (CHAIN && state==OUT && i_result_ready)) &&
                          !i_rst && !i_cancel;
     assign start_query=i_query_valid && o_query_ready;
+    assign start_mask=query_mask(i_query_col,i_width);
     assign issue_band=CHAIN && start_query ? i_query_band : band;
-    assign issue_mask=CHAIN && start_query ? query_bytes(int'(i_query_col),int'(i_width)) :
+    assign issue_mask=CHAIN && start_query ? start_mask :
                       state==READ ? left_mask : 63'b0;
     assign o_quiescent=state==IDLE;
     assign o_response_band=band;
     assign o_result_valid=state==OUT && !i_rst && !i_cancel;
 
+    // Per-bank-lane views of the eight MAP banks.
+    logic [7:0] bank_grant, bank_qv;
+    logic [9:0] bank_qa [0:7];
+    logic [7:0] bank_qd [0:7];
+    for (genvar r=0;r<8;r++) begin : G_BANK
+        assign bank_grant[r]=i_m_grant[lane_bank(r)];
+        assign bank_qv[r]=i_q_valid[lane_bank(r)];
+        assign bank_qa[r]=i_q_addr[10*lane_bank(r)+:10];
+        assign bank_qd[r]=i_q_data[8*lane_bank(r)+:8];
+    end
+
+    // Issue: lane c=k%8 holds k=8j+c in bank lane (c-issue_band)&7. The
+    // lowest pending j of a lane is its one request.
+    logic [7:0] lane_v;
+    logic [2:0] lane_j [0:7];
+    // Return: lane c sees bank lane (c-band)&7. Flight is nonzero only in
+    // READ and DRAIN, where issue_band==band.
     always_comb begin : memory_commands
-        int b, slot;
+        logic [2:0] r, c;
+        logic g, found, borrow, lowok, hit;
+        logic [6:0] u;
         o_m_valid='0;
         o_m_addr='0;
-        for (int u=0;u<24;u++) selected[u]=-1;
         accepted='0;
         returned='0;
-        for (int k=0;k<63;k++) begin
-            slot=map_slot(int'(issue_band),k);
-            b=map_bank(slot);
-            if (!i_cancel && !i_rst && issue_mask[k] && selected[b]<0) begin
-                selected[b]=k;
-                o_m_valid[b]=1'b1;
-                o_m_addr[10*b+:10]=map_addr(slot);
-                accepted[k]=i_m_grant[b];
+        for (int cc=0;cc<8;cc++) begin
+            r=3'(cc)-issue_band;
+            g=bank_grant[r];
+            found=1'b0;
+            lane_j[cc]=3'd0;
+            for (int j=0;j<8;j++) begin
+                if (8*j+cc<63) begin
+                    if (!found && issue_mask[8*j+cc]) begin
+                        found=1'b1;
+                        lane_j[cc]=3'(j);
+                        accepted[8*j+cc]=g && !i_cancel && !i_rst;
+                    end
+                end
             end
-            if (flight_q[k] && i_q_valid[b] && i_q_addr[10*b+:10]==map_addr(slot))
-                returned[k]=1'b1;
+            lane_v[cc]=found && !i_cancel && !i_rst;
+
+            r=3'(cc)-band;
+            borrow=3'(cc)<band;
+            lowok=bank_qa[r][3:0]==(r<3'd4 ? 4'hf : 4'h7);
+            u={1'b0,bank_qa[r][9:4]}+7'(borrow);
+            hit=bank_qv[r] && lowok && u[6:3]=={1'b0,band};
+            for (int j=0;j<8;j++)
+                if (8*j+cc<63)
+                    returned[8*j+cc]=flight_q[8*j+cc] && hit && u[2:0]==3'(j);
+        end
+        for (int rr=0;rr<8;rr++) begin
+            c=3'(rr)+issue_band;
+            borrow=c<issue_band;
+            o_m_valid[lane_bank(rr)]=lane_v[c];
+            if (lane_v[c])
+                o_m_addr[10*lane_bank(rr)+:10]=
+                    {6'({issue_band,3'b0}+6'(lane_j[c])-6'(borrow)), rr<4 ? 4'hf : 4'h7};
         end
         flight_next=(flight_q|accepted)&~returned;
     end
 
-    // A final registered Q can feed the rank decoder on its arrival cycle.
-    for (genvar k=0;k<63;k++) begin : G_DECODE_BYTE
-        assign decode_bytes[k]=CHAIN && returned[k] ?
-            i_q_data[8*map_bank(map_slot(int'(band),k))+:8] : bytes[k];
+    // Kept bytes. Pages first..first+2 use page bytes 2*first+i (i<6) and
+    // field bits 5(p-1) from bytes 48+fw+i (i<3), fw=5(first-1)/8. Page
+    // first+t's field starts at bit sh-5+5t of the field window.
+    logic [4:0] first;
+    logic [5:0] last;
+    logic [5:0] fw;
+    logic [3:0] sh;
+    logic [5:0] pret;
+    logic [2:0] fret;
+    logic [7:0] pqd [0:5];
+    logic [7:0] fqd [0:2];
+    logic [7:0] pkept [0:5];
+    logic [7:0] fkept [0:2];
+    logic [7:0] pdec [0:5];
+    logic [7:0] fdec [0:2];
+    assign first=first_of(column);
+    assign last=last_of(column,width);
+    always_comb begin : window
+        logic [6:0] f0;
+        logic [5:0] k;
+        f0=7'(5*(first-5'd1));
+        fw=first==5'd0 ? 6'd0 : 6'(f0>>3);
+        sh=first==5'd0 ? 4'd0 : 4'(f0[2:0])+4'd5;
+        for (int i=0;i<6;i++) begin
+            k=6'({first,1'b0})+6'(i);
+            pqd[i]=bank_qd[k[2:0]-band];
+            pret[i]=1'b0;
+            for (int q=0;q<48;q++)
+                if (k==6'(q)) pret[i]=returned[q];
+        end
+        for (int i=0;i<3;i++) begin
+            k=fw+6'(i);
+            fqd[i]=bank_qd[k[2:0]-band];
+            fret[i]=1'b0;
+            for (int q=0;q<15;q++)
+                if (k==6'(q)) fret[i]=returned[48+q];
+        end
+    end
+    for (genvar i=0;i<6;i++) begin : G_PDEC
+        assign pdec[i]=CHAIN && pret[i] ? pqd[i] : pkept[i];
+    end
+    for (genvar i=0;i<3;i++) begin : G_FDEC
+        assign fdec[i]=CHAIN && fret[i] ? fqd[i] : fkept[i];
     end
 
     always_comb begin : decode
-        int start_page, end_page, page, rank, local_rank, field, idx, count, bit_id;
-        int col, enc;
+        logic [5:0] p, page;
+        logic signed [10:0] lr, rank;
+        logic [28:0] fbits;
         logic [15:0] page_bits;
-        col=int'(column);
-        start_page=first_page(col);
-        end_page=last_page(col,int'(width));
-        page=0;
-        rank=0;
-        for (int p=0;p<24;p++) begin
-            if (p>=start_page && p<=end_page) begin
-                if (p==0) local_rank=col+1-int'(i_rank_base);
-                else begin
-                    field=5*(p-1);
-                    idx=48+field/8;
-                    enc=(int'(decode_bytes[idx]) | ((field%8>3 ? int'(decode_bytes[idx+1]) : 0)<<8));
-                    local_rank=col+9-min_value(8*p,int'(width))-((enc>>(field%8))&31);
-                end
-                if (local_rank>0) begin
-                    page=p;
-                    rank=local_rank;
-                end
+        logic [7:0] lim;
+        logic [4:0] count;
+        logic [3:0] bit_id;
+        logic rank_ok;
+        fbits={fdec[2],fdec[1],fdec[0],5'b0}>>sh;
+        page=6'd0;
+        rank='0;
+        page_bits=16'd0;
+        for (int t=0;t<3;t++) begin
+            p=6'(first)+6'(t);
+            if (p==6'd0) lr=11'(column)+11'sd1-11'(i_rank_base);
+            else begin
+                lim=8'({p,3'b0})<width ? 8'({p,3'b0}) : width;
+                lr=11'(column)+11'sd9-11'(lim)-11'(fbits[5*t+:5]);
+            end
+            if (p<=last && p<6'd24 && lr>11'sd0) begin
+                page=p;
+                rank=lr;
+                page_bits={pdec[2*t+1],pdec[2*t]};
             end
         end
-        page_bits={decode_bytes[2*page+1],decode_bytes[2*page]};
-        count=0;
-        bit_id=0;
+        rank_ok=rank>11'sd0 && rank<=11'sd16;
+        count=5'd0;
+        bit_id=4'd0;
         legal=1'b0;
         for (int j=0;j<16;j++) begin
-            if (page_bits[j]) begin
-                count++;
-                if (count==rank) begin
-                    bit_id=j;
-                    legal=1'b1;
-                end
+            count=count+5'(page_bits[j]);
+            if (rank_ok && page_bits[j] && count==rank[4:0]) begin
+                bit_id=4'(j);
+                legal=1'b1;
             end
         end
-        ancestor_dec=8'(16*page+bit_id-col);
+        ancestor_dec={page[3:0],4'b0}+8'(bit_id)-column;
     end
 
     always_ff @(posedge i_clk) begin
@@ -427,9 +574,10 @@ module sce255_compact63_query #(
             o_ancestor<=0;
         end else begin
             flight_q<=flight_next;
-            for (int k=0;k<63;k++)
-                if (returned[k] && !i_cancel && state==READ)
-                    bytes[k]<=i_q_data[8*map_bank(map_slot(int'(band),k))+:8];
+            for (int i=0;i<6;i++)
+                if (pret[i] && !i_cancel && state==READ) pkept[i]<=pqd[i];
+            for (int i=0;i<3;i++)
+                if (fret[i] && !i_cancel && state==READ) fkept[i]<=fqd[i];
             if (i_cancel) begin
                 left_mask<=0;
                 state<=flight_next=='0 ? IDLE : DRAIN;
@@ -437,8 +585,9 @@ module sce255_compact63_query #(
                 band<=i_query_band;
                 column<=i_query_col;
                 width<=i_width;
-                left_mask<=query_bytes(int'(i_query_col),int'(i_width))&~accepted;
-                for (int k=0;k<63;k++) bytes[k]<=0;
+                left_mask<=start_mask&~accepted;
+                for (int i=0;i<6;i++) pkept[i]<=0;
+                for (int i=0;i<3;i++) fkept[i]<=0;
                 state<=READ;
             end else case (state)
                 IDLE: begin end
