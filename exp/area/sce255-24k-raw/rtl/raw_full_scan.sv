@@ -50,9 +50,10 @@ module sce255_raw_full_scan (
     logic [7:0]  g4_issue_chunk;
     logic [13:0] g4_result_y;
     logic [63:0] g4_result_x;
-    logic [23:0] raw_valid, raw_w, raw_q_valid, raw_p_valid;
-    logic [239:0] raw_addr, raw_q_tag, raw_p_addr;
-    logic [191:0] raw_data, raw_q_data, raw_p_data;
+    logic [23:0] read_valid, read_p_valid, raw_q_valid, raw_p_valid;
+    logic [23:0] wb_valid, wb_p_grant, wb_grant, wb_pending;
+    logic [239:0] raw_q_tag, raw_p_addr;
+    logic [191:0] raw_q_data, raw_p_data, wb_data;
     logic [23:0] map_w_valid, map_w_grant, map_r_valid, map_r_grant;
     logic [239:0] map_w_addr, map_r_addr;
     logic [191:0] map_w_data;
@@ -63,14 +64,14 @@ module sce255_raw_full_scan (
     logic [15:0] costs [0:187];
     logic [4095:0] cuts;
     logic [2:0] pending;
-    logic fused_wb, wb_active, wb_step, wb_row_done, dp_row_done, row_retire;
+    logic fused_wb, wb_active, wb_row_done, dp_row_done, row_retire;
     logic [7:0] store_width;
     wire epoch_wb_retire=row_retire && fused_wb && row==127;
     wire cut_retire=state==G4_WAIT && g4_done && cone_done;
 
-    logic [3:0] rd_issue, rd_take, wr_word;
+    logic [3:0] rd_issue, rd_take;
+    logic [3:0] wb_word [0:23];
     logic [7:0] forward_read_row; // 128 marks the end of the read stream
-    logic [4:0] wr_skip;
     logic [7:0] column;
     logic [15:0] old_left, best_value;
     logic [7:0] best_x;
@@ -78,7 +79,6 @@ module sce255_raw_full_scan (
     logic [7:0] carry [0:2];
     logic [1:0] carry_size;
 
-    logic [23:0] mask, write_mask;
     logic prefetch, fetch_slot, fetch_allowed, fetch_done;
     logic [6:0] fetch_row;
     integer word_count, write_words, emit_count, emit_next;
@@ -100,7 +100,7 @@ module sce255_raw_full_scan (
     logic [3:0] first_write_word;
     logic dp_step, load_last;
     integer free_upper_end, first_changed;
-    logic write_cmd, accepted;
+    logic read_accepted, accepted;
     logic [15:0] dp_value [0:DP_LANES-1];
     logic [2*DP_LANES-1:0] dp_dirs;
     logic [15:0] left_next, min_value_next;
@@ -109,10 +109,8 @@ module sce255_raw_full_scan (
 
     assign store_width=width+8'(pending);
     assign fused_wb=job==FORWARD && pending==4;
-    assign wb_active=fused_wb && (state==DP_ROW || state==WRITE_ROW) && int'(wr_word)<write_words;
-    assign wb_step=wb_active && ((accepted && write_cmd) || (~|write_mask));
-    assign wb_row_done=int'(wr_word)>=write_words ||
-                       (wb_step && int'(wr_word)+1==write_words);
+    assign wb_active=fused_wb && (state==DP_ROW || state==WRITE_ROW);
+    assign wb_row_done=~|wb_pending;
     assign map_input_ready=dp_valid && map_writer_ready;
     assign dp_step=map_input_ready;
     assign dp_row_done=dp_step &&
@@ -214,41 +212,18 @@ module sce255_raw_full_scan (
         end
     end
 
-    // Give a released read priority so its Q can land during current WB.
-    always_comb begin : requests
-        integer p;
-        mask = 0;
-        write_mask = 0;
-        raw_addr = 0;
-        raw_data = 0;
-        if (wb_active) begin
-            for (int b=0;b<24;b++) begin
-                p=b+24*int'(wr_word);
-                if (p<int'(width) && b>=int'(wr_skip))
-                    write_mask[b]=1;
-            end
-        end
-
-        write_cmd = !(fetch_allowed && int'(rd_issue)<word_count);
-        if (!write_cmd) begin
-            for (int b=0;b<24;b++) begin
-                if (b+24*int'(rd_issue)<int'(store_width)) begin
-                    mask[b]=1;
-                    raw_addr[10*b+:10]={read_row,rd_issue[2:0]};
-                end
-            end
-        end else begin
-            mask=write_mask;
-            for (int b=0;b<24;b++) begin
-                if (write_mask[b]) begin
-                    raw_addr[10*b+:10]={row,wr_word[2:0]};
-                    raw_data[8*b+:8]=pixels[selected_row][b+24*int'(wr_word)];
-                end
-            end
-        end
-        accepted = !i_rst && (|mask) && !(|(raw_p_valid & ~i_bank_ready));
-        raw_valid = mask;
-        raw_w = {24{write_cmd}};
+    // An atomic read vector has priority. Each write head walks the
+    // suffix for its own lane on accepted edges, including mixed edges.
+    assign read_accepted=!i_rst && (|read_p_valid) && !(|(read_p_valid & ~i_bank_ready));
+    assign accepted=read_accepted || (|wb_p_grant); // RAW traffic observer
+    for (genvar lane=0;lane<24;lane++) begin : G_WB_HEAD
+        wire [7:0] x=8'(24*int'(wb_word[lane])+lane);
+        assign read_valid[lane]=fetch_allowed && int'(rd_issue)<word_count &&
+                                lane+24*int'(rd_issue)<int'(store_width);
+        assign wb_valid[lane]=wb_active && (24*int'(wb_word[lane])+lane)<int'(width);
+        assign wb_data[8*lane+:8]=wb_valid[lane] ? pixels[selected_row][x] : 8'd0;
+        assign wb_pending[lane]=wb_valid[lane] &&
+                               (!wb_grant[lane] || (24*int'(wb_word[lane])+lane+24)<int'(width));
     end
 
     // The normal RAW path uses the existing row-phase rotation. The map
@@ -257,12 +232,16 @@ module sce255_raw_full_scan (
     assign cone_phase=state==G4_START || state==MAP_START || state==MAP_WAIT || state==G4_WAIT;
     for (genvar b=0;b<24;b++) begin : G_BANK_ROUTE
         localparam int PEER=(b+12)%24;
-        wire straight=raw_valid[b] && !raw_addr[10*b+3];
-        wire rotate=raw_valid[PEER] && raw_addr[10*PEER+3];
-        wire raw_write=rotate ? raw_w[PEER] : raw_w[b];
-        assign raw_p_valid[b]=straight || rotate;
-        assign raw_p_addr[10*b+:10]=rotate ? raw_addr[10*PEER+:10] : raw_addr[10*b+:10];
-        assign raw_p_data[8*b+:8]=rotate ? raw_data[8*PEER+:8] : raw_data[8*b+:8];
+        wire wb_offer=row[0] ? wb_valid[PEER] : wb_valid[b];
+        wire [2:0] wb_addr_word=row[0] ? wb_word[PEER][2:0] : wb_word[b][2:0];
+
+        assign read_p_valid[b]=read_row[0] ? read_valid[PEER] : read_valid[b];
+        assign wb_p_grant[b]=!i_rst && wb_offer && !read_p_valid[b] && i_bank_ready[b];
+        assign wb_grant[b]=row[0] ? wb_p_grant[PEER] : wb_p_grant[b];
+        assign raw_p_valid[b]=read_p_valid[b] || wb_p_grant[b];
+        assign raw_p_addr[10*b+:10]=read_p_valid[b] ? {read_row,rd_issue[2:0]} : {row,wb_addr_word};
+        assign raw_p_data[8*b+:8]=read_p_valid[b] ? 8'd0 :
+                                   row[0] ? wb_data[8*PEER+:8] : wb_data[8*b+:8];
 
         assign map_r_grant[b]=map_r_valid[b] && !raw_p_valid[b] && i_bank_ready[b];
         assign map_w_grant[b]=map_w_valid[b] && !map_r_valid[b] && !raw_p_valid[b] &&
@@ -270,9 +249,9 @@ module sce255_raw_full_scan (
         assign cone_r_ready[b]=!map_r_valid[b] && !map_w_valid[b] &&
                                !raw_p_valid[b] && i_bank_ready[b];
         assign cone_r_grant[b]=cone_r_valid[b] && cone_r_ready[b];
-        assign o_bank_valid[b]=(accepted && raw_p_valid[b]) || map_r_grant[b] ||
-                               map_w_grant[b] || cone_r_grant[b];
-        assign o_bank_write[b]=(accepted && raw_p_valid[b] && raw_write) || map_w_grant[b];
+        assign o_bank_valid[b]=(read_accepted && read_p_valid[b]) || wb_p_grant[b] ||
+                               map_r_grant[b] || map_w_grant[b] || cone_r_grant[b];
+        assign o_bank_write[b]=wb_p_grant[b] || map_w_grant[b];
         assign o_bank_addr[10*b+:10]=raw_p_valid[b] ? raw_p_addr[10*b+:10] :
                                       map_r_valid[b] ? map_r_addr[10*b+:10] :
                                       map_w_valid[b] ? map_w_addr[10*b+:10] : cone_r_addr[10*b+:10];
@@ -288,10 +267,6 @@ module sce255_raw_full_scan (
                          ((i_bank_rsp_valid[b] && !i_bank_rsp_tag[10*b+3]) || choose_peer);
         assign raw_q_data[8*b+:8]=choose_peer ? i_bank_rsp_data[8*PEER+:8] : i_bank_rsp_data[8*b+:8];
         assign raw_q_tag[10*b+:10]=choose_peer ? i_bank_rsp_tag[10*PEER+:10] : i_bank_rsp_tag[10*b+:10];
-        `ifndef SYNTHESIS
-        always @(posedge i_clk)
-            if (!i_rst && straight && rotate) $fatal(1,"RAW phase12 request collision B%0d",b);
-        `endif
     end
 
     sce255_compact63_write #(.LANES(DP_LANES)) map_write (
@@ -367,8 +342,7 @@ module sce255_raw_full_scan (
             rd_issue <= 0;
             rd_take <= 0;
             forward_read_row <= 0;
-            wr_word <= 0;
-            wr_skip <= 0;
+            for (int b=0;b<24;b++) wb_word[b]<=0;
             column <= 0;
             old_left <= 0;
             best_value <= 16'hffff;
@@ -376,12 +350,14 @@ module sce255_raw_full_scan (
             carry_size <= 0;
         end else begin
             band_disclosed<=0;
-            if (wb_step) begin
-                wr_word<=wr_word+1'b1;
-                wr_skip<=0;
+            for (int b=0;b<24;b++) begin
+                if ((state==READ_ROW && fetch_done && fused_wb) ||
+                    (row_retire && fused_wb && row!=127 && fetch_done)) begin
+                    wb_word[b]<=first_write_word+4'(first_changed<int'(width) && b<first_changed%24);
+                end else if (wb_grant[b]) wb_word[b]<=wb_word[b]+1'b1;
             end
             if (!forward_scan) forward_read_row<=0;
-            if (accepted && !write_cmd) begin
+            if (read_accepted) begin
                 if (forward_scan && int'(rd_issue)+1==word_count) begin
                     rd_issue<=0;
                     forward_read_row<=forward_read_row+1'b1;
@@ -408,7 +384,6 @@ module sce255_raw_full_scan (
                         rd_issue <= 0;
                         rd_take <= 0;
                         carry_size <= 0;
-                        wr_word <= 0;
                         job <= i_seam_num==0 ? EMIT : FORWARD;
                         state <= i_load_valid ? INGRESS_ROW : READ_ROW;
                     end
@@ -434,10 +409,6 @@ module sce255_raw_full_scan (
                     rd_take<=0;
                     column<=0;
                     old_left<=0;
-                    if (fused_wb) begin
-                        wr_word<=first_write_word;
-                        wr_skip<=5'(first_changed%24);
-                    end
                     case (job)
                         FORWARD: begin
                             if (row==0) begin
@@ -492,7 +463,6 @@ module sce255_raw_full_scan (
                 G4_WAIT: if (cut_retire) begin
                     row<=0;
                     selected_row<=0;
-                    wr_word<=0;
                     width<=width-1'b1;
                     remaining<=remaining-1'b1;
                     job<=remaining==1 ? EMIT : FORWARD;
@@ -525,7 +495,6 @@ module sce255_raw_full_scan (
                 default: state <= IDLE;
             endcase
             if (row_retire) begin
-                wr_word<=0;
                 if (row==127) begin
                     column<=0;
                     best_value<=16'hffff;
@@ -540,8 +509,6 @@ module sce255_raw_full_scan (
                         state<=load_last ? DP_ROW : INGRESS_ROW;
                     else if (stream_forward) state<=DP_ROW;
                     else if (fused_wb && fetch_done) begin
-                        wr_word<=first_write_word;
-                        wr_skip<=5'(first_changed%24);
                         rd_issue<=0;
                         rd_take<=0;
                         state<=DP_ROW;

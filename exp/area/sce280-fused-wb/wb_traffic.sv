@@ -1,4 +1,4 @@
-// Each group has a common row/word. Physical masks enumerate every command
+// A mixed edge can emit several address/op groups. Masks enumerate each command
 // and D is in physical-bank order. Only accepted RAW traffic is logged.
 module sce280_wb_traffic (
     input logic i_clk,i_rst,accepted,
@@ -12,26 +12,23 @@ module sce280_wb_traffic (
     int edge_count;
     bit saw_reset;
     always @(posedge i_clk) begin
-        int word_index, row_index;
+        logic [23:0] remaining, group;
         if (i_rst) begin
             edge_count=0;
             saw_reset=1;
         end else if (saw_reset) begin
             if (accepted) begin
-                word_index=-1;
-                row_index=-1;
-                for (int b=0;b<24;b++) if (raw_p_valid[b]) begin
-                    if (word_index>=0 && word_index!=int'(raw_p_addr[10*b+:3]))
-                        $fatal(1,"RAW vector contains two word owners");
-                    if (row_index>=0 && int'(raw_p_addr[10*b+3+:7])!=row_index)
-                        $fatal(1,"RAW vector contains another row");
-                    if (!o_bank_valid[b]) $fatal(1,"unaccepted RAW bank %0d",b);
-                    word_index=int'(raw_p_addr[10*b+:3]);
-                    row_index=int'(raw_p_addr[10*b+3+:7]);
+                remaining=raw_p_valid & o_bank_valid;
+                for (int b=0;b<24;b++) if (remaining[b]) begin
+                    group='0;
+                    for (int k=b;k<24;k++)
+                        if (remaining[k] && raw_p_addr[10*k+:10]==raw_p_addr[10*b+:10] &&
+                            o_bank_write[k]==o_bank_write[b]) group[k]=1'b1;
+                    $display("W280 %0d %0d %0d %0d %0d %0d %06h %06h %048h",edge_count,
+                             188-int'(width),state,job,raw_p_addr[10*b+3+:7],raw_p_addr[10*b+:3],
+                             group,o_bank_write&group,raw_p_data);
+                    remaining=remaining&~group;
                 end
-                $display("W280 %0d %0d %0d %0d %0d %0d %06h %06h %048h", edge_count,
-                         188-int'(width),state,job,row_index,word_index,
-                         raw_p_valid,o_bank_write&raw_p_valid,raw_p_data);
             end
             edge_count++;
         end
