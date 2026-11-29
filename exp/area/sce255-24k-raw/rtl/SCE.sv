@@ -28,9 +28,23 @@ module SCE (
     wire load_slot_ready;
     wire [7:0] load_x = 8'(24*int'(load_word)+4*int'(load_quad));
     assign in_mask = 24'h00000f << (4 * physical_quad);
-    assign o_in_ready = !i_rst && state == LOAD && (!stream_p0 || load_slot_ready) &&
-                        (ready & in_mask) == in_mask;
+    // SCE321: o_in_ready is a flop (TA SDC: in->out budget P-2.1 < 0, reg->out 0.68 ns incl. the 1 pF load).
+    // rdy_q holds next edge's value of the former !i_rst && state==LOAD && (!stream_p0 || load_slot_ready)
+    // (banks: ready == {24{!i_rst}}). On the first word the scan is IDLE, so the slot term is 1; later
+    // words use seam_count. load_ready_next_* come from the scan for both outcomes of this cycle.
+    wire last_word = load_row == 7'd127 && load_word == 3'd7 && load_quad == 3'd4;
+    wire row_end = load_word == 3'd7 && load_quad == 3'd4;
+    wire [6:0] acc_row = row_end ? load_row + 7'd1 : load_row;
+    wire [2:0] acc_word = row_end ? 3'd0 : load_quad == 3'd5 ? load_word + 3'd1 : load_word;
+    wire [2:0] acc_quad = row_end || load_quad == 3'd5 ? 3'd0 : load_quad + 3'd1;
+    wire [7:0] acc_x = 8'(24*int'(acc_word)+4*int'(acc_quad));
+    wire load_ready_next_h, load_ready_next_a;
+    wire rdy_keep = state == LOAD && (first_word || seam_count == 8'd0 || load_ready_next_h);
+    wire rdy_acc = !last_word && (first_word || seam_count == 8'd0 || load_ready_next_a);
+    reg rdy_q;
+    assign o_in_ready = rdy_q;
     wire accept = o_in_ready && i_in_valid;
+    always @(posedge i_clk) rdy_q <= !i_rst && (accept ? rdy_acc : rdy_keep);
     wire [23:0] ingest_req = accept ? in_mask : 24'b0;
     wire [23:0] scan_ready = ready & ~ingest_req;
     wire [23:0] req_valid, req_write;
@@ -58,6 +72,7 @@ module SCE (
         .i_seam_num(active_seam_count), .i_bank_ready(scan_ready),
         .i_load_valid(accept && stream_p0), .i_load_row(load_row), .i_load_x(load_x),
         .i_load_data(i_in_data), .o_load_ready(load_slot_ready),
+        .i_acc_row(acc_row), .i_acc_x(acc_x), .o_load_ready_next_h(load_ready_next_h), .o_load_ready_next_a(load_ready_next_a),
         .i_bank_rsp_valid(qr_valid), .i_bank_rsp_data(qr_data), .i_bank_rsp_tag(qr_tag),
         .o_bank_valid(scan_req), .o_bank_write(scan_write),
         .o_bank_addr(scan_addr), .o_bank_tag(scan_tag), .o_bank_data(scan_data),
@@ -68,6 +83,14 @@ module SCE (
     always @(posedge i_clk)
         if (!i_rst && |(ingest_req & scan_req))
             $fatal(1,"ingress and scan share a physical bank");
+    // SCE321: rdy_q never exceeds the former combinational ready; count the cycles it is below it.
+    wire old_ready = !i_rst && state == LOAD && (!stream_p0 || load_slot_ready) && (ready & in_mask) == in_mask;
+    integer sce321_lost = 0;
+    always @(posedge i_clk) if (!i_rst && rdy_q !== 1'bx) begin
+        if (rdy_q && !old_ready) $fatal(1,"SCE321 rdy_q=1 while the old ready is 0");
+        if (!rdy_q && old_ready && i_in_valid) sce321_lost = sce321_lost + 1;
+    end
+    final $display("SCE321LOST %0d", sce321_lost);
 `endif
 
     always @(posedge i_clk) begin
