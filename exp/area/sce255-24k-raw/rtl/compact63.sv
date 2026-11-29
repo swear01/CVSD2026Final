@@ -86,7 +86,16 @@ module sce255_compact63_write #(
     output logic [2:0]          o_done_band,
     output wire [8*LANES-1:0]   o_s3_tags,
     output wire [7:0]           o_prev_f96,
-    input  wire                 i_wide_boundary
+    input  wire                 i_wide_boundary,
+    // Mirror pass (SCE302): every x, tag and table width is in the epoch's
+    // ("primed") coordinates, x' = x + k. Columns x' < i_me are recomputed;
+    // the right side x' >= i_me keeps the epoch's table bytes.
+    input  wire                 i_mirror,
+    input  wire [7:0]           i_mk, i_mseed,
+    input  wire [1:0]           i_mesel,       // E = 24 / 48 / 72
+    input  wire [69:0]          i_mcount,      // per band {m2, md}: epoch right-side bits below 2E+16 / 2E
+    output wire [7:0]           o_mhist,       // pre-edge tag of x' = E-1
+    output wire [31:0]          o_live32       // live bits q' in [2E-16, 2E+16)
 );
     import sce255_compact63_layout::*;
     logic [7:0] history [0:187];
@@ -99,6 +108,16 @@ module sce255_compact63_write #(
         endcase
     end
     assign o_prev_f96=wide_boundary ? history[120] : history[96];
+    // An unconnected mirror input (standalone writer benches) reads as FULL/B-skip.
+    logic mirror;
+    always_comb begin
+        case (i_mirror)
+            1'b1: mirror=1;
+            default: mirror=0;
+        endcase
+    end
+    wire [7:0] i_me=i_mesel==2'd0 ? 8'd24 : i_mesel==2'd1 ? 8'd48 : 8'd72;
+    assign o_mhist=i_mesel==2'd0 ? history[23] : i_mesel==2'd1 ? history[47] : history[71];
     logic [7:0] old_left;
     logic [7:0] tag_next [0:LANES-1];
     for (genvar lane=0;lane<LANES;lane++) assign o_s3_tags[8*lane+:8]=tag_next[lane];
@@ -114,7 +133,7 @@ module sce255_compact63_write #(
 
     always_comb begin : group_inputs
         terminal_group=i_s3_row!=0 && i_s3_row[3:0]==0;
-        first_group=int'(i_s3_x)==(i_skip ? (wide_boundary ? 120 : 96) : 0);
+        first_group=int'(i_s3_x)==(i_skip ? (wide_boundary ? 120 : 96) : mirror ? int'(i_mk) : 0);
         last_group=int'(i_s3_x)+LANES>=int'(i_width);
         o_s3_ready=!i_rst && !i_cancel && !(terminal_group && first_group && (open || todo!='0));
         capture_group=i_s3_valid && o_s3_ready && terminal_group;
@@ -125,7 +144,7 @@ module sce255_compact63_write #(
             x=int'(i_s3_x)+lane;
             direction=i_s3_dirs[2*lane+:2];
             tag_next[lane]='0;
-            if (x<int'(i_width)) begin
+            if (x<int'(i_width) && (!mirror || x<int'(i_me))) begin
                 if (i_s3_row[3:0]==1)
                     tag_next[lane]=8'(x+(direction==1 ? -1 : direction==2 ? 1 : 0));
                 else if (direction==1) begin
@@ -134,7 +153,7 @@ module sce255_compact63_write #(
                     else
                         tag_next[lane]=lane==0 ? old_left : history[x-1];
                 end else if (direction==2)
-                    tag_next[lane]=history[x+1];
+                    tag_next[lane]=mirror && x==int'(i_me)-1 ? i_mseed : history[x+1];
                 else
                     tag_next[lane]=history[x];
             end
@@ -162,22 +181,34 @@ module sce255_compact63_write #(
                 work_wide=wide_boundary;
                 work_open=1'b1;
                 for (int k=0;k<63;k++)
-                    work_todo[k]=in_width(k,work_width) && (!i_skip ||
-                                 (k>=(work_wide ? 32 : 26) && k<48) || k>=(work_wide ? 58 : 56));
+                    work_todo[k]=in_width(k,work_width) && (mirror ?
+                                 (k<int'(i_me)/4-2 || (k>=48 && k<=48+(5*(int'(i_me)/8-1)+4)/8)) :
+                                 (!i_skip || (k>=(work_wide ? 32 : 26) && k<48) || k>=(work_wide ? 58 : 56)));
             end
             for (int lane=0;lane<LANES;lane++) begin
                 p0=int'(i_s3_x)+lane+int'(tag_next[lane]);
-                if (int'(i_s3_x)+lane<int'(i_width)) bitmap_with_group[p0]=1'b1;
+                if (int'(i_s3_x)+lane<int'(i_width) && (!mirror || int'(i_s3_x)+lane<int'(i_me)))
+                    bitmap_with_group[p0]=1'b1;
             end
         end
-        count=work_skip ? (work_wide ? 120 : 96) : 0;
+        count=work_skip ? (work_wide ? 120 : 96) : mirror ? int'(i_mk) : 0;
         prefix_bits='0;
         for (int p=0;p<24;p++) begin
-            if (p!=0)
-                prefix_bits[5*(p-1)+:5]=5'(count-min_value(p*8,work_width)+8);
+            if (p!=0) begin
+                // Mirror: page E/8 also counts the epoch's right bits below 2E;
+                // page E/8+1 equals the epoch's own field (m2), shared bytes keep it.
+                if (mirror && (p==4 || p==7 || p==10) && p==int'(i_me)/8+1)
+                    prefix_bits[5*(p-1)+:5]=i_mcount[10*int'(work_band)+5+:5];
+                else
+                    prefix_bits[5*(p-1)+:5]=5'(count-min_value(p*8,work_width)+8+
+                        (mirror && (p==3 || p==6 || p==9) && p==int'(i_me)/8 ? int'(i_mcount[10*int'(work_band)+:5]) : 0));
+            end
             for (int u=0;u<16;u++) count += int'(bitmap_with_group[16*p+u]);
         end
     end
+
+    assign o_live32=i_mesel==2'd0 ? bitmap_with_group[32+:32] : i_mesel==2'd1 ? bitmap_with_group[80+:32] :
+                                     bitmap_with_group[128+:32];
 
     always_comb begin : write_ports
         int score [0:23];
@@ -238,7 +269,7 @@ module sce255_compact63_write #(
             if (i_s3_valid && o_s3_ready && i_s3_row!=0) begin
                 old_left<=history[min_value(int'(i_width)-1,int'(i_s3_x)+LANES-1)];
                 for (int lane=0;lane<LANES;lane++)
-                    if (int'(i_s3_x)+lane<int'(i_width))
+                    if (int'(i_s3_x)+lane<int'(i_width) && (!mirror || int'(i_s3_x)+lane<int'(i_me)))
                         history[int'(i_s3_x)+lane]<=tag_next[lane];
             end
             if (capture_group) begin
@@ -270,6 +301,7 @@ module sce255_compact63_query #(
     output logic         o_query_ready,
     input  logic [7:0]   i_query_col, i_width,
     input  logic [2:0]   i_query_band,
+    input  logic [7:0]   i_rank_base,   // columns absent below x' = i_rank_base (mirror table)
     output logic [23:0]  o_m_valid,
     output logic [239:0] o_m_addr,
     input  logic [23:0]  i_m_grant,
@@ -346,7 +378,7 @@ module sce255_compact63_query #(
         rank=0;
         for (int p=0;p<24;p++) begin
             if (p>=start_page && p<=end_page) begin
-                if (p==0) local_rank=col+1;
+                if (p==0) local_rank=col+1-int'(i_rank_base);
                 else begin
                     field=5*(p-1);
                     idx=48+field/8;

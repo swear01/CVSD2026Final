@@ -57,9 +57,11 @@ module sce255_raw_full_scan (
     logic [239:0] map_w_addr, map_r_addr;
     logic [191:0] map_w_data;
     logic [7:0] map_bottom, map_answer;
+    wire [7:0] map_bottom_primed, read_answer_primed;
+    wire [69:0] mirror_count;
     logic map_input_ready, map_idle, map_query_ready, map_result;
     logic [2:0] read_band;
-    logic [7:0] read_answer;
+    wire [7:0] read_answer;
     logic read_result;
     logic [6:0] warm_valid;
     logic warm_started;
@@ -78,6 +80,14 @@ module sce255_raw_full_scan (
     logic [7:0] forward_read_row; // 128 marks the end of the read stream
     logic checkpoint_skip, seam_unsafe, map_seed_ready;
     logic checkpoint_wide, seam_below_wide;
+    // SCE302 mirror skip: a FULL epoch keeps column E (24/48/72) of every row;
+    // a later pass whose cuts all lie left of E recomputes only x < E-k.
+    logic checkpoint_mirror, epoch_mirror;
+    logic [1:0] mirror_esel;
+    logic seam_m_unsafe, seam_below_96, seam_hi12, seam_hi36, seam_hi60;
+    localparam int MIRROR_MARGIN=12;   // E = smallest of 24/48/72 with widest cut column + margin <= E
+    wire [7:0] mirror_e=mirror_esel==2'd0 ? 8'd24 : mirror_esel==2'd1 ? 8'd48 : 8'd72;
+    wire [3:0] mirror_word={2'b0,mirror_esel}+4'd1; // word E/24: pixels at L, L+1
     wire [7:0] checkpoint_boundary=checkpoint_wide ? 8'd120 : 8'd96;
     wire [3:0] checkpoint_word=checkpoint_wide ? 4'd5 : 4'd4;
     wire [7:0] collar_wrap, collar_left, collar_guard_left, collar_upper;
@@ -131,11 +141,14 @@ module sce255_raw_full_scan (
     integer free_upper_end, first_changed;
     logic read_accepted, accepted;
     logic [15:0] dp_value [0:DP_LANES-1];
+    logic [16:0] mirror_lpost [0:DP_LANES-1];
     logic [2*DP_LANES-1:0] dp_dirs;
     logic [15:0] left_next;
     wire [23:0] min_tree [0:62];
+    wire [23:0] mirror_right_min;
     wire [23:0] bottom_prior=dp_column!=first_dp_x ? {best_value,best_x} :
-                         checkpoint_skip ? {costs[95],1'b0,bottom_left_x} : 24'hffffff;
+                         checkpoint_skip ? {costs[95],1'b0,bottom_left_x} :
+                         checkpoint_mirror ? mirror_right_min : 24'hffffff;
     wire [23:0] bottom_min_next=min_tree[0]<bottom_prior ? min_tree[0] : bottom_prior;
     logic [7:0] visible_lane [0:23];
 
@@ -232,7 +245,48 @@ module sce255_raw_full_scan (
 
     `include "forward_checkpoint.svh"
 
-    assign checkpoint_restart=checkpoint_bad;
+    // ---------------------------------------------------------------- SCE302 mirror
+    // k = cuts since the epoch; primed (epoch) coordinates are x' = x + k.
+    wire [7:0] mirror_k=checkpoint_epoch_width-width;
+    wire [7:0] mk=checkpoint_mirror ? mirror_k : 8'd0;
+    wire [7:0] mirror_l=mirror_e-mirror_k;               // first column taken from the epoch
+    wire [2:0] mirror_pe=pending-mirror_k[2:0];          // pending cuts of the epoch pass
+    // The epoch's column-E record of the current row rides in the collar: tap0/tap1 = M(y,E),
+    // tap2 = {tag(y,E)-E+16, dir(y,E)}; tap2 of the previous row gives its tag.
+    wire [14:0] mirror_ck_m={collar_guard_left[6:0],collar_wrap};
+    wire [1:0]  mirror_ck_dir=collar_left[1:0];
+    wire [7:0]  mirror_ck_tag=mirror_e-8'd16+{2'b0,collar_left[7:2]};
+    wire [7:0]  mirror_seed=mirror_e-8'd16+{2'b0,collar_upper[7:2]};   // primed tag of (y-1, E)
+    wire [7:0]  mirror_hist;                             // primed tag of (y-1, L-1), pre-edge
+    wire [31:0] mirror_live32;
+    wire mirror_check_g=dp_valid && checkpoint_mirror && dp_column==mirror_e-8'd24;
+    wire mirror_live_g=map_input_ready && checkpoint_mirror && dp_row!=0 && dp_row[3:0]==0 && dp_column==mirror_e;
+    logic [16:0] mirror_lpost_l;
+    always_comb begin
+        mirror_lpost_l=0;
+        for (int i=21;i<24;i++) if (i==24-int'(mirror_k)) mirror_lpost_l=mirror_lpost[i];
+    end
+    // U, L, R tie order: the epoch's L winner must reappear with the same cost and band
+    // ancestor; otherwise the new L candidate must lose (>= U, > R).
+    wire mirror_bad_dp=mirror_check_g &&
+        (!checkpoint_full_valid || checkpoint_epoch_width<=width || mirror_k>3 ||
+         (mirror_ck_dir==2'd1 ? (mirror_lpost_l!={2'b0,mirror_ck_m} ||
+                                 (dp_row[3:0]!=4'd1 && mirror_hist!=mirror_ck_tag)) :
+          mirror_ck_dir==2'd2 ? mirror_lpost_l<={2'b0,mirror_ck_m} :
+          mirror_ck_dir==2'd0 ? mirror_lpost_l<{2'b0,mirror_ck_m} : 1'b1));
+    // Wrap: column W-1's cost uses pixel 0; it must equal the epoch's pixel 0 (same word).
+    logic mirror_bad_wrap;
+    always_comb begin
+        logic [7:0] pn, pe;
+        pn=0; pe=0;
+        for (int b=0;b<4;b++) begin
+            if (visible_lane[b]==8'd0) pn=raw_q_data[8*b+:8];
+            if (visible_column(b,fetch_cuts,mirror_pe)==8'd0) pe=raw_q_data[8*b+:8];
+        end
+        mirror_bad_wrap=checkpoint_mirror && forward_scan && retry_drain==0 && raw_q_valid[0] &&
+                        pixel_word==0 && pixel_row!=0 && pn!=pe;
+    end
+    assign checkpoint_restart=checkpoint_bad || mirror_bad_dp || mirror_bad_wrap;
     wire query_seed_valid=map_seed_ready || g4_y112_valid;
     wire [7:0] query_x=(map_index==6 && g4_y112_valid) ? g4_y112_x : map_column;
     typedef struct packed {
@@ -253,14 +307,37 @@ module sce255_raw_full_scan (
     end
     wire unsafe_result=retired_bounds.at_last ||
                        (checkpoint_wide ? retired_bounds.below_120_halo : retired_bounds.below_96_halo);
+    // Mirror: every cut since the epoch removed only epoch columns <= E-2.
+    typedef struct packed { logic m_unsafe, hi12, hi36, hi60; } mirror_bounds_t;
+    function automatic mirror_bounds_t mirror_bounds(input logic [7:0] x);
+        return {int'(x)+int'(mk)>int'(mirror_e)-2, int'(x)>24-MIRROR_MARGIN, int'(x)>48-MIRROR_MARGIN, int'(x)>72-MIRROR_MARGIN};
+    endfunction
+    mirror_bounds_t mirror_rb;
+    always_comb begin
+        mirror_rb='0;
+        if (state==MAP_WAIT && map_result && map_index==0)
+            mirror_rb=mirror_bounds(map_answer);
+        for (int u=0;u<2;u++)
+            for (int j=0;j<4;j++)
+                if (g4_result_valid[u] && j<int'(g4_result_count[3*u+:3]))
+                    mirror_rb|=mirror_bounds(g4_result_x[32*u+8*j+:8]);
+    end
+    // The next pass streams with one DP group per word (width - 1 + pending + 1 stored).
+    wire next_streams=(int'(width)+int'(pending)+23)/24==(int'(width)+22)/24;
+    wire next_mirror=remaining>1 && pending<3 && checkpoint_full_valid && epoch_mirror &&
+                     !seam_m_unsafe && !mirror_rb.m_unsafe && next_streams;
     // The existing FULL epoch authorizes a skip only when every retired
     // row preserves its entire prefix, both halo pixels, and the wrap end.
-    wire next_skip=remaining>1 && pending<3 && checkpoint_full_valid &&
+    wire next_skip=remaining>1 && pending<3 && checkpoint_full_valid && !epoch_mirror &&
                    !seam_unsafe && !unsafe_result;
     always @(posedge i_clk) begin
         if (i_rst || i_start) begin
             checkpoint_skip<=0;
             checkpoint_wide<=1;
+            checkpoint_mirror<=0;
+            epoch_mirror<=0;
+            mirror_esel<=0;
+            seam_m_unsafe<=0; seam_below_96<=0; seam_hi12<=0; seam_hi36<=0; seam_hi60<=0;
             seam_below_wide<=0;
             retry_drain<=0;
             seam_unsafe<=0;
@@ -270,20 +347,36 @@ module sce255_raw_full_scan (
                 seam_unsafe<=0;
                 seam_below_wide<=0;
                 map_seed_ready<=0;
+                seam_m_unsafe<=0; seam_below_96<=0; seam_hi12<=0; seam_hi36<=0; seam_hi60<=0;
             end else begin
                 if (unsafe_result) seam_unsafe<=1;
                 if (retired_bounds.below_120_halo) seam_below_wide<=1;
+                if (retired_bounds.below_96_halo) seam_below_96<=1;
+                if (mirror_rb.m_unsafe) seam_m_unsafe<=1;
+                if (mirror_rb.hi12) seam_hi12<=1;
+                if (mirror_rb.hi36) seam_hi36<=1;
+                if (mirror_rb.hi60) seam_hi60<=1;
             end
             if (g4_y112_valid) map_seed_ready<=1;
             if (cut_retire) begin
                 checkpoint_skip<=next_skip;
-                // Change geometry only when opening a new FULL source.
-                if (!next_skip) checkpoint_wide<=!(seam_below_wide || retired_bounds.below_120_halo);
+                checkpoint_mirror<=next_mirror;
+                // Change geometry only when opening a new FULL source. A cut left of
+                // x98 whose widest column + 12 fits E in {24,48,72} opens a mirror epoch.
+                if (!next_skip && !next_mirror) begin
+                    checkpoint_wide<=!(seam_below_wide || retired_bounds.below_120_halo);
+                    epoch_mirror<=(seam_below_96 || retired_bounds.below_96_halo) &&
+                                  !(seam_hi60 || mirror_rb.hi60);
+                    mirror_esel<=!(seam_hi12 || mirror_rb.hi12) ? 2'd0 :
+                                 !(seam_hi36 || mirror_rb.hi36) ? 2'd1 : 2'd2;
+                end
             end
             if (retry_drain!=0) retry_drain<=retry_drain-1'b1;
             if (checkpoint_restart) begin
                 checkpoint_skip<=0;
                 checkpoint_wide<=0;
+                checkpoint_mirror<=0;
+                epoch_mirror<=0;    // a vetoed mirror epoch is not reopened by this cut
                 retry_drain<=3;
             end
         end
@@ -294,7 +387,7 @@ module sce255_raw_full_scan (
     for (genvar i=0;i<32;i++) begin : G_WB_MIN_LEAF
         if (i<DP_LANES) begin
             wire [7:0] x=dp_column+8'(i);
-            assign min_tree[31+i]=x<width ? {dp_value[i],x} : 24'hffffff;
+            assign min_tree[31+i]=x<width && (!checkpoint_mirror || x<mirror_l) ? {dp_value[i],x} : 24'hffffff;
         end else assign min_tree[31+i]=24'hffffff;
     end
     for (genvar i=0;i<31;i++) begin : G_WB_MIN_NODE
@@ -311,7 +404,17 @@ module sce255_raw_full_scan (
         for (integer i = 0; i < DP_LANES; i++) begin
             x = int'(dp_column) + i;
             dp_value[i] = 0;
-            if (dp_valid && x<int'(width)) begin
+            mirror_lpost[i] = 0;
+            if (dp_valid && checkpoint_mirror && x==int'(mirror_l)) begin
+                // Epoch column E: its own L candidate is the only input that changed.
+                // Keep M(y,E) in costs[L] as the next row's R neighbour of L-1.
+                upper = int'(pixels[!dp_slot][x]);
+                left = int'(pixels[dp_slot][x-1]);
+                right = int'(pixels[dp_slot][x+1]);
+                mirror_lpost[i] = 17'(int'(left_next) + int'(abs_diff(8'(upper), 8'(left))) +
+                                      int'(abs_diff(8'(right), 8'(left))));
+                dp_value[i] = {1'b0,mirror_ck_m};
+            end else if (dp_valid && x<int'(width) && (!checkpoint_mirror || x<int'(mirror_l))) begin
                 old = previous_cost(x);
                 upper = int'(pixels[!dp_slot][x]);
                 left = checkpoint_skip && x==int'(checkpoint_boundary) ? int'(collar_left) :
@@ -365,7 +468,9 @@ module sce255_raw_full_scan (
     // Only an ordinary FULL pass may reuse the scan pixel slots here.
     // The MAP chain has published y0 and no later result can undo a veto.
     // Keep the last row1 word for the ordinary READ_ROW -> DP_ROW handoff.
-    wire bt_next_full=remaining>1 && pending<3 && (seam_unsafe || unsafe_result || !checkpoint_full_valid) &&
+    wire bt_next_full=remaining>1 && pending<3 &&
+                      (!checkpoint_full_valid || (epoch_mirror ? (seam_m_unsafe || mirror_rb.m_unsafe || !next_streams) :
+                                                                 (seam_unsafe || unsafe_result))) &&
                       word_count==(int'(width)+22)/24;
     wire bt_prefetch_fire=state==G4_WAIT && bt_next_full && !i_rst &&
                           (!forward_read_row[0] || int'(rd_issue)+1<word_count) &&
@@ -417,7 +522,9 @@ module sce255_raw_full_scan (
         assign map_q_valid[b]=cone_phase && !bt_prefetch_q && i_bank_rsp_valid[b] && hole;
         assign cone_q_valid[b]=cone_phase && !bt_prefetch_q && i_bank_rsp_valid[b] && !hole;
         wire [8:0] reply_slot={i_bank_rsp_tag[10*b+4+:6],3'(b%4+(b>=20 ? 4 : 0))};
-        assign map_query_data[8*b+:8]=checkpoint_patch(i_bank_rsp_data[8*b+:8],
+        assign map_query_data[8*b+:8]=checkpoint_mirror ?
+                                              mirror_patch(i_bank_rsp_data[8*b+:8],int'(reply_slot)-63*int'(read_band),read_band) :
+                                              checkpoint_patch(i_bank_rsp_data[8*b+:8],
                                               int'(reply_slot)-63*int'(read_band),read_band);
         assign raw_q_valid[b]=(!cone_phase || bt_prefetch_q) &&
                          ((i_bank_rsp_valid[b] && !i_bank_rsp_tag[10*b+3]) || choose_peer);
@@ -428,12 +535,15 @@ module sce255_raw_full_scan (
     sce255_compact63_write #(.LANES(DP_LANES)) map_write (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(checkpoint_restart),
         .i_s3_valid(dp_valid), .o_s3_ready(map_writer_ready),
-        .i_s3_row(dp_row), .i_s3_x(dp_column), .i_width(width), .i_s3_dirs(dp_dirs),
-        .i_skip(checkpoint_skip), .i_left_seed(checkpoint_prev_tag95), .i_anchor_x(best_x), .o_bottom_ancestor(map_bottom),
+        .i_s3_row(dp_row), .i_s3_x(dp_column+mk), .i_width(width+mk), .i_s3_dirs(dp_dirs),
+        .i_skip(checkpoint_skip), .i_left_seed(checkpoint_prev_tag95), .i_anchor_x(best_x+mk), .o_bottom_ancestor(map_bottom_primed),
         .o_w_valid(map_w_valid), .o_w_addr(map_w_addr), .o_w_data(map_w_data), .i_w_grant(map_w_grant),
         .o_quiescent(map_idle), .o_table_done(), .o_done_band(), .o_s3_tags(checkpoint_tags),
-        .o_prev_f96(checkpoint_last_f96), .i_wide_boundary(checkpoint_wide)
+        .o_prev_f96(checkpoint_last_f96), .i_wide_boundary(checkpoint_wide),
+        .i_mirror(checkpoint_mirror), .i_mk(mirror_k), .i_mesel(mirror_esel), .i_mseed(mirror_seed),
+        .i_mcount(mirror_count), .o_mhist(mirror_hist), .o_live32(mirror_live32)
     );
+    assign map_bottom=map_bottom_primed-mk;
 
     // The forward bound is an address hint for the immutable seven tables.
     // Only the real G4 result can accept the first architectural query.
@@ -463,15 +573,17 @@ module sce255_raw_full_scan (
         end
     end
 
+    assign read_answer=read_answer_primed-mk;
     sce255_compact63_query #(.CHAIN(1)) map_read (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(hint_miss),
         .i_query_valid(first_read || continue_read), .o_query_ready(map_query_ready),
-        .i_query_col(continue_read ? read_answer : first_read_x), .i_width(width),
+        .i_query_col((continue_read ? read_answer : first_read_x)+mk), .i_width(width+mk),
         .i_query_band(continue_read ? read_band-3'd1 : 3'd6),
+        .i_rank_base(mk),
         .o_m_valid(map_r_valid), .o_m_addr(map_r_addr), .i_m_grant(map_r_grant),
         .i_q_valid(map_q_valid),
         .i_q_addr(i_bank_rsp_tag), .i_q_data(map_query_data),
-        .o_result_valid(read_result), .o_ancestor(read_answer), .i_result_ready(1'b1),
+        .o_result_valid(read_result), .o_ancestor(read_answer_primed), .i_result_ready(1'b1),
         .o_quiescent(), .o_response_band(read_band)
     );
 
@@ -497,10 +609,11 @@ module sce255_raw_full_scan (
     sce255_cap128_cone #(.SHARE_CK(1),.SHARE_COLLAR(1)) cap (
         .i_collar_write(collar_write[0+:203]), .i_collar_data(collar_data[0+:1624]),
         .o_collar_live(collar_live[0+:1624]),
-        .i_frontier_mask(checkpoint_f_write_mask), .i_frontier_data(checkpoint_f_write_data),
+        .i_frontier_mask(mirror_live_g ? {32'd0,32'hffffffff} : checkpoint_f_write_mask),
+        .i_frontier_data(mirror_live_g ? {32'd0,mirror_live32} : checkpoint_f_write_data),
         .i_frontier_summary({checkpoint_next_d,6'(int'(checkpoint_tag95)-int'(checkpoint_boundary)+17)}),
         .o_frontier_snapshot(checkpoint_frontier_staging),
-        .i_ck_write(checkpoint_full_g3), .i_ck_row(dp_row),
+        .i_ck_write(checkpoint_full_g3 || mirror_live_g), .i_ck_row(dp_row),
         .i_ck_data({dp_value[23][14:0],dp_dirs[47:46]==2'd2}), .o_ck_snapshot(checkpoint_staging),
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0), .i_begin(state==G4_START), .i_rewind(hint_miss),
         .i_width(width), .i_pending(pending), .i_cuts(cuts),
@@ -589,7 +702,9 @@ module sce255_raw_full_scan (
                 if (forward_scan && int'(rd_issue)+1==word_count) begin
                     rd_issue<=first_read_word;
                     forward_read_row<=forward_read_row+1'b1;
-                end else rd_issue<=rd_issue+1'b1;
+                end else if (forward_scan && checkpoint_mirror && rd_issue==mirror_word)
+                    rd_issue<=4'(word_count-1);
+                else rd_issue<=rd_issue+1'b1;
             end
             if ((|raw_q_valid) && retry_drain==0) begin
                 for (int b=0;b<24;b++) begin
@@ -616,7 +731,7 @@ module sce255_raw_full_scan (
                     if (checkpoint_full_g3) bottom_left_x<=bottom_min_next[6:0];
                 end
                 for (int i=0;i<DP_LANES;i++) begin
-                    if (int'(dp_column)+i<int'(width))
+                    if (int'(dp_column)+i<int'(width) && (!checkpoint_mirror || int'(dp_column)+i<=int'(mirror_l)))
                         costs[int'(dp_column)+i]<=dp_value[i];
                 end
                 old_left<=left_next;
@@ -674,7 +789,7 @@ module sce255_raw_full_scan (
                     endcase
                 end
                 DP_ROW: if (map_input_ready) begin
-                    column<=column+8'(DP_LANES);
+                    column<=checkpoint_mirror && column==mirror_e ? 8'(24*(word_count-1)) : column+8'(DP_LANES);
                     if (dp_row_done && !row_retire) state<=WRITE_ROW;
                 end
                 BOTTOM, WB_BOTTOM: begin

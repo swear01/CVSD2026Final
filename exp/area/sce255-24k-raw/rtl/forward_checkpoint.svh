@@ -47,7 +47,7 @@ wire [7:0] checkpoint_last_f96; // pre-edge MAP history, overwritten only by the
 wire [6:0] checkpoint_previous_row=dp_row-1'b1;
 wire [2:0] checkpoint_band=checkpoint_previous_row[6:4];
 wire [3:0] checkpoint_depth=dp_row[3:0]; // zero is the sixteenth accepted row
-wire checkpoint_full_g3=map_input_ready && !checkpoint_skip && dp_column==checkpoint_boundary-8'd24;
+wire checkpoint_full_g3=map_input_ready && !checkpoint_skip && !checkpoint_mirror && dp_column==checkpoint_boundary-8'd24;
 wire checkpoint_skip_g4=map_input_ready && checkpoint_skip && dp_column==checkpoint_boundary;
 wire [7:0] checkpoint_tag95=checkpoint_tags[23*8+:8];
 
@@ -118,7 +118,7 @@ always @(posedge i_clk) begin
         checkpoint_full_valid<=0;
         checkpoint_r_valid<=0;
     end else begin
-        if (map_input_ready && dp_row==1 && dp_column==(checkpoint_skip ? checkpoint_boundary : 0)) begin
+        if (map_input_ready && dp_row==1 && !checkpoint_mirror && dp_column==(checkpoint_skip ? checkpoint_boundary : 0)) begin
             checkpoint_r_valid<=0;
             if (checkpoint_skip) checkpoint_r_low<=width[5:0];
             else checkpoint_full_valid<=0;
@@ -127,7 +127,7 @@ always @(posedge i_clk) begin
             checkpoint_r_valid[checkpoint_band]<=1;
         // Seven physical tables must have drained before the epoch can
         // authorize any future skip. Width uniquely identifies this cut.
-        if (state==MAP_START && map_idle && !checkpoint_skip) begin
+        if (state==MAP_START && map_idle && !checkpoint_skip && !checkpoint_mirror) begin
             checkpoint_full_valid<=1;
             checkpoint_epoch_low<=width[5:0];
         end

@@ -26,14 +26,14 @@ module sce255_query_cancel_tb;
         .i_clk(clk), .i_rst(rst), .i_cancel(1'b0),
         .i_s3_valid(s3_valid), .o_s3_ready(s3_ready),
         .i_s3_row(row), .i_s3_x(group_x), .i_width(8'd183),
-        .i_s3_dirs(dirs), .i_skip(s3_skip), .i_left_seed(8'd95), .i_anchor_x(8'd0),
+        .i_s3_dirs(dirs), .i_skip(s3_skip), .i_left_seed(8'd95), .i_anchor_x(8'd0), .i_mirror(1'b0),
         .o_bottom_ancestor(), .o_w_valid(wr), .o_w_addr(wa), .o_w_data(wd),
         .i_w_grant(wg), .o_quiescent(writer_idle), .o_table_done(table_done), .o_done_band(done_band)
     );
     sce255_compact63_query consumer(
         .i_clk(clk), .i_rst(rst), .i_cancel(cancel),
         .i_query_valid(map_issue), .o_query_ready(query_ready),
-        .i_query_col(query_column), .i_query_band(3'd0), .i_width(8'd183),
+        .i_query_col(query_column), .i_query_band(3'd0), .i_width(8'd183), .i_rank_base(8'd0),
         .o_m_valid(mr), .o_m_addr(ma), .i_m_grant(mg),
         .i_q_valid(qv), .i_q_addr(qa), .i_q_data(qd),
         .o_result_valid(result_valid), .o_ancestor(answer), .i_result_ready(result_ready),
