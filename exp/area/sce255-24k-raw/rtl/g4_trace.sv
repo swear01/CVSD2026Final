@@ -157,7 +157,7 @@ endpackage
 // Each band has an independent row-commit port. Endpoints are registered
 // only after disclosure; a terminal row may bypass into same-edge issue.
 // The two issue units return at L2 and L3.
-module sce255_g4_trace (
+module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
     input  logic         i_clk, i_rst, i_cancel,
     input  logic         i_begin,
     input  logic [7:0]   i_width,
@@ -181,7 +181,10 @@ module sce255_g4_trace (
     // Standalone callers can omit speculation controls.
     input  tri1  [7:0]  i_trace_permit,
     input  tri0         i_rewind,
-    output wire  [7:0]  o_prepared
+    output wire  [7:0]  o_prepared,
+    input  wire [180:0]   i_collar_write,
+    input  wire [1447:0]  i_collar_data,
+    output wire [1447:0]  o_collar_live
 );
     import sce255_g4_geometry::*;
 
@@ -199,6 +202,11 @@ module sce255_g4_trace (
     logic [7:0] anchor [0:8];
     logic [189:0] plane16 [0:6];
     logic [166:0] plane15;
+    for (genvar n=0;n<181;n++) begin : G_COLLAR_READ
+        if (!SHARE_COLLAR) assign o_collar_live[8*n+:8]=0;
+        else if (n<161) assign o_collar_live[8*n+:8]=plane16[n/23][8*(n%23)+:8];
+        else assign o_collar_live[8*n+:8]=plane15[8*(n-161)+:8];
+    end
     logic [4:0] last_row [0:7], next_depth [0:7];
     logic [7:0] next_x [0:7];
     logic [2:0] left [0:7];
@@ -377,6 +385,12 @@ module sce255_g4_trace (
     assign o_y112_x=y112_result[0] ? feedback[0].prior_x : feedback[1].prior_x;
 
     always_ff @(posedge i_clk) begin
+        if (SHARE_COLLAR) begin
+            for (int n=0;n<161;n++)
+                if (i_collar_write[n]) plane16[n/23][8*(n%23)+:8]<=i_collar_data[8*n+:8];
+            for (int n=161;n<181;n++)
+                if (i_collar_write[n]) plane15[8*(n-161)+:8]<=i_collar_data[8*n+:8];
+        end
         if (i_rst || i_cancel || i_begin || i_rewind) begin
             // Rewind samples alongside the real bottom retirement. Outputs for
             // that edge still come from its feedback packet.

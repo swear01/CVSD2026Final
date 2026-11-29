@@ -116,7 +116,8 @@ module sce284_skip_events;
                     `U284.map_read.i_q_data[8*bank+:8]);
             end
             if (|`U284.raw_q_valid)
-                $display("K284QR %0d %0d %06h %060h %048h %0d",width,cycle,
+                $display("K284QR %0d %0d %06h %060h %048h %0d",
+                    `U284.bt_prefetch_q ? width-1 : int'(width),cycle,
                     `U284.raw_q_valid,`U284.raw_q_tag,`U284.raw_q_data,`U284.retry_drain);
             if (`U284.retry_drain!=0) $display("K284DRAIN %0d %0d %0d",width,cycle,`U284.retry_drain);
             if(`U284.accepted) begin

@@ -3,7 +3,8 @@
 module sce255_cap128_cone #(
     parameter int CONTEXTS=4,
     parameter int WINDOW=4,
-    parameter bit SHARE_CK=0
+    parameter bit SHARE_CK=0,
+    parameter bit SHARE_COLLAR=0
 ) (
     input  logic          i_clk, i_rst, i_cancel, i_begin,
     input  logic [7:0]    i_width,
@@ -31,7 +32,10 @@ module sce255_cap128_cone #(
     output wire [2031:0]  o_ck_snapshot,
     input  logic [63:0]   i_frontier_mask, i_frontier_data,
     input  logic [9:0]    i_frontier_summary,
-    output wire [581:0]   o_frontier_snapshot
+    output wire [581:0]   o_frontier_snapshot,
+    input  wire [202:0]   i_collar_write,
+    input  wire [1623:0]  i_collar_data,
+    output wire [1623:0]  o_collar_live
 );
     import sce255_g4_geometry::*;
     import sce280_wb_layout::*;
@@ -127,6 +131,25 @@ module sce255_cap128_cone #(
     logic [15:0] previous_cost [0:CONTEXTS-1][0:CELLS-1];
     logic [4:0] publish_depth [0:CONTEXTS-1];
     logic [33:0] publish_dirs [0:CONTEXTS-1];
+    // The 203 CAP bytes are disjoint from the full CK and frontier staging.
+    // Smaller experimental contexts/window sizes spill missing bits only.
+    for (genvar i=0;i<1624;i++) begin : G_COLLAR_CAP
+        localparam int N=i/8;
+        localparam int P=254+N-136;
+        localparam int D=i-8*186;
+        if (!SHARE_COLLAR) assign o_collar_live[i]=0;
+        else if (N<136 && N/(2*CELLS)<CONTEXTS)
+            assign o_collar_live[i]=previous_cost[N/(2*CELLS)][(N/2)%CELLS][i%16];
+        else if (N>=136 && N<186 && P/(WINDOW*PIXELS)<CONTEXTS)
+            assign o_collar_live[i]=payload[P/(WINDOW*PIXELS)][(P/PIXELS)%WINDOW][P%PIXELS][i%8];
+        else if (N>=186 && D/34<CONTEXTS)
+            assign o_collar_live[i]=publish_dirs[D/34][D%34];
+        else begin : G_SPILL
+            logic saved;
+            always_ff @(posedge i_clk) if (i_collar_write[N]) saved<=i_collar_data[i];
+            assign o_collar_live[i]=saved;
+        end
+    end
 
     int assign_band [0:CONTEXTS-1];
     logic row_complete [0:CONTEXTS-1];
@@ -414,6 +437,9 @@ module sce255_cap128_cone #(
                         if (SHARE_CK && ck_byte<254 && i_ck_write &&
                             int'(i_ck_row)==ck_byte/2+1)
                             payload[c][n][j]<=i_ck_data[8*(ck_byte%2)+:8];
+                        else if (SHARE_COLLAR && ck_byte>=254 && ck_byte<304 &&
+                                 i_collar_write[136+ck_byte-254])
+                            payload[c][n][j]<=i_collar_data[8*(136+ck_byte-254)+:8];
                         else if (arrivals[c][n][j]) payload[c][n][j]<=arrival_data[c][n][j];
                     end
                 end
@@ -422,6 +448,15 @@ module sce255_cap128_cone #(
                     else if (|frontier_byte_mask[c][j])
                         previous_pixels[c][j]<=(previous_pixels[c][j] & ~frontier_byte_mask[c][j]) |
                                                (frontier_byte_data[c][j] & frontier_byte_mask[c][j]);
+                end
+                if (SHARE_COLLAR && c<4) begin
+                    for (int j=0;j<CELLS;j++)
+                        for (int half=0;half<2;half++)
+                            if (i_collar_write[2*(CELLS*c+j)+half])
+                                previous_cost[c][j][8*half+:8]<=i_collar_data[8*(2*(CELLS*c+j)+half)+:8];
+                    for (int b=0;b<34;b++)
+                        if (i_collar_write[186+(34*c+b)/8])
+                            publish_dirs[c][b]<=i_collar_data[8*186+34*c+b];
                 end
                 if (row_complete[c]) begin
                     for (int j=0;j<CELLS;j++) previous_cost[c][j]<=row_cost[c][j];

@@ -81,8 +81,8 @@ wire [15:0] checkpoint_prev_cost95=dp_row<=1 ? 16'd0 :
 wire [15:0] checkpoint_row_ck=dp_row!=0 ? checkpoint_ck95[dp_row] : 16'b0;
 wire [15:0] checkpoint_prior96=dp_row==1 ? 16'd0 : costs[96];
 wire [16:0] checkpoint_right_cost={1'b0,checkpoint_prior96}+
-                   {9'b0,abs_diff(checkpoint_upper95,pixels[dp_slot][96])}+
-                   {9'b0,abs_diff(pixels[dp_slot][94],pixels[dp_slot][96])};
+                   {9'b0,abs_diff(collar_upper,pixels[dp_slot][96])}+
+                   {9'b0,abs_diff(collar_guard_left,pixels[dp_slot][96])};
 wire [7:0] checkpoint_prev_f96=checkpoint_depth==1 ? 8'd96 : checkpoint_last_f96;
 // U,L precede R on a tie. A retained R direction must also lead to the
 // same ancestor at the band boundary; equal costs alone do not prove that.
