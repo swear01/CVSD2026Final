@@ -100,7 +100,9 @@ module sce255_compact63_write #(
     input  wire                 i_s3_last
 );
     import sce255_compact63_layout::*;
-    logic [7:0] history [0:187];
+    // SCE318: entry e holds the offset hist_d[e]=tag(e)-e (6-bit two's complement);
+    // every stored tag lies within +-16 of its column (asserted below).
+    logic signed [5:0] hist_d [0:187];
     // An omitted selector preserves the B96 standalone writer interface.
     logic wide_boundary;
     always_comb begin
@@ -109,7 +111,7 @@ module sce255_compact63_write #(
             default: wide_boundary=0;
         endcase
     end
-    assign o_prev_f96=wide_boundary ? history[120] : history[96];
+    assign o_prev_f96=wide_boundary ? 8'(8'd120+8'(hist_d[120])) : 8'(8'd96+8'(hist_d[96]));
     // An unconnected mirror input (standalone writer benches) reads as FULL/B-skip.
     logic mirror;
     always_comb begin
@@ -126,9 +128,11 @@ module sce255_compact63_write #(
         endcase
     end
     wire [7:0] i_me=i_mesel==2'd0 ? 8'd24 : i_mesel==2'd1 ? 8'd48 : 8'd72;
-    assign o_mhist=i_mesel==2'd0 ? history[23] : i_mesel==2'd1 ? history[47] : history[71];
+    assign o_mhist=i_mesel==2'd0 ? 8'(8'd23+8'(hist_d[23])) : i_mesel==2'd1 ? 8'(8'd47+8'(hist_d[47])) :
+                                    8'(8'd71+8'(hist_d[71]));
     logic [7:0] old_left;
     logic [7:0] tag_next [0:LANES-1];
+    logic signed [8:0] d_next [0:LANES-1];    // tag_next-(x+lane)
     for (genvar lane=0;lane<LANES;lane++) assign o_s3_tags[8*lane+:8]=tag_next[lane];
     logic [383:0] bitmap, bitmap_with_group;
     logic [114:0] prefix_bits;
@@ -145,8 +149,8 @@ module sce255_compact63_write #(
     // of 28 entries, then a 4:1 fine shift.
     logic [1:0] win_f;
     logic [2:0] win_m;
-    logic [7:0] word_win [0:27];
-    logic [7:0] win [0:24];
+    logic signed [5:0] word_win [0:27];
+    logic signed [5:0] win [0:24];
     logic       lane_ok [0:LANES-1];
     always_comb begin : window
         logic [7:0] xb;
@@ -156,7 +160,7 @@ module sce255_compact63_write #(
         for (int t=1;t<8;t++) if (xb>=8'(24*t)) win_m=3'(t);
         for (int j=0;j<28;j++) begin
             word_win[j]='0;
-            for (int t=0;t<8;t++) if (win_m==3'(t) && 24*t+j<188) word_win[j]=history[24*t+j];
+            for (int t=0;t<8;t++) if (win_m==3'(t) && 24*t+j<188) word_win[j]=hist_d[24*t+j];
         end
         for (int i=0;i<25;i++) win[i]=word_win[i+int'(win_f)];
     end
@@ -167,26 +171,38 @@ module sce255_compact63_write #(
         last_group=int'(i_s3_x)+LANES>=int'(i_width) || s3_last;
         o_s3_ready=!i_rst && !i_cancel && !(terminal_group && first_group && (open || todo!='0));
         capture_group=i_s3_valid && o_s3_ready && terminal_group;
-        o_bottom_ancestor=history[i_anchor_x];
+        o_bottom_ancestor=8'(i_anchor_x+8'(hist_d[i_anchor_x]));
         for (int lane=0;lane<LANES;lane++) begin
             int x;
             logic [1:0] direction;
             x=int'(i_s3_x)+lane;
             direction=i_s3_dirs[2*lane+:2];
             tag_next[lane]='0;
+            d_next[lane]='0;
             lane_ok[lane]=x<int'(i_width) && (!mirror || x<int'(i_me));
             if (lane_ok[lane]) begin
+                logic is_abs;
+                logic [7:0] abs_tag;
+                is_abs=1'b0;
+                abs_tag='0;
                 if (i_s3_row[3:0]==1)
-                    tag_next[lane]=8'(x+(direction==1 ? -1 : direction==2 ? 1 : 0));
+                    d_next[lane]=direction==1 ? -9'sd1 : direction==2 ? 9'sd1 : 9'sd0;
                 else if (direction==1) begin
-                    if (first_group && lane==0)
-                        tag_next[lane]=i_left_seed;
-                    else
-                        tag_next[lane]=lane==0 ? old_left : win[lane==0 ? 0 : lane-1];
-                end else if (direction==2)
-                    tag_next[lane]=mirror && x==int'(i_me)-1 ? i_mseed : win[lane+1];
-                else
-                    tag_next[lane]=win[lane];
+                    if (lane==0) begin
+                        is_abs=1'b1;
+                        abs_tag=first_group ? i_left_seed : old_left;
+                    end else
+                        d_next[lane]=9'(win[lane==0 ? 0 : lane-1])-9'sd1;
+                end else if (direction==2) begin
+                    if (mirror && x==int'(i_me)-1) begin
+                        is_abs=1'b1;
+                        abs_tag=i_mseed;
+                    end else
+                        d_next[lane]=9'(win[lane+1])+9'sd1;
+                end else
+                    d_next[lane]=9'(win[lane]);
+                if (is_abs) d_next[lane]=9'(abs_tag)-9'(x);
+                tag_next[lane]=is_abs ? abs_tag : 8'(x)+8'(d_next[lane]);
             end
         end
     end
@@ -203,15 +219,52 @@ module sce255_compact63_write #(
         logic [8:0] d;
         group_win='0;
         for (int lane=0;lane<LANES;lane++) begin
-            d=9'(tag_next[lane])-9'(i_s3_x)-9'(lane);
-            for (int v=TAG_LO;v<=TAG_HI;v++)
-                if (lane_ok[lane] && d==9'(v)) group_win[2*lane+v-TAG_LO]=1'b1;
+            logic [TAG_HI-TAG_LO:0] hot;
+            d=9'(d_next[lane])-9'(TAG_LO);
+            hot=lane_ok[lane] && d<=9'(TAG_HI-TAG_LO) ? (TAG_HI-TAG_LO+1)'(1)<<d[5:0] : '0;
+            group_win[2*lane+:TAG_HI-TAG_LO+1]|=hot;
         end
         group_fine=(GW+6)'(group_win)<<(2*win_f);
         group_bits='0;
         for (int b=0;b<384;b++)
             for (int t=0;t<8;t++)
                 if (b-48*t-TAG_LO>=0 && b-48*t-TAG_LO<GW+6 && win_m==3'(t)) group_bits[b]=group_fine[b-48*t-TAG_LO];
+    end
+
+    // in_width(k,w) is monotone in w: it holds iff w >= width_floor(k).
+    function automatic int width_floor(input int k);
+        int t48 [0:14];
+        t48='{9,17,33,41,57,73,81,97,105,121,137,145,161,169,185};
+        return k<48 ? 4*k+1 : t48[k-48];
+    endfunction
+
+    // SCE318 incremental prefix counts: pre_reg[p] = popcount(bitmap[0 +: 16p]) mod 32.
+    // A captured group adds only its new bits. Its window starts at page 3m-1
+    // (group_fine bit 0), spans six pages, and can overlap only the previous
+    // group's window (37 bits, kept in prev_hi) within the same terminal row.
+    logic [4:0]  pre_reg [1:23];
+    logic [4:0]  pre_wg [1:23];
+    logic [36:0] prev_hi;
+    logic [2:0]  prev_m;
+    always_comb begin : prefix_delta
+        logic [84:0] fresh;
+        logic [4:0] chunk [0:5];
+        logic [4:0] part [0:6];
+        fresh=group_fine;
+        if (!first_group && prev_m+3'd1==win_m) fresh[36:0]=group_fine[36:0] & ~prev_hi;
+        for (int i=0;i<6;i++) chunk[i]=5'($countones(fresh[16*i+:16]));
+        part[0]='0;
+        for (int i=0;i<6;i++) part[i+1]=part[i]+chunk[i];
+        for (int pg=1;pg<24;pg++) begin
+            pre_wg[pg]=pre_reg[pg];
+            if (capture_group) begin
+                logic [4:0] add;
+                add='0;
+                for (int t=0;t<8;t++)
+                    if (win_m==3'(t)) add=pg-(3*t-1)<=0 ? 5'd0 : pg-(3*t-1)>=6 ? part[6] : part[pg-(3*t-1)>=0 ? pg-(3*t-1) : 0];
+                pre_wg[pg]=(first_group ? 5'd0 : pre_reg[pg])+add;
+            end
+        end
     end
 
     always_comb begin : table_data
@@ -236,7 +289,7 @@ module sce255_compact63_write #(
                 work_wide=wide_boundary;
                 work_open=1'b1;
                 for (int k=0;k<63;k++)
-                    work_todo[k]=in_width(k,work_width) && (mirror ?
+                    work_todo[k]=work_width>=width_floor(k) && (mirror ?
                                  (k<int'(i_me)/4-2 || (k>=48 && k<=48+(5*(int'(i_me)/8-1)+4)/8)) :
                                  (!i_skip || (k>=(work_wide ? 32 : 26) && k<48) || k>=(work_wide ? 58 : 56)));
             end
@@ -244,10 +297,10 @@ module sce255_compact63_write #(
         end
         // Only the low five bits of each prefix count are kept, so the running
         // count is carried modulo 32.
-        cnt=work_skip ? (work_wide ? 5'(120) : 5'(96)) : mirror ? 5'(i_mk) : 5'd0;
         prefix_bits='0;
-        for (int p=0;p<24;p++) begin
-            if (p!=0) begin
+        for (int p=1;p<24;p++) begin
+            cnt=(work_skip ? (work_wide ? 5'(120) : 5'(96)) : mirror ? 5'(i_mk) : 5'd0)+pre_wg[p];
+            begin
                 // Mirror: page E/8 also counts the epoch's right bits below 2E;
                 // page E/8+1 equals the epoch's own field (m2), shared bytes keep it.
                 if (mirror && (p==4 || p==7 || p==10) && p==int'(i_me)/8+1)
@@ -256,7 +309,6 @@ module sce255_compact63_write #(
                     prefix_bits[5*(p-1)+:5]=cnt-5'(min_value(p*8,work_width))+5'd8+
                         (mirror && (p==3 || p==6 || p==9) && p==int'(i_me)/8 ? i_mcount[10*int'(work_band)+:5] : 5'd0);
             end
-            cnt+=5'($countones(bitmap_with_group[16*p+:16]));
         end
     end
 
@@ -282,7 +334,6 @@ module sce255_compact63_write #(
     always_comb begin : write_ports
         int width_group, wsel;
         logic width_due;
-        logic [3:0] score;
         logic [8:0] slot;
         // deadline = min(w-1, C[k]); deadline<=disclosed iff either term is,
         // and floor(min(w-1,C)/LANES) = min(floor((w-1)/LANES), floor(C/LANES)).
@@ -294,22 +345,31 @@ module sce255_compact63_write #(
         o_w_addr='0;
         o_w_data='0;
         after_grants=work_todo;
+        // Within group g, C[k] rises along the bitmap keys (j<6) and along the
+        // prefix keys (j>=6), so each run's first eligible key holds that run's
+        // lowest score with the lowest k; the prefix run's champion takes the
+        // group only with a strictly lower score min(width_group,C/LANES).
         for (int g=0;g<8;g++) begin
-            grp_valid[g]=1'b0;
-            grp_j[g]='0;
-            grp_data[g]='0;
-            score=4'd15;
-            for (int j=0;j<8;j++) begin
-                if (8*j+g<63) begin
-                    if (!i_rst && !i_cancel && work_todo[8*j+g] && (width_due || key_cut(8*j+g)<=work_disclosed) &&
-                        4'(min_value(width_group,key_cut(8*j+g)/LANES))<score) begin
-                        grp_valid[g]=1'b1;
-                        grp_j[g]=3'(j);
-                        score=4'(min_value(width_group,key_cut(8*j+g)/LANES));
-                        grp_data[g]=8*j+g<48 ? bitmap_with_group[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
+            logic va, vb;
+            logic [2:0] ja, jb;
+            logic [3:0] ca, cb;
+            va=1'b0; vb=1'b0; ja='0; jb='0; ca='0; cb='0;
+            for (int j=7;j>=0;j--) begin
+                if (8*j+g<63 && !i_rst && !i_cancel && work_todo[8*j+g] &&
+                    (width_due || key_cut(8*j+g)<=work_disclosed)) begin
+                    if (8*j+g<48) begin
+                        va=1'b1; ja=3'(j); ca=4'(key_cut(8*j+g)/LANES);
+                    end else begin
+                        vb=1'b1; jb=3'(j); cb=4'(key_cut(8*j+g)/LANES);
                     end
                 end
             end
+            grp_valid[g]=va || vb;
+            grp_j[g]=vb && (!va || (cb<ca && int'(cb)<width_group)) ? jb : ja;
+            grp_data[g]='0;
+            for (int j=0;j<8;j++)
+                if (8*j+g<63 && grp_j[g]==3'(j))
+                    grp_data[g]=8*j+g<48 ? bitmap_with_group[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
         end
         for (int r=0;r<8;r++) begin
             bank_g[r]=3'(r)+work_band;
@@ -336,16 +396,16 @@ module sce255_compact63_write #(
 
     // Lanes rotated by win_f onto word positions, and the old-left pick
     // min(W-1,x+23)-x (an accepted group always has x<W).
-    logic [7:0] rot_tag [0:26];
+    logic signed [5:0] rot_d [0:26];
     logic       rot_ok [0:26];
     logic [4:0] left_pick;
     always_comb begin : write_align
         for (int i=0;i<27;i++) begin
-            rot_tag[i]='0;
+            rot_d[i]='0;
             rot_ok[i]=1'b0;
             for (int f=0;f<4;f++)
                 if (win_f==2'(f) && i-f>=0 && i-f<LANES) begin
-                    rot_tag[i]=tag_next[i-f];
+                    rot_d[i]=6'(d_next[i-f]);
                     rot_ok[i]=lane_ok[i-f];
                 end
         end
@@ -356,6 +416,7 @@ module sce255_compact63_write #(
     always_ff @(posedge i_clk) begin
         if (i_rst || i_cancel) begin
             bitmap<='0;
+            for (int pg=1;pg<24;pg++) pre_reg[pg]<='0;
             todo<='0;
             open<=1'b0;
             band<=0;
@@ -366,16 +427,16 @@ module sce255_compact63_write #(
         end else begin
             todo<=after_grants;
             if (i_s3_valid && o_s3_ready && i_s3_row!=0) begin
-                old_left<=win[left_pick];
+                old_left<=8'(i_s3_x+8'(left_pick)+8'(win[left_pick]));
                 // Entry 24w+j takes lane j-win_f of a group in word w, or (j<3)
                 // lane j+24-win_f of a group in word w-1.
                 for (int w=0;w<8;w++)
                     for (int j=0;j<24;j++)
                         if (24*w+j<188) begin
                             if (win_m==3'(w) && rot_ok[j])
-                                history[24*w+j]<=rot_tag[j];
+                                hist_d[24*w+j]<=rot_d[j];
                             else if (j<3 && w>0 && win_m==3'(w-1) && rot_ok[24+j])
-                                history[24*w+j]<=rot_tag[24+j];
+                                hist_d[24*w+j]<=rot_d[24+j];
                         end
             end
             if (capture_group) begin
@@ -385,6 +446,9 @@ module sce255_compact63_write #(
                 skip_table<=work_skip;
                 table_wide<=work_wide;
                 bitmap<=bitmap_with_group;
+                for (int pg=1;pg<24;pg++) pre_reg[pg]<=pre_wg[pg];
+                prev_hi<=group_fine[48+:37];
+                prev_m<=win_m;
             end
             open<=work_open && !o_table_done;
         end
@@ -421,6 +485,12 @@ module sce255_compact63_write #(
                     $fatal(1,"compact63 SCE318 window: x=%0d lane=%0d tag=%0d",i_s3_x,lane,tag_next[lane]);
         end
     end
+    // SCE318 incremental prefix: each running count equals a direct popcount.
+    always @(posedge i_clk)
+        if (!i_rst && !i_cancel)
+            for (int pg=1;pg<24;pg++)
+                if (pre_wg[pg]!==5'($countones(bitmap_with_group & ((384'(1)<<(16*pg))-384'(1)))))
+                    $fatal(1,"compact63 SCE318 prefix: page %0d count %0d",pg,pre_wg[pg]);
 `endif
 endmodule
 
