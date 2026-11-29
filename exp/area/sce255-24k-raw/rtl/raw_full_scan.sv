@@ -19,6 +19,7 @@ module sce255_raw_full_scan (
         MAP_START=11, MAP_WAIT, G4_START, G4_WAIT
     } state_t;
     typedef enum logic [1:0] { FORWARD, UPDATE, EMIT } row_job_t;
+    localparam int DP_LANES=24;
     state_t state;
     row_job_t job;
 
@@ -65,8 +66,9 @@ module sce255_raw_full_scan (
 
     logic [23:0] mask;
     logic write_cmd, accepted;
-    logic [15:0] dp_value [0:3];
-    logic [7:0] dp_dirs, compact_byte [0:3];
+    logic [15:0] dp_value [0:DP_LANES-1];
+    logic [2*DP_LANES-1:0] dp_dirs;
+    logic [7:0] compact_byte [0:3];
     logic [15:0] left_next, min_value_next;
     logic [7:0] min_x_next;
     integer word_count, emit_count, emit_next;
@@ -94,12 +96,11 @@ module sce255_raw_full_scan (
         left_next = old_left;
         min_value_next = best_value;
         min_x_next = best_x;
-        for (integer i = 0; i < 4; i++) begin
+        for (integer i = 0; i < DP_LANES; i++) begin
             x = int'(column) + i;
             dp_value[i] = 0;
-            compact_byte[i] = 0;
-            old = previous_cost(x);
             if (state == DP_ROW && x < int'(width)) begin
+                old = previous_cost(x);
                 upper = int'(pixels[!selected_row][x]);
                 left = int'(pixels[selected_row][x == 0 ? int'(width)-1 : x-1]);
                 right = int'(pixels[selected_row][x+1 == int'(width) ? 0 : x+1]);
@@ -122,8 +123,12 @@ module sce255_raw_full_scan (
                 end
                 dp_value[i] = best>=65535 ? 16'hffff : 16'(best + int'(abs_diff(8'(right), 8'(left))));
                 dp_dirs[2*i+:2] = direction;
+                left_next=16'(old);
             end
-            if (state==DP_ROW && x<int'(width)) left_next=16'(old);
+        end
+        for (integer i = 0; i < 4; i++) begin
+            x = int'(column) + i;
+            compact_byte[i] = 0;
             if (state == BOTTOM && x < int'(width) && costs[x] < min_value_next) begin
                 min_value_next = costs[x];
                 min_x_next = 8'(x);
@@ -211,7 +216,7 @@ module sce255_raw_full_scan (
         `endif
     end
 
-    sce255_compact63_write #(.LANES(4)) map_write (
+    sce255_compact63_write #(.LANES(DP_LANES)) map_write (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0),
         .i_s3_valid(state==DP_ROW && job==FORWARD), .o_s3_ready(map_input_ready),
         .i_s3_row(row), .i_s3_x(column), .i_width(width), .i_s3_dirs(dp_dirs),
@@ -339,13 +344,13 @@ module sce255_raw_full_scan (
                     end
                 end
                 DP_ROW: if (map_input_ready) begin
-                    for (int i=0;i<4;i++) begin
+                    for (int i=0;i<DP_LANES;i++) begin
                         if (int'(column)+i<int'(width))
                             costs[int'(column)+i]<=dp_value[i];
                     end
                     old_left<=left_next;
-                    column<=column+8'd4;
-                    if (int'(column)+4>=int'(width)) begin
+                    column<=column+8'(DP_LANES);
+                    if (int'(column)+DP_LANES>=int'(width)) begin
                         if (row==127) begin
                             column<=0;
                             best_value<=16'hffff;
