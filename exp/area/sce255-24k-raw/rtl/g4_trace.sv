@@ -215,6 +215,11 @@ module sce255_g4_trace (
     result_t l2_0, l2_1;
     result_t l3_0, l3_1, l3_2;
 
+    // Both units register the complete next chunk coordinate in stage one.
+    // Bypass it only to the scheduler. Seam outputs still retire at L2/L3.
+    wire result_t next_chunk [0:1];
+    assign next_chunk[0]=l2_0;
+    assign next_chunk[1]=l3_0;
     assign feedback[0]=l2_1;
     assign feedback[1]=l3_2;
     assign o_done=&eff_done && active && !i_rst && !i_cancel;
@@ -264,14 +269,15 @@ module sce255_g4_trace (
             end
         end
         for (int u=0;u<2;u++) begin
-            if (feedback[u].valid) begin
-                b=int'(feedback[u].band);
-                eff_depth[b]=feedback[u].depth - 5'(feedback[u].count);
-                eff_x[b]=feedback[u].prior_x;
+            if (next_chunk[u].valid) begin
+                b=int'(next_chunk[u].band);
+                eff_depth[b]=next_chunk[u].depth - 5'(next_chunk[u].count);
+                eff_x[b]=next_chunk[u].prior_x;
                 eff_ready[b]=now;
                 ready_band[b]=left[b]!=0;
-                if (left[b]==0) eff_done[b]=1;
             end
+            if (feedback[u].valid && feedback[u].depth==5'(feedback[u].count))
+                eff_done[feedback[u].band]=1;
         end
         for (int u=0;u<2;u++) begin
             best=-1;
@@ -410,11 +416,11 @@ module sce255_g4_trace (
                 end
             end
             for (int u=0;u<2;u++) begin
-                if (feedback[u].valid) begin
-                    busy[feedback[u].band]<=0;
-                    ready_edge[feedback[u].band]<=now;
-                    next_x[feedback[u].band]<=feedback[u].prior_x;
-                    next_depth[feedback[u].band]<=feedback[u].depth-5'(feedback[u].count);
+                if (next_chunk[u].valid) begin
+                    busy[next_chunk[u].band]<=0;
+                    ready_edge[next_chunk[u].band]<=now;
+                    next_x[next_chunk[u].band]<=next_chunk[u].prior_x;
+                    next_depth[next_chunk[u].band]<=next_chunk[u].depth-5'(next_chunk[u].count);
                 end
             end
             for (int u=0;u<2;u++) begin
@@ -433,7 +439,7 @@ module sce255_g4_trace (
         if (!i_rst && active && !i_begin && !i_cancel && |(described & i_band_valid))
             $fatal(1,"G4 band described twice in a pass");
         if (!i_rst) for (int u=0;u<2;u++) begin
-            if (o_result_valid[u] && left[feedback[u].band]==0 &&
+            if (o_result_valid[u] && feedback[u].depth==5'(feedback[u].count) &&
                 feedback[u].prior_x!=anchor[feedback[u].band])
                 $fatal(1,"G4 did not reach its decoded start band=%0d got=%0d expected=%0d",
                        feedback[u].band,feedback[u].prior_x,anchor[feedback[u].band]);

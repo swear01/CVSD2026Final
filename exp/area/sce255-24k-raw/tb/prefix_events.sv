@@ -5,7 +5,7 @@ module sce255_prefix_events (
     input wire [6:0] row,
     input wire [7:0] width, column,
     input wire [7:0] map_column, map_answer,
-    input wire [2:0] map_index,
+    input wire [2:0] map_index, map_issue_band,
     input wire [23:0] map_w_grant, map_r_grant,
     input wire [239:0] map_w_addr, map_r_addr,
     input wire [191:0] map_w_data,
@@ -32,7 +32,7 @@ module sce255_prefix_events (
                     $display("K16W %0d %0d %0d %0d %0d",width,cycle,b,map_w_addr[10*b+:10],map_w_data[8*b+:8]);
                 if (map_r_grant[b])
                     $display("K16R %0d %0d %0d %0d %0d",width,cycle,
-                             state==12 && map_result ? map_index-3'd1 : map_index,
+                             map_issue_band,
                              b,map_r_addr[10*b+:10]);
             end
             if (state==12 && map_result)
@@ -60,5 +60,5 @@ endmodule
 bind sce255_raw_full_scan sce255_prefix_events prefix_events (
     .row(map_write.i_s3_row), .column(map_write.i_s3_x),
     .map_input_ready(map_write.i_s3_valid && map_write.o_s3_ready),
-    .cone_reserved(10'(cone_reserved)), .*
+    .map_issue_band(map_read.issue_band), .cone_reserved(10'(cone_reserved)), .*
 );
