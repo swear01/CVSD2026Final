@@ -1,5 +1,5 @@
-// Full RAW scan feeding the live compact63 interface. Recover all eight
-// segment anchors from the physical map before publishing local directions to G4.
+// The full RAW front end publishes compact63. Each actual map result
+// releases its band to the live SRAM gather and mixed-G4 back end.
 module sce255_raw_full_scan (
     input  logic         i_clk, i_rst, i_start,
     input  logic [7:0]   i_seam_num,
@@ -18,20 +18,22 @@ module sce255_raw_full_scan (
         IDLE, READ_ROW, DP_ROW, BOTTOM, COMPACT, WRITE_ROW, OUTPUT_ROW, DONE,
         MAP_START=11, MAP_WAIT, G4_START, G4_WAIT
     } state_t;
-    typedef enum logic [1:0] { FORWARD, UPDATE, EMIT, BAND } row_job_t;
+    typedef enum logic [1:0] { FORWARD, UPDATE, EMIT } row_job_t;
     state_t state;
     row_job_t job;
 
     logic [7:0] width, remaining;
-    logic [6:0] tile_hi, row;
-    logic [6:0] tile_lo;
+    logic [6:0] row;
     logic [7:0] anchors [0:8];
-    logic [7:0] segment_begin;
-    logic [2:0] band_index, map_index;
+    logic [2:0] map_index;
     logic [7:0] map_column;
-    logic [33:0] g4_row_hold, g4_row_data;
     logic [71:0] g4_anchors;
-    logic        g4_row_valid, g4_row_ready, g4_done;
+    logic [7:0]  band_disclosed;
+    logic        g4_done, cone_done, cone_phase;
+    logic [23:0] cone_r_valid, cone_r_grant, cone_q_valid, map_q_valid;
+    logic [239:0] cone_r_addr;
+    logic [6:0] cone_reserved;
+    logic [4:0] cone_cells;
     logic [7:0]  g4_band_row_valid, g4_band_row_ready;
     logic [39:0] g4_band_row_depth;
     logic [271:0] g4_band_row_dirs;
@@ -68,8 +70,7 @@ module sce255_raw_full_scan (
     logic [15:0] left_next, min_value_next;
     logic [7:0] min_x_next;
     integer word_count, emit_count, emit_next;
-    int band_lo, band_hi, band_unclipped_lo, prior_lo, prior_hi, group_start;
-    logic dp_last;
+
 
     function automatic logic [7:0] abs_diff(input logic [7:0] a, b);
         return a > b ? a - b : b - a;
@@ -82,35 +83,15 @@ module sce255_raw_full_scan (
 
     end
 
-    always_comb begin : corridor
-        int k, d, depth;
-        k=sce255_g4_geometry::band_depth(int'(band_index));
-        d=int'(anchors[int'(band_index)+1])-int'(segment_begin);
-        depth=int'(row)-int'(tile_lo);
-        band_unclipped_lo=int'(segment_begin)+sce255_g4_geometry::lower(k,d,depth);
-        band_lo=band_unclipped_lo<0 ? 0 : band_unclipped_lo;
-        band_hi=int'(segment_begin)+sce255_g4_geometry::upper(k,d,depth);
-        if (band_hi>=int'(width)) band_hi=int'(width)-1;
-        prior_lo=int'(segment_begin)+sce255_g4_geometry::lower(k,d,depth-1);
-        prior_hi=int'(segment_begin)+sce255_g4_geometry::upper(k,d,depth-1);
-        group_start=job==BAND ? 4*(band_lo/4) : 0;
-        dp_last=job==BAND ? int'(column)+4>band_hi : int'(column)+4>=int'(width);
-    end
-
     function automatic int previous_cost(input int x);
-        if (job==BAND && (x<prior_lo || x>prior_hi)) return 65535;
-        if (job==BAND && row==tile_lo+7'd1)
-            return x==int'(segment_begin) ? 0 : 65535;
-        if (job==FORWARD && row==1) return 0;
-        return int'(costs[x]);
+        return row==1 ? 0 : int'(costs[x]);
     endfunction
 
     always_comb begin : data_path
         integer x, upper, right, left, old, side, best;
         logic [1:0] direction;
         dp_dirs = 0;
-        left_next = job==BAND && int'(column)==group_start && group_start>0
-                    ? 16'(previous_cost(group_start-1)) : old_left;
+        left_next = old_left;
         min_value_next = best_value;
         min_x_next = best_x;
         for (integer i = 0; i < 4; i++) begin
@@ -118,8 +99,7 @@ module sce255_raw_full_scan (
             dp_value[i] = 0;
             compact_byte[i] = 0;
             old = previous_cost(x);
-            if (state == DP_ROW && x < int'(width) &&
-                (job!=BAND || (x>=band_lo && x<=band_hi))) begin
+            if (state == DP_ROW && x < int'(width)) begin
                 upper = int'(pixels[!selected_row][x]);
                 left = int'(pixels[selected_row][x == 0 ? int'(width)-1 : x-1]);
                 right = int'(pixels[selected_row][x+1 == int'(width) ? 0 : x+1]);
@@ -189,9 +169,10 @@ module sce255_raw_full_scan (
         raw_w = {24{write_cmd}};
     end
 
-    // Rotate RAW lanes by 12 on odd rows. Metadata is already addressed at
-    // physical banks. Raw groups keep their original one-command-per-bank
-    // ownership; MAP W feeds the open ports. Only MAP_WAIT consumes MAP Q.
+    // The normal RAW path uses the existing row-phase rotation. The map
+    // and cone issue in physical order. Bank/address ownership is disjoint:
+    // a live RAW sample never uses an x188..191 hole.
+    assign cone_phase=state==G4_START || state==MAP_START || state==MAP_WAIT || state==G4_WAIT;
     for (genvar b=0;b<24;b++) begin : G_BANK_ROUTE
         localparam int PEER=(b+12)%24;
         wire straight=raw_valid[b] && !raw_addr[10*b+3];
@@ -204,15 +185,23 @@ module sce255_raw_full_scan (
         assign map_r_grant[b]=map_r_valid[b] && !raw_p_valid[b] && i_bank_ready[b];
         assign map_w_grant[b]=map_w_valid[b] && !map_r_valid[b] && !raw_p_valid[b] &&
                               i_bank_ready[b];
-        assign o_bank_valid[b]=(accepted && raw_p_valid[b]) || map_r_grant[b] || map_w_grant[b];
+        assign cone_r_grant[b]=cone_r_valid[b] && !map_r_valid[b] && !map_w_valid[b] &&
+                               !raw_p_valid[b] && i_bank_ready[b];
+        assign o_bank_valid[b]=(accepted && raw_p_valid[b]) || map_r_grant[b] ||
+                               map_w_grant[b] || cone_r_grant[b];
         assign o_bank_write[b]=(accepted && raw_p_valid[b] && raw_write) || map_w_grant[b];
         assign o_bank_addr[10*b+:10]=raw_p_valid[b] ? raw_p_addr[10*b+:10] :
-                                      map_r_valid[b] ? map_r_addr[10*b+:10] : map_w_addr[10*b+:10];
+                                      map_r_valid[b] ? map_r_addr[10*b+:10] :
+                                      map_w_valid[b] ? map_w_addr[10*b+:10] : cone_r_addr[10*b+:10];
         assign o_bank_data[8*b+:8]=raw_p_valid[b] ? raw_p_data[8*b+:8] : map_w_data[8*b+:8];
         assign o_bank_tag[10*b+:10]=o_bank_addr[10*b+:10];
 
         wire choose_peer=i_bank_rsp_valid[PEER] && i_bank_rsp_tag[10*PEER+3];
-        assign raw_q_valid[b]=state!=MAP_WAIT &&
+        wire hole=(&i_bank_rsp_tag[10*b+:3]) &&
+                  (i_bank_rsp_tag[10*b+3] ? b>=8 && b<=11 : b>=20 && b<=23);
+        assign map_q_valid[b]=state==MAP_WAIT && i_bank_rsp_valid[b] && hole;
+        assign cone_q_valid[b]=cone_phase && i_bank_rsp_valid[b] && !hole;
+        assign raw_q_valid[b]=!cone_phase &&
                          ((i_bank_rsp_valid[b] && !i_bank_rsp_tag[10*b+3]) || choose_peer);
         assign raw_q_data[8*b+:8]=choose_peer ? i_bank_rsp_data[8*PEER+:8] : i_bank_rsp_data[8*b+:8];
         assign raw_q_tag[10*b+:10]=choose_peer ? i_bank_rsp_tag[10*PEER+:10] : i_bank_rsp_tag[10*b+:10];
@@ -236,37 +225,28 @@ module sce255_raw_full_scan (
         .i_query_valid(state==MAP_START && map_idle), .o_query_ready(map_query_ready),
         .i_query_col(map_column), .i_width(width), .i_query_band(map_index),
         .o_m_valid(map_r_valid), .o_m_addr(map_r_addr), .i_m_grant(map_r_grant),
-        .i_q_valid(state==MAP_WAIT ? i_bank_rsp_valid : 24'b0),
+        .i_q_valid(map_q_valid),
         .i_q_addr(i_bank_rsp_tag), .i_q_data(i_bank_rsp_data),
         .o_result_valid(map_result), .o_ancestor(map_answer), .i_result_ready(1'b1), .o_quiescent()
     );
 
-    assign g4_row_valid=state==DP_ROW && job==BAND && dp_last;
-    for (genvar anchor_id=0;anchor_id<9;anchor_id++)
-        assign g4_anchors[8*anchor_id+:8]=anchors[anchor_id];
+    for (genvar a=0;a<9;a++)
+        assign g4_anchors[8*a+:8]=anchors[a];
 
-    always_comb begin : collect_direction_row
-        int x;
-        g4_row_data=g4_row_hold;
-        if (state==DP_ROW && job==BAND)
-            for (int i=0;i<4;i++) begin
-                x=int'(column)+i;
-                if (x>=band_lo && x<=band_hi)
-                    g4_row_data[2*(x-band_unclipped_lo)+:2]=dp_dirs[2*i+:2];
-            end
-    end
-
-    for (genvar b=0;b<8;b++) begin : G4_DEPOSIT
-        assign g4_band_row_valid[b]=g4_row_valid && band_index==3'(b);
-        assign g4_band_row_depth[5*b+:5]=5'(row-tile_lo);
-        assign g4_band_row_dirs[34*b+:34]=g4_row_data;
-    end
-    assign g4_row_ready=g4_band_row_ready[band_index];
+    sce255_cap128_cone cap (
+        .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0), .i_begin(state==G4_START),
+        .i_width(width), .i_band_valid(band_disclosed), .i_anchors(g4_anchors),
+        .o_r_valid(cone_r_valid), .o_r_addr(cone_r_addr), .i_r_grant(cone_r_grant),
+        .i_q_valid(cone_q_valid), .i_q_addr(i_bank_rsp_tag), .i_q_data(i_bank_rsp_data),
+        .o_row_valid(g4_band_row_valid), .i_row_ready(g4_band_row_ready),
+        .o_row_depth(g4_band_row_depth), .o_row_dirs(g4_band_row_dirs),
+        .o_reserved(cone_reserved), .o_cells(cone_cells), .o_done(cone_done)
+    );
 
     sce255_g4_trace g4 (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0),
         .i_begin(state==G4_START), .i_width(width), .i_anchors(g4_anchors),
-        .i_band_valid({8{state==G4_START}}),
+        .i_band_valid(band_disclosed),
         .i_row_valid(g4_band_row_valid), .o_row_ready(g4_band_row_ready),
         .i_row_depth(g4_band_row_depth), .i_row_dirs(g4_band_row_dirs),
         .o_issue(g4_issue), .o_issue_band(g4_issue_band), .o_issue_chunk(g4_issue_chunk),
@@ -296,10 +276,7 @@ module sce255_raw_full_scan (
             width <= 0;
             remaining <= 0;
             row <= 0;
-            tile_hi <= 127;
-            tile_lo <= 0;
-            band_index <= 0;
-            segment_begin <= 0;
+            band_disclosed <= 0;
             map_column <= 0;
             map_index <= 0;
             selected_row <= 0;
@@ -307,12 +284,12 @@ module sce255_raw_full_scan (
             rd_take <= 0;
             wr_word <= 0;
             column <= 0;
-            g4_row_hold <= 0;
             old_left <= 0;
             best_value <= 16'hffff;
             best_x <= 0;
             carry_size <= 0;
         end else begin
+            band_disclosed<=0;
             for (int u=0;u<2;u++) begin
                 if (g4_result_valid[u]) begin
                     for (int i=0;i<4;i++)
@@ -326,7 +303,6 @@ module sce255_raw_full_scan (
                         width <= 188;
                         remaining <= i_seam_num;
                         row <= 0;
-                        tile_hi <= 127;
                         selected_row <= 0;
                         rd_issue <= 0;
                         rd_take <= 0;
@@ -346,12 +322,11 @@ module sce255_raw_full_scan (
                         if (int'(rd_take)+1 == word_count) begin
                             rd_issue <= 0;
                             rd_take <= 0;
-                            column <= 8'(group_start);
+                            column <= 0;
                             old_left <= 0;
-                            g4_row_hold <= 0;
                             case (job)
-                                FORWARD, BAND: begin
-                                    if ((job==FORWARD && row==0) || (job==BAND && row==tile_lo)) begin
+                                FORWARD: begin
+                                    if (row==0) begin
                                         row <= row + 1'b1;
                                         selected_row <= !selected_row;
                                     end else state <= DP_ROW;
@@ -363,36 +338,23 @@ module sce255_raw_full_scan (
                         end
                     end
                 end
-                DP_ROW: if (job==BAND ? (!g4_row_valid || g4_row_ready) : map_input_ready) begin
-                    for (integer i = 0; i < 4; i++) begin
-                        if (int'(column)+i < int'(width) &&
-                            (job!=BAND || (int'(column)+i>=band_lo && int'(column)+i<=band_hi)))
-                            costs[int'(column)+i] <= dp_value[i];
+                DP_ROW: if (map_input_ready) begin
+                    for (int i=0;i<4;i++) begin
+                        if (int'(column)+i<int'(width))
+                            costs[int'(column)+i]<=dp_value[i];
                     end
-                    old_left <= left_next;
-                    if (job==BAND) g4_row_hold <= g4_row_data;
-                    column <= column + 8'd4;
-                    if (dp_last) begin
-                        if (job==BAND && row==tile_hi) begin
-                            if (band_index==0) state<=G4_WAIT;
-                            else begin
-                                row<=tile_lo-7'd16;
-                                tile_hi<=tile_lo;
-                                tile_lo<=tile_lo-7'd16;
-                                segment_begin<=anchors[band_index-3'd1];
-                                band_index<=band_index-1'b1;
-                                selected_row<=0;
-                                state<=READ_ROW;
-                            end
-                        end else if (job==FORWARD && row==127) begin
-                            column <= 0;
-                            best_value <= 16'hffff;
-                            best_x <= 0;
-                            state <= BOTTOM;
+                    old_left<=left_next;
+                    column<=column+8'd4;
+                    if (int'(column)+4>=int'(width)) begin
+                        if (row==127) begin
+                            column<=0;
+                            best_value<=16'hffff;
+                            best_x<=0;
+                            state<=BOTTOM;
                         end else begin
-                            row <= row + 1'b1;
-                            selected_row <= !selected_row;
-                            state <= READ_ROW;
+                            row<=row+1'b1;
+                            selected_row<=!selected_row;
+                            state<=READ_ROW;
                         end
                     end
                 end
@@ -405,30 +367,27 @@ module sce255_raw_full_scan (
                         anchors[7] <= map_bottom;
                         map_column <= map_bottom;
                         map_index <= 3'd6;
-                        state <= MAP_START;
+                        state <= G4_START;
                     end
                 end
-                MAP_START: if (map_idle && map_query_ready) state <= MAP_WAIT;
+                G4_START: begin
+                    band_disclosed<=8'h80;
+                    state<=MAP_START;
+                end
+                MAP_START: if (map_idle && map_query_ready) state<=MAP_WAIT;
                 MAP_WAIT: if (map_result) begin
                     anchors[map_index]<=map_answer;
+                    band_disclosed[map_index]<=1;
                     if (map_index!=0) begin
                         map_column<=map_answer;
                         map_index<=map_index-1'b1;
                         state<=MAP_START;
-                    end else state<=G4_START;
+                    end else begin
+                        seams[0]<=map_answer;
+                        state<=G4_WAIT;
+                    end
                 end
-                G4_START: begin
-                    seams[0]<=anchors[0];
-                    row<=112;
-                    tile_lo<=112;
-                    tile_hi<=127;
-                    band_index<=7;
-                    segment_begin<=anchors[7];
-                    selected_row<=0;
-                    job<=BAND;
-                    state<=READ_ROW;
-                end
-                G4_WAIT: if (g4_done) begin
+                G4_WAIT: if (g4_done && cone_done) begin
                     row<=0;
                     selected_row<=0;
                     job<=UPDATE;
@@ -454,7 +413,6 @@ module sce255_raw_full_scan (
                             if (row == 127) begin
                                 width <= width - 1'b1;
                                 remaining <= remaining - 1'b1;
-                                tile_hi <= 127;
                                 job <= remaining == 1 ? EMIT : FORWARD;
                             end
                         end

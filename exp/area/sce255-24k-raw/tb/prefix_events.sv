@@ -11,7 +11,10 @@ module sce255_prefix_events (
     input wire [239:0] map_w_addr, map_r_addr,
     input wire [191:0] map_w_data,
     input wire map_input_ready, map_result,
-    input wire [71:0] g4_anchors,
+    input wire [23:0] cone_r_grant, cone_q_valid,
+    input wire [6:0] cone_reserved,
+    input wire [4:0] cone_cells,
+    input wire cone_phase, cone_done, g4_done,
     input wire [1:0] g4_issue, g4_result_valid,
     input wire [5:0] g4_issue_band, g4_result_band, g4_result_count,
     input wire [7:0] g4_issue_chunk,
@@ -33,7 +36,12 @@ module sce255_prefix_events (
             end
             if (state==12 && map_result)
                 $display("K16A %0d %0d %0d %0d",width,map_index,map_column,map_answer);
-            if (state==13) $display("K16T %0d 0 %0d",width,g4_anchors[7:0]);
+            if (state==12 && map_result && map_index==0)
+                $display("K16T %0d 0 %0d",width,map_answer);
+            if (cone_phase)
+                $display("K16C %0d %0d %0d %0d %0d %0d",width,cycle,cone_reserved,cone_cells,
+                         $countones(cone_r_grant),$countones(cone_q_valid));
+            if (state==14 && cone_done && g4_done) $display("K16H %0d %0d",width,cycle);
             for (int u=0;u<2;u++) begin
                 if (g4_issue[u])
                     $display("K16I %0d %0d %0d %0d %0d",width,cycle,u,g4_issue_band[3*u+:3],g4_issue_chunk[4*u+:4]);
