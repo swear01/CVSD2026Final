@@ -194,12 +194,71 @@ module sce255_cap128_cone #(
                        (x+1>=max_int(0,lo) && x+1<=hi))) ||
              (d<k && x>=next_lo && x<=next_hi))) begin
             // Only the committed cut prefix participates in inverse rank.
-            px=stored_column(px,cuts,i_pending);
+            // Stored columns are 0..191 (8 words x 24 banks), so the rank
+            // and the constant /24, %24 run on 8 bits (SCE317).
             p.valid=1;
-            p.bank=5'((px+12*(y&1))%24);
-            p.word_addr=3'(px/24);
+            {p.word_addr,p.bank}=bank_word(stored8(8'(px),cuts,i_pending),y[0]);
+`ifndef SYNTHESIS
+            px=stored_column(px,cuts,i_pending);
+            if (px<0 || px>191 || p.bank!==5'((px+12*(y&1))%24) || p.word_addr!==3'(px/24))
+                $fatal(1,"SCE317 cap q/r mismatch px=%0d y=%0d",px,y);
+`endif
         end
         return p;
+    endfunction
+
+    // stored_column on 8 bits: exact while the stored rank stays <= 255.
+    function automatic logic [7:0] stored8(
+        input logic [7:0] visible, input logic [31:0] cuts, input logic [2:0] pending
+    );
+        logic [7:0] rank;
+        rank=visible;
+        for (int j=3;j>=0;j--)
+            if (j<int'(pending) && rank>=cuts[8*j+:8]) rank=rank+8'd1;
+        return rank;
+    endfunction
+
+    // {px/24, (px+12*odd)%24} for px <= 255: a 32-entry {t/3, t%3} table
+    // on t=px[7:3] (smallest mapped form at 1.78 ns), then the odd-row rotation.
+    function automatic logic [7:0] bank_word(input logic [7:0] px, input logic odd);
+        logic [4:0] l, r;
+        case (px[7:3])
+            5'd0: l=5'b00000;
+            5'd1: l=5'b00001;
+            5'd2: l=5'b00010;
+            5'd3: l=5'b00100;
+            5'd4: l=5'b00101;
+            5'd5: l=5'b00110;
+            5'd6: l=5'b01000;
+            5'd7: l=5'b01001;
+            5'd8: l=5'b01010;
+            5'd9: l=5'b01100;
+            5'd10: l=5'b01101;
+            5'd11: l=5'b01110;
+            5'd12: l=5'b10000;
+            5'd13: l=5'b10001;
+            5'd14: l=5'b10010;
+            5'd15: l=5'b10100;
+            5'd16: l=5'b10101;
+            5'd17: l=5'b10110;
+            5'd18: l=5'b11000;
+            5'd19: l=5'b11001;
+            5'd20: l=5'b11010;
+            5'd21: l=5'b11100;
+            5'd22: l=5'b11101;
+            5'd23: l=5'b11110;
+            5'd24: l=5'b100000;
+            5'd25: l=5'b100001;
+            5'd26: l=5'b100010;
+            5'd27: l=5'b100100;
+            5'd28: l=5'b100101;
+            5'd29: l=5'b100110;
+            5'd30: l=5'b101000;
+            5'd31: l=5'b101001;
+        endcase
+        r={l[1:0],px[2:0]};
+        if (odd) r=r>=5'd12 ? r-5'd12 : r+5'd12;
+        return {l[4:2],r};
     endfunction
 
     function automatic int prior(input int ctx, x, lo, hi, d);
