@@ -179,8 +179,8 @@ module sce255_g4_trace (
     output logic        o_y112_valid,
     output logic [7:0]  o_y112_x,
     // Standalone callers can omit speculation controls.
-    input  tri1  [7:0]  i_trace_permit,
-    input  tri0         i_rewind,
+    input  wire  [7:0]  i_trace_permit,
+    input  wire         i_rewind,
     output wire  [7:0]  o_prepared
 );
     import sce255_g4_geometry::*;
