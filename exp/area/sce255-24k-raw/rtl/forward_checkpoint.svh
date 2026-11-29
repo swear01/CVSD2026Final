@@ -12,11 +12,11 @@ logic [6:0] checkpoint_r_valid;
 logic [7:0] checkpoint_r_width;
 logic [7:0] checkpoint_last_f96;
 
-wire [6:0] checkpoint_previous_row=row-1'b1;
+wire [6:0] checkpoint_previous_row=dp_row-1'b1;
 wire [2:0] checkpoint_band=checkpoint_previous_row[6:4];
-wire [3:0] checkpoint_depth=row[3:0]; // zero is the sixteenth accepted row
-wire checkpoint_full_g3=map_input_ready && !checkpoint_skip && column==72;
-wire checkpoint_skip_g4=map_input_ready && checkpoint_skip && column==96;
+wire [3:0] checkpoint_depth=dp_row[3:0]; // zero is the sixteenth accepted row
+wire checkpoint_full_g3=map_input_ready && !checkpoint_skip && dp_column==72;
+wire checkpoint_skip_g4=map_input_ready && checkpoint_skip && dp_column==96;
 wire [7:0] checkpoint_tag95=checkpoint_tags[23*8+:8];
 
 function automatic integer checkpoint_f_offset(input integer depth);
@@ -48,17 +48,17 @@ wire [7:0] checkpoint_this_tag95=checkpoint_depth!=0 ?
 
 // At every x the U candidate bounds M(y,x) by 255*y. For y<=127, the
 // low 15 bits are lossless. Store the full DP's actual R-winner bit as well.
-wire [15:0] checkpoint_prev_cost95=row<=1 ? 16'd0 :
+wire [15:0] checkpoint_prev_cost95=dp_row<=1 ? 16'd0 :
                     {1'b0,checkpoint_ck95[checkpoint_previous_row][15:1]};
-wire [15:0] checkpoint_row_ck=row!=0 ? checkpoint_ck95[row] : 16'b0;
-wire [15:0] checkpoint_prior96=row==1 ? 16'd0 : costs[96];
+wire [15:0] checkpoint_row_ck=dp_row!=0 ? checkpoint_ck95[dp_row] : 16'b0;
+wire [15:0] checkpoint_prior96=dp_row==1 ? 16'd0 : costs[96];
 wire [16:0] checkpoint_right_cost={1'b0,checkpoint_prior96}+
-                   {9'b0,abs_diff(checkpoint_upper95,pixels[selected_row][96])}+
-                   {9'b0,abs_diff(pixels[selected_row][94],pixels[selected_row][96])};
+                   {9'b0,abs_diff(checkpoint_upper95,pixels[dp_slot][96])}+
+                   {9'b0,abs_diff(pixels[dp_slot][94],pixels[dp_slot][96])};
 wire [7:0] checkpoint_prev_f96=checkpoint_depth==1 ? 8'd96 : checkpoint_last_f96;
 // U,L precede R on a tie. A retained R direction must also lead to the
 // same ancestor at the band boundary; equal costs alone do not prove that.
-wire checkpoint_bad=checkpoint_skip && dp_valid && column==96 &&
+wire checkpoint_bad=checkpoint_skip && dp_valid && dp_column==96 &&
                    (!checkpoint_full_valid || checkpoint_epoch_width<=width ||
                     (checkpoint_row_ck[0] ?
                        (checkpoint_right_cost!={2'b0,checkpoint_row_ck[15:1]} ||
@@ -85,13 +85,13 @@ always @(posedge i_clk) begin
         checkpoint_full_valid<=0;
         checkpoint_r_valid<=0;
     end else begin
-        if (map_input_ready && row==1 && column==(checkpoint_skip ? 96 : 0)) begin
+        if (map_input_ready && dp_row==1 && dp_column==(checkpoint_skip ? 96 : 0)) begin
             checkpoint_r_valid<=0;
             if (checkpoint_skip) checkpoint_r_width<=width;
             else checkpoint_full_valid<=0;
         end
         if (checkpoint_full_g3) begin
-            checkpoint_ck95[row]<={dp_value[23][14:0],dp_dirs[47:46]==2'd2};
+            checkpoint_ck95[dp_row]<={dp_value[23][14:0],dp_dirs[47:46]==2'd2};
             if (checkpoint_depth==0 && checkpoint_band<7) begin
                 checkpoint_s_bias[checkpoint_band]<=6'(int'(checkpoint_tag95)-79);
                 checkpoint_d[checkpoint_band]<=checkpoint_next_d;

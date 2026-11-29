@@ -21,7 +21,7 @@ module sce255_raw_full_scan (
 );
     typedef enum logic [3:0] {
         IDLE, READ_ROW, DP_ROW, BOTTOM, WRITE_ROW=5, OUTPUT_ROW, DONE,
-        INGRESS_ROW=8, MAP_START=11, MAP_WAIT, G4_START, G4_WAIT
+        INGRESS_ROW=8, WB_BOTTOM=9, MAP_START=11, MAP_WAIT, G4_START, G4_WAIT
     } state_t;
     typedef enum logic [1:0] { FORWARD, EMIT=2 } row_job_t;
     localparam int DP_LANES=24;
@@ -99,9 +99,18 @@ module sce255_raw_full_scan (
     logic [6:0] fetch_row;
     integer word_count, write_words, emit_count, emit_next;
     logic [31:0] fetch_cuts;
+    logic wb_seed_done, wb_seed_valid, wb_seed_fire, wb_ahead_read;
+    logic wb_wrap_return;
+    logic [7:0] wb_wrap_stored;
+    logic [4:0] wb_wrap_lane;
+    logic [2:0] wb_wrap_word, read_word;
+    logic [6:0] dp_row;
+    logic [7:0] dp_column;
+    logic dp_slot;
     wire stream_forward=job==FORWARD && width!=188 && !fused_wb && word_count==write_words;
     wire forward_scan=stream_forward && (state==READ_ROW || state==DP_ROW);
-    wire [6:0] read_row=forward_scan ? forward_read_row[6:0] : fetch_row;
+    wire [6:0] read_row=forward_scan ? forward_read_row[6:0] :
+                        wb_ahead_read ? row+1'b1 : fetch_row;
     wire [9:0] returned_word=raw_q_tag[9:0]; // logical lane zero is always present
     wire [6:0] pixel_row=forward_scan ? returned_word[9:3] : fetch_row;
     // On the skip collar, lanes 0..3 read word 0 for the wrap pixel while
@@ -109,7 +118,7 @@ module sce255_raw_full_scan (
     wire collar_return=forward_scan && checkpoint_skip && returned_word[2:0]==0;
     wire [2:0] pixel_word=forward_scan ? (collar_return ? 3'd3 : returned_word[2:0]) : rd_take[2:0];
     wire pixel_slot=forward_scan ? pixel_row[0] : fetch_slot;
-    wire dp_valid=state==DP_ROW && (!stream_forward || row==127 || (raw_q_valid[0] && !collar_return));
+    wire dp_valid=wb_seed_valid || (state==DP_ROW && (!stream_forward || row==127 || (raw_q_valid[0] && !collar_return)));
     wire map_writer_ready;
 
     // Streamed Q cannot stall. Wait to start fetching if its corresponding
@@ -122,8 +131,11 @@ module sce255_raw_full_scan (
     logic read_accepted, accepted;
     logic [15:0] dp_value [0:DP_LANES-1];
     logic [2*DP_LANES-1:0] dp_dirs;
-    logic [15:0] left_next, min_value_next;
-    logic [7:0] min_x_next;
+    logic [15:0] left_next;
+    wire [23:0] min_tree [0:62];
+    wire [23:0] bottom_prior=dp_column!=first_dp_x ? {best_value,best_x} :
+                         checkpoint_skip ? {costs[bottom_left_x],1'b0,bottom_left_x} : 24'hffffff;
+    wire [23:0] bottom_min_next=min_tree[0]<bottom_prior ? min_tree[0] : bottom_prior;
     logic [7:0] visible_lane [0:23];
 
     assign store_width=width+8'(pending);
@@ -132,7 +144,7 @@ module sce255_raw_full_scan (
     assign wb_row_done=~|wb_pending;
     assign map_input_ready=dp_valid && map_writer_ready;
     assign dp_step=map_input_ready;
-    assign dp_row_done=dp_step &&
+    assign dp_row_done=state==DP_ROW && dp_step &&
                        int'(column)+DP_LANES>=int'(width);
     assign row_retire=(dp_row_done && (!fused_wb || wb_row_done)) ||
                       (state==WRITE_ROW && wb_row_done);
@@ -148,6 +160,28 @@ module sce255_raw_full_scan (
         (state!=DP_ROW || dp_row_done || 24*(int'(rd_issue)+1)<=free_upper_end));
     assign fetch_done=int'(rd_take)==word_count ||
                        ((|raw_q_valid) && int'(rd_take)+1==word_count);
+    // The first 48 stored bytes contain at least 44 survivors. That
+    // covers x0..24. The only other tap of the first DP group is wrap L.
+    // Use the registered Q byte directly if its real row/word owns wrap.
+    assign wb_wrap_stored=8'(stored_column(int'(width)-1,fetch_cuts,pending));
+    assign wb_wrap_word=3'(int'(wb_wrap_stored)/24);
+    assign wb_wrap_lane=5'(int'(wb_wrap_stored)%24);
+    assign wb_wrap_return=rd_take==4'(wb_wrap_word) && raw_q_valid[wb_wrap_lane] &&
+        raw_q_tag[10*wb_wrap_lane+:10]=={fetch_row,wb_wrap_word};
+    assign wb_seed_valid=fused_wb && !wb_seed_done && rd_take>=2 &&
+        ((state==READ_ROW && row!=0) || (state==WRITE_ROW && row!=127 && wb_row_done)) &&
+        (rd_take>4'(wb_wrap_word) || wb_wrap_return);
+    assign wb_seed_fire=wb_seed_valid && map_writer_ready;
+    assign dp_row=wb_seed_valid ? fetch_row : row;
+    assign dp_column=wb_seed_valid ? 8'd0 : column;
+    assign dp_slot=wb_seed_valid ? fetch_slot : selected_row;
+
+    // This slot's first upper prefix is dead. Previous W is drained in
+    // READ_ROW, and all current R issued before this next-row word. The
+    // ordered Q flight therefore lands after the row-slot handoff.
+    assign wb_ahead_read=fused_wb && state==READ_ROW && row!=127 &&
+                         (wb_seed_done || wb_seed_fire) && int'(rd_issue)==word_count;
+    assign read_word=wb_ahead_read ? 3'd0 : rd_issue[2:0];
     assign first_changed=changed_from(fetch_cuts);
     assign first_write_word=first_changed>=int'(width) ? 4'(write_words) : 4'(first_changed/24);
     for (genvar lane=0;lane<24;lane++)
@@ -183,7 +217,7 @@ module sce255_raw_full_scan (
     end
 
     function automatic int previous_cost(input int x);
-        return row==1 ? 0 : int'(costs[x]);
+        return dp_row==1 ? 0 : int'(costs[x]);
     endfunction
 
     `include "forward_checkpoint.svh"
@@ -225,25 +259,33 @@ module sce255_raw_full_scan (
             saved_upper95<=pixels[pixel_slot][95];
     end
 
+    // Packed {cost, x} preserves the leftmost column on equal costs.
+    // A skipped prefix supplies its retained left-side winner.
+    for (genvar i=0;i<32;i++) begin : G_WB_MIN_LEAF
+        if (i<DP_LANES) begin
+            wire [7:0] x=dp_column+8'(i);
+            assign min_tree[31+i]=x<width ? {dp_value[i],x} : 24'hffffff;
+        end else assign min_tree[31+i]=24'hffffff;
+    end
+    for (genvar i=0;i<31;i++) begin : G_WB_MIN_NODE
+        assign min_tree[i]=min_tree[2*i+1]<min_tree[2*i+2] ? min_tree[2*i+1] : min_tree[2*i+2];
+    end
+
     always_comb begin : data_path
         integer x, upper, right, left, old, side, best;
         logic [1:0] direction;
         dp_dirs = 0;
-        left_next = checkpoint_skip && column==96 ? checkpoint_prev_cost95 : old_left;
-        min_value_next = best_value;
-        min_x_next = best_x;
-        if (row==127 && column==first_dp_x) begin
-            min_value_next=checkpoint_skip ? costs[bottom_left_x] : 16'hffff;
-            min_x_next=checkpoint_skip ? {1'b0,bottom_left_x} : 0;
-        end
+        left_next = checkpoint_skip && dp_column==96 ? checkpoint_prev_cost95 : old_left;
         for (integer i = 0; i < DP_LANES; i++) begin
-            x = int'(column) + i;
+            x = int'(dp_column) + i;
             dp_value[i] = 0;
-            if (state == DP_ROW && x < int'(width)) begin
+            if (dp_valid && x<int'(width)) begin
                 old = previous_cost(x);
-                upper = int'(pixels[!selected_row][x]);
-                left = int'(pixels[selected_row][x == 0 ? int'(width)-1 : x-1]);
-                right = int'(pixels[selected_row][x+1 == int'(width) ? 0 : x+1]);
+                upper = int'(pixels[!dp_slot][x]);
+                left = x==0 && wb_seed_valid && wb_wrap_return ?
+                       int'(raw_q_data[8*wb_wrap_lane+:8]) :
+                       int'(pixels[dp_slot][x==0 ? int'(width)-1 : x-1]);
+                right = int'(pixels[dp_slot][x+1==int'(width) ? 0 : x+1]);
                 best = old;
                 direction = 0;
                 if (x != 0) begin
@@ -263,9 +305,6 @@ module sce255_raw_full_scan (
                 end
                 dp_value[i] = best>=65535 ? 16'hffff : 16'(best + int'(abs_diff(8'(right), 8'(left))));
                 dp_dirs[2*i+:2] = direction;
-                if (row==127 && dp_value[i]<min_value_next) begin
-                    min_value_next=dp_value[i]; min_x_next=8'(x);
-                end
                 left_next=16'(old);
             end
         end
@@ -277,9 +316,9 @@ module sce255_raw_full_scan (
     assign accepted=read_accepted || (|wb_p_grant); // RAW traffic observer
     for (genvar lane=0;lane<24;lane++) begin : G_WB_HEAD
         wire [7:0] x=8'(24*int'(wb_word[lane])+lane);
-        assign read_valid[lane]=fetch_allowed && int'(rd_issue)<word_count &&
-                                lane+24*int'(rd_issue)<int'(store_width) &&
-                                (!checkpoint_skip || rd_issue!=3 || lane<4 || lane>=22);
+        assign read_valid[lane]=(wb_ahead_read || (fetch_allowed && int'(rd_issue)<word_count)) &&
+                                lane+24*int'(read_word)<int'(store_width) &&
+                                (!checkpoint_skip || read_word!=3 || lane<4 || lane>=22);
         assign wb_valid[lane]=wb_active && (24*int'(wb_word[lane])+lane)<int'(width);
         assign wb_data[8*lane+:8]=wb_valid[lane] ? pixels[selected_row][x] : 8'd0;
         assign wb_pending[lane]=wb_valid[lane] &&
@@ -299,10 +338,11 @@ module sce255_raw_full_scan (
         assign wb_p_grant[b]=!i_rst && wb_offer && !read_p_valid[b] && i_bank_ready[b];
         assign wb_grant[b]=row[0] ? wb_p_grant[PEER] : wb_p_grant[b];
         assign raw_p_valid[b]=read_p_valid[b] || wb_p_grant[b];
-        // At the skip collar the original logical lanes 0..3 read wrap pixels.
-        wire read_wrap=checkpoint_skip && rd_issue==3 && (read_row[0] ? PEER<4 : b<4);
-        wire [2:0] read_word=read_wrap ? 3'd0 : rd_issue[2:0];
-        assign raw_p_addr[10*b+:10]=read_p_valid[b] ? {read_row,read_word} : {row,wb_addr_word};
+        // A skip collar requests word zero for the wrap lanes while WB
+        // lookahead uses its own atomic word zero for all logical lanes.
+        wire read_wrap=checkpoint_skip && read_word==3 && (read_row[0] ? PEER<4 : b<4);
+        wire [2:0] read_pin_word=read_wrap ? 3'd0 : read_word;
+        assign raw_p_addr[10*b+:10]=read_p_valid[b] ? {read_row,read_pin_word} : {row,wb_addr_word};
         assign raw_p_data[8*b+:8]=read_p_valid[b] ? 8'd0 :
                                    row[0] ? wb_data[8*PEER+:8] : wb_data[8*b+:8];
 
@@ -338,7 +378,7 @@ module sce255_raw_full_scan (
     sce255_compact63_write #(.LANES(DP_LANES)) map_write (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(checkpoint_restart),
         .i_s3_valid(dp_valid), .o_s3_ready(map_writer_ready),
-        .i_s3_row(row), .i_s3_x(column), .i_width(width), .i_s3_dirs(dp_dirs),
+        .i_s3_row(dp_row), .i_s3_x(dp_column), .i_width(width), .i_s3_dirs(dp_dirs),
         .i_skip(checkpoint_skip), .i_left_seed(checkpoint_prev_tag95), .i_anchor_x(best_x), .o_bottom_ancestor(map_bottom),
         .o_w_valid(map_w_valid), .o_w_addr(map_w_addr), .o_w_data(map_w_data), .i_w_grant(map_w_grant),
         .o_quiescent(map_idle), .o_table_done(), .o_done_band(), .o_s3_tags(checkpoint_tags)
@@ -441,6 +481,7 @@ module sce255_raw_full_scan (
             for (int b=0;b<24;b++) wb_word[b]<=0;
             column <= 0;
             old_left <= 0;
+            wb_seed_done <= 0;
             best_value <= 16'hffff;
             best_x <= 0;
             carry_size <= 0;
@@ -470,6 +511,18 @@ module sce255_raw_full_scan (
             if (i_load_valid) begin
                 for (int b=0;b<4;b++)
                     pixels[i_load_row[0]][int'(i_load_x)+b]<=i_load_data[31-8*b-:8];
+            end
+            if (dp_step) begin
+                if (dp_row==127) begin
+                    {best_value,best_x}<=bottom_min_next;
+                    if (!checkpoint_skip && dp_column==72) bottom_left_x<=bottom_min_next[6:0];
+                end
+                for (int i=0;i<DP_LANES;i++) begin
+                    if (int'(dp_column)+i<int'(width))
+                        costs[int'(dp_column)+i]<=dp_value[i];
+                end
+                old_left<=left_next;
+                if (wb_seed_fire) wb_seed_done<=1;
             end
             case (state)
                 IDLE, DONE: begin
@@ -502,10 +555,12 @@ module sce255_raw_full_scan (
                         state<=DP_ROW;
                     end
                 end else if (fetch_done) begin
-                    rd_issue<=0;
+                    rd_issue<=4'(fused_wb && ((wb_ahead_read && read_accepted) ||
+                                            int'(rd_issue)>word_count));
                     rd_take<=0;
-                    column<=0;
-                    old_left<=0;
+                    column<=(wb_seed_done || wb_seed_fire) ? 8'(DP_LANES) : 8'd0;
+                    if (!(wb_seed_done || wb_seed_fire)) old_left<=0;
+                    wb_seed_done<=0;
                     case (job)
                         FORWARD: begin
                             if (row==0) begin
@@ -521,20 +576,10 @@ module sce255_raw_full_scan (
                     endcase
                 end
                 DP_ROW: if (map_input_ready) begin
-                    for (int i=0;i<DP_LANES;i++) begin
-                        if (int'(column)+i<int'(width))
-                            costs[int'(column)+i]<=dp_value[i];
-                    end
-                    old_left<=left_next;
-                    if (row==127) begin
-                        best_value<=min_value_next;
-                        best_x<=min_x_next;
-                        if (!checkpoint_skip && column==72) bottom_left_x<=min_x_next[6:0];
-                    end
                     column<=column+8'(DP_LANES);
                     if (dp_row_done && !row_retire) state<=WRITE_ROW;
                 end
-                BOTTOM: begin
+                BOTTOM, WB_BOTTOM: begin
                     anchors[8]<=best_x;
                     anchors[7]<=map_bottom; // endpoint bound for the independent bottom G4 cone
                     map_index<=3'd6;
@@ -594,14 +639,23 @@ module sce255_raw_full_scan (
                 default: state <= IDLE;
             endcase
             if (row_retire) begin
+                wb_seed_done<=wb_seed_fire && !fetch_done;
                 if (row==127) begin
                     column<=0;
-                    state<=BOTTOM;
+                    if (fused_wb && state==WRITE_ROW) begin
+                        // The last DP group has already updated compact63 history.
+                        anchors[8]<=best_x;
+                        anchors[7]<=map_bottom;
+                        map_index<=3'd6;
+                        state<=G4_START;
+                    end else begin
+                        state<=fused_wb ? WB_BOTTOM : BOTTOM;
+                    end
                 end else begin
                     row<=row+1'b1;
                     selected_row<=!selected_row;
-                    column<=first_dp_x;
-                    old_left<=0;
+                    column<=wb_seed_fire ? 8'(DP_LANES) : first_dp_x;
+                    if (!wb_seed_fire) old_left<=0;
                     if (width==188)
                         state<=load_last ? DP_ROW : INGRESS_ROW;
                     else if (stream_forward) state<=DP_ROW;
@@ -632,6 +686,10 @@ module sce255_raw_full_scan (
                 $fatal(1, "invalid raw seam count %0d", i_seam_num);
             if (i_load_valid && !o_load_ready)
                 $fatal(1,"ingress replaced live upper pixels");
+            if (wb_seed_fire)
+                $display("Z287D %0d %0d %0d %0d",188-int'(width),dp_row,state,wb_wrap_return);
+            if (wb_ahead_read && read_accepted)
+                $display("Z287R %0d %0d",188-int'(width),read_row);
             if (dp_valid && !map_writer_ready && stream_forward && !checkpoint_restart)
                 $fatal(1,"unaccepted streamed S3 row=%0d column=%0d",row,column);
             if ((|raw_q_valid) && retry_drain==0) begin

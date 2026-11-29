@@ -36,7 +36,7 @@ module sce277_phase_events (
                                 2: phase=7;
                             endcase
                             2: phase=1;
-                            3: phase=2;
+                            3,9: phase=2;
                             4: phase=5;
                             5: phase=6;
                             6: phase=8;

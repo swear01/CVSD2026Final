@@ -2,7 +2,6 @@
 module sce255_prefix_events (
     input wire i_clk, i_rst,
     input wire [3:0] state,
-    input wire [1:0] job,
     input wire [6:0] row,
     input wire [7:0] width, column,
     input wire [7:0] map_column, map_answer,
@@ -26,7 +25,7 @@ module sce255_prefix_events (
         if (i_rst) cycle<=0;
         else begin
             cycle<=cycle+1;
-            if (state==2 && job==0 && map_input_ready && row!=0 && row[3:0]==0)
+            if (map_input_ready && row!=0 && row[3:0]==0)
                 $display("K16S %0d %0d %0d %0d",width,cycle,row,column);
             for (int b=0;b<24;b++) begin
                 if (map_w_grant[b])
@@ -59,5 +58,7 @@ module sce255_prefix_events (
 endmodule
 
 bind sce255_raw_full_scan sce255_prefix_events prefix_events (
+    .row(map_write.i_s3_row), .column(map_write.i_s3_x),
+    .map_input_ready(map_write.i_s3_valid && map_write.o_s3_ready),
     .cone_reserved(10'(cone_reserved)), .*
 );
