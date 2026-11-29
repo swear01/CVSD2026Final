@@ -1,0 +1,392 @@
+package sce255_compact63_layout;
+    function automatic int map_slot(input int band, k);
+        return 63*band+k;
+    endfunction
+
+    function automatic int map_bank(input int slot);
+        return slot%8<4 ? 8+slot%8 : 16+slot%8;
+    endfunction
+
+    function automatic logic [9:0] map_addr(input int slot);
+        return 10'(16*(slot/8) + (slot%8<4 ? 15 : 7));
+    endfunction
+
+    function automatic int min_value(input int a, b);
+        return a<b ? a : b;
+    endfunction
+
+    function automatic int max_value(input int a, b);
+        return a>b ? a : b;
+    endfunction
+
+    function automatic int release_column(input int k, width);
+        int cutoff;
+        cutoff = k<48 ? 8*(k+1) : 16*(min_value(22,(8*(k-48)+7)/5)+1);
+        return min_value(width-1,(cutoff+16)/2);
+    endfunction
+
+    function automatic logic in_width(input int k, width);
+        int max_q;
+        max_q=2*width-2;
+        return k<48 ? k<(max_q+8)/8 : k-48<(5*(max_q/16)+7)/8;
+    endfunction
+
+    function automatic int first_page(input int column);
+        return max_value(column,2*column-16)/16;
+    endfunction
+
+    function automatic int last_page(input int column, width);
+        return min_value(column+width-1,2*column+16)/16;
+    endfunction
+
+    function automatic logic [62:0] query_bytes(input int column, width);
+        logic [62:0] mask;
+        int first, last, field, byte_id;
+        first=first_page(column);
+        last=last_page(column,width);
+        mask='0;
+        for (int p=0;p<24;p++) begin
+            if (p>=first && p<=last) begin
+                mask[2*p]=in_width(2*p,width);
+                mask[2*p+1]=in_width(2*p+1,width);
+                if (p!=0) begin
+                    field=5*(p-1);
+                    byte_id=48+field/8;
+                    mask[byte_id]=in_width(byte_id,width);
+                    if (field%8>3) mask[byte_id+1]=in_width(byte_id+1,width);
+                end
+            end
+        end
+        return mask;
+    endfunction
+endpackage
+
+// Directions are those already selected by live forward DP. Every valid S3
+// group updates previous-row tags in place. The saved old left tag bridges
+// adjacent groups. At terminal S3, x+tag bits and C44 ranks publish on due.
+module sce255_compact63_write #(
+    parameter int LANES=24
+) (
+    input  logic                i_clk, i_rst, i_cancel,
+    input  logic                i_s3_valid,
+    output logic                o_s3_ready,
+    input  logic [6:0]          i_s3_row,
+    input  logic [7:0]          i_s3_x, i_width,
+    input  logic [2*LANES-1:0]  i_s3_dirs,
+    input  logic                i_skip,
+    input  logic [7:0]          i_left_seed,
+    input  logic [7:0]          i_anchor_x,
+    output logic [7:0]          o_bottom_ancestor,
+    output logic [23:0]         o_w_valid,
+    output logic [239:0]        o_w_addr,
+    output logic [191:0]        o_w_data,
+    input  logic [23:0]         i_w_grant,
+    output logic                o_quiescent,
+    output logic                o_table_done,
+    output logic [2:0]          o_done_band
+);
+    import sce255_compact63_layout::*;
+    logic [7:0] history [0:187];
+    logic [7:0] old_left;
+    logic [7:0] tag_next [0:LANES-1];
+    logic [383:0] bitmap, bitmap_with_group;
+    logic [114:0] prefix_bits;
+    logic [62:0] todo, work_todo, after_grants;
+    logic [7:0] table_width, disclosed;
+    logic [2:0] band, work_band;
+    logic open, terminal_group, first_group, last_group, capture_group;
+    logic work_open, work_skip, skip_table;
+    int work_width, work_disclosed;
+    int selected [0:23];
+
+    always_comb begin : group_inputs
+        terminal_group=i_s3_row!=0 && i_s3_row[3:0]==0;
+        first_group=int'(i_s3_x)==(i_skip ? 96 : 0);
+        last_group=int'(i_s3_x)+LANES>=int'(i_width);
+        o_s3_ready=!i_rst && !i_cancel && !(terminal_group && first_group && (open || todo!='0));
+        capture_group=i_s3_valid && o_s3_ready && terminal_group;
+        o_bottom_ancestor=history[i_anchor_x];
+        for (int lane=0;lane<LANES;lane++) begin
+            int x;
+            logic [1:0] direction;
+            x=int'(i_s3_x)+lane;
+            direction=i_s3_dirs[2*lane+:2];
+            tag_next[lane]='0;
+            if (x<int'(i_width)) begin
+                if (i_s3_row[3:0]==1)
+                    tag_next[lane]=8'(x+(direction==1 ? -1 : direction==2 ? 1 : 0));
+                else if (direction==1) begin
+                    if (first_group && lane==0)
+                        tag_next[lane]=i_left_seed;
+                    else
+                        tag_next[lane]=lane==0 ? old_left : history[x-1];
+                end else if (direction==2)
+                    tag_next[lane]=history[x+1];
+                else
+                    tag_next[lane]=history[x];
+            end
+        end
+    end
+
+    always_comb begin : table_data
+        int count, p0, max_disc;
+        bitmap_with_group=bitmap;
+        work_todo=todo;
+        work_width=int'(table_width);
+        work_band=band;
+        work_disclosed=int'(disclosed);
+        work_skip=skip_table;
+        work_open=open;
+        if (capture_group) begin
+            max_disc=min_value(int'(i_width)-1,int'(i_s3_x)+LANES-1);
+            work_disclosed=max_disc;
+            if (first_group) begin
+                bitmap_with_group='0;
+                work_width=int'(i_width);
+                work_band=i_s3_row[6:4]-3'd1;
+                work_skip=i_skip;
+                work_open=1'b1;
+                for (int k=0;k<63;k++)
+                    work_todo[k]=in_width(k,work_width) && (!i_skip ||
+                                 (k>=26 && k<48) || k>=56);
+            end
+            for (int lane=0;lane<LANES;lane++) begin
+                p0=int'(i_s3_x)+lane+int'(tag_next[lane]);
+                if (int'(i_s3_x)+lane<int'(i_width)) bitmap_with_group[p0]=1'b1;
+            end
+        end
+        count=work_skip ? 96 : 0;
+        prefix_bits='0;
+        for (int p=0;p<24;p++) begin
+            if (p!=0)
+                prefix_bits[5*(p-1)+:5]=5'(count-min_value(p*8,work_width)+8);
+            for (int u=0;u<16;u++) count += int'(bitmap_with_group[16*p+u]);
+        end
+    end
+
+    always_comb begin : write_ports
+        int score [0:23];
+        int b, slot, deadline, release_group;
+        o_w_valid='0;
+        o_w_addr='0;
+        o_w_data='0;
+        for (int u=0;u<24;u++) begin
+            selected[u]=-1;
+            score[u]=1024;
+        end
+        if (!i_rst && !i_cancel) begin
+            for (int k=0;k<63;k++) begin
+                slot=map_slot(int'(work_band),k);
+                b=map_bank(slot);
+                deadline=release_column(k,work_width);
+                // Native C44 offers every due byte of one S3 group in
+                // wire-ID order. Distinct cutoffs within that group do not
+                // give a later prefix byte priority over an earlier bitmap.
+                release_group=deadline/LANES;
+                if (work_todo[k] && deadline<=work_disclosed && release_group<score[b]) begin
+                    selected[b]=k;
+                    score[b]=release_group;
+                end
+            end
+            for (int u=0;u<24;u++) begin
+                if (selected[u]>=0) begin
+                    o_w_valid[u]=1'b1;
+                    o_w_addr[10*u+:10]=map_addr(map_slot(int'(work_band),selected[u]));
+                    if (selected[u]<48)
+                        o_w_data[8*u+:8]=bitmap_with_group[8*selected[u]+:8];
+                    else
+                        o_w_data[8*u+:8]=8'(prefix_bits >> (8*(selected[u]-48)));
+                end
+            end
+        end
+        after_grants=work_todo;
+        for (int u=0;u<24;u++)
+            if (o_w_valid[u] && i_w_grant[u]) after_grants[selected[u]]=1'b0;
+        o_quiescent=!open && todo=='0;
+        o_done_band=work_band;
+        o_table_done=work_open && (capture_group ? last_group :
+                     int'(disclosed)==int'(table_width)-1) && after_grants=='0 && !i_cancel;
+    end
+
+    always_ff @(posedge i_clk) begin
+        if (i_rst || i_cancel) begin
+            bitmap<='0;
+            todo<='0;
+            open<=1'b0;
+            band<=0;
+            table_width<=0;
+            disclosed<=0;
+            skip_table<=1'b0;
+        end else begin
+            todo<=after_grants;
+            if (i_s3_valid && o_s3_ready && i_s3_row!=0) begin
+                old_left<=history[min_value(int'(i_width)-1,int'(i_s3_x)+LANES-1)];
+                for (int lane=0;lane<LANES;lane++)
+                    if (int'(i_s3_x)+lane<int'(i_width))
+                        history[int'(i_s3_x)+lane]<=tag_next[lane];
+            end
+            if (capture_group) begin
+                table_width<=8'(work_width);
+                disclosed<=8'(work_disclosed);
+                band<=work_band;
+                skip_table<=work_skip;
+                bitmap<=bitmap_with_group;
+            end
+            open<=work_open && !o_table_done;
+        end
+    end
+
+`ifndef SYNTHESIS
+    always @(posedge i_clk)
+        if (!i_rst && !i_cancel && (i_w_grant & ~o_w_valid)!='0)
+            $fatal(1,"compact63 unsolicited W grant");
+`endif
+endmodule
+
+// A query is created only by the pre-grant guard's accepted request. The
+// query tracks each accepted physical M until its address-matched Q arrives.
+module sce255_compact63_query (
+    input  logic         i_clk, i_rst, i_cancel,
+    input  logic         i_query_valid,
+    output logic         o_query_ready,
+    input  logic [7:0]   i_query_col, i_width,
+    input  logic [2:0]   i_query_band,
+    output logic [23:0]  o_m_valid,
+    output logic [239:0] o_m_addr,
+    input  logic [23:0]  i_m_grant,
+    input  logic [23:0]  i_q_valid,
+    input  logic [239:0] i_q_addr,
+    input  logic [191:0] i_q_data,
+    output logic         o_result_valid,
+    output logic [7:0]   o_ancestor,
+    input  logic         i_result_ready,
+    output logic         o_quiescent
+);
+    import sce255_compact63_layout::*;
+    typedef enum logic [2:0] {IDLE, READ, DECODE, OUT, DRAIN} state_t;
+    state_t state;
+    logic [7:0] column, width;
+    logic [2:0] band;
+    logic [62:0] left_mask, flight_q, accepted, returned, flight_next;
+    logic [7:0] bytes [0:62];
+    logic [7:0] ancestor_dec;
+    logic legal;
+    int selected [0:23];
+
+    assign o_query_ready=state==IDLE && !i_rst && !i_cancel;
+    assign o_quiescent=state==IDLE;
+    assign o_result_valid=state==OUT && !i_rst && !i_cancel;
+
+    always_comb begin : memory_commands
+        int b, slot;
+        o_m_valid='0;
+        o_m_addr='0;
+        for (int u=0;u<24;u++) selected[u]=-1;
+        accepted='0;
+        returned='0;
+        for (int k=0;k<63;k++) begin
+            slot=map_slot(int'(band),k);
+            b=map_bank(slot);
+            if (state==READ && !i_cancel && !i_rst && left_mask[k] && selected[b]<0) begin
+                selected[b]=k;
+                o_m_valid[b]=1'b1;
+                o_m_addr[10*b+:10]=map_addr(slot);
+                accepted[k]=i_m_grant[b];
+            end
+            if (flight_q[k] && i_q_valid[b] && i_q_addr[10*b+:10]==map_addr(slot))
+                returned[k]=1'b1;
+        end
+        flight_next=(flight_q|accepted)&~returned;
+    end
+
+    always_comb begin : decode
+        int start_page, end_page, page, rank, local_rank, field, idx, count, bit_id;
+        int col, enc;
+        logic [15:0] page_bits;
+        col=int'(column);
+        start_page=first_page(col);
+        end_page=last_page(col,int'(width));
+        page=0;
+        rank=0;
+        for (int p=0;p<24;p++) begin
+            if (p>=start_page && p<=end_page) begin
+                if (p==0) local_rank=col+1;
+                else begin
+                    field=5*(p-1);
+                    idx=48+field/8;
+                    enc=(int'(bytes[idx]) | ((field%8>3 ? int'(bytes[idx+1]) : 0)<<8));
+                    local_rank=col+9-min_value(8*p,int'(width))-((enc>>(field%8))&31);
+                end
+                if (local_rank>0) begin
+                    page=p;
+                    rank=local_rank;
+                end
+            end
+        end
+        page_bits={bytes[2*page+1],bytes[2*page]};
+        count=0;
+        bit_id=0;
+        legal=1'b0;
+        for (int j=0;j<16;j++) begin
+            if (page_bits[j]) begin
+                count++;
+                if (count==rank) begin
+                    bit_id=j;
+                    legal=1'b1;
+                end
+            end
+        end
+        ancestor_dec=8'(16*page+bit_id-col);
+    end
+
+    always_ff @(posedge i_clk) begin
+        if (i_rst) begin
+            state<=IDLE;
+            left_mask<=0;
+            flight_q<=0;
+            column<=0;
+            width<=0;
+            band<=0;
+            o_ancestor<=0;
+        end else begin
+            flight_q<=flight_next;
+            for (int k=0;k<63;k++)
+                if (returned[k] && !i_cancel && state==READ)
+                    bytes[k]<=i_q_data[8*map_bank(map_slot(int'(band),k))+:8];
+            if (i_cancel) begin
+                left_mask<=0;
+                state<=flight_next=='0 ? IDLE : DRAIN;
+            end else case (state)
+                IDLE: if (i_query_valid && o_query_ready) begin
+                    band<=i_query_band;
+                    column<=i_query_col;
+                    width<=i_width;
+                    left_mask<=query_bytes(int'(i_query_col),int'(i_width));
+                    for (int k=0;k<63;k++) bytes[k]<=0;
+                    state<=READ;
+                end
+                READ: begin
+                    left_mask<=left_mask&~accepted;
+                    if ((left_mask&~accepted)=='0 && flight_next=='0)
+                        state<=DECODE;
+                end
+                DECODE: begin
+                    o_ancestor<=ancestor_dec;
+                    state<=OUT;
+                end
+                OUT: if (i_result_ready) state<=IDLE;
+                DRAIN: if (flight_next=='0) state<=IDLE;
+                default: state<=IDLE;
+            endcase
+        end
+    end
+
+`ifndef SYNTHESIS
+    always @(posedge i_clk) begin
+        if (!i_rst && state==DECODE && !i_cancel && !legal)
+            $fatal(1,"compact63 rank outside returned page band=%0d x=%0d",band,column);
+        if (!i_rst && (i_m_grant & ~o_m_valid)!='0)
+            $fatal(1,"compact63 unsolicited M grant");
+    end
+`endif
+endmodule

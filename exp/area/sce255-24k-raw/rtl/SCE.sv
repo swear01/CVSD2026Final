@@ -20,7 +20,9 @@ module SCE (
     wire [191:0] scan_data, qr_data;
     wire done;
 
-    assign in_mask = 24'h00000f << (4 * load_quad);
+    wire [2:0] physical_quad = !load_row[0] ? load_quad :
+                               load_quad>=3 ? load_quad-3'd3 : load_quad+3'd3;
+    assign in_mask = 24'h00000f << (4 * physical_quad);
     assign o_in_ready = !i_rst && state == LOAD && (ready & in_mask) == in_mask;
     wire accept = o_in_ready && i_in_valid;
     wire [23:0] req_valid = state == LOAD ? (accept ? in_mask : 24'b0) : scan_req;
