@@ -177,7 +177,11 @@ module sce255_g4_trace (
     output logic [63:0]  o_result_x,
     output logic        o_done,
     output logic        o_y112_valid,
-    output logic [7:0]  o_y112_x
+    output logic [7:0]  o_y112_x,
+    // Standalone callers can omit speculation controls.
+    input  tri1  [7:0]  i_trace_permit,
+    input  tri0         i_rewind,
+    output wire  [7:0]  o_prepared
 );
     import sce255_g4_geometry::*;
 
@@ -198,12 +202,14 @@ module sce255_g4_trace (
     logic [4:0] last_row [0:7], next_depth [0:7];
     logic [7:0] next_x [0:7];
     logic [2:0] left [0:7];
-    logic [15:0] now, term_edge [0:7], ready_edge [0:7];
+    logic [27:0] term_before, ready_before;
+    wire [27:0] next_term_before, next_ready_before;
+    wire [7:0] ready_preference [0:7];
+    wire [7:0] ready_update;
     logic [7:0] described, terminal, busy, done_mask;
     logic [7:0] ready_band, eff_done;
     logic [7:0] eff_x [0:7];
     logic [4:0] eff_depth [0:7];
-    logic [15:0] eff_ready [0:7], eff_term [0:7];
     logic [7:0] row_fire, terminal_fire, row_legal;
     logic [33:0] encoded [0:7];
     int row_base [0:7], capacity [0:7];
@@ -222,6 +228,7 @@ module sce255_g4_trace (
     assign next_chunk[1]=l3_0;
     assign feedback[0]=l2_1;
     assign feedback[1]=l3_2;
+    assign o_prepared=described;
     assign o_done=&eff_done && active && !i_rst && !i_cancel;
 
     for (genvar b=0;b<8;b++) begin : BAND_INPUT
@@ -253,27 +260,40 @@ module sce255_g4_trace (
         return 34'(plane>>row_base_at);
     endfunction
 
+    // For each pair, keep the winner when both remaining chunk counts tie.
+    // A single new event is younger. Simultaneous ready events use the
+    // terminal order, with the smaller band winning simultaneous terminals.
+    for (genvar hi=0;hi<8;hi++) begin : AGE
+        assign ready_update[hi]=terminal_fire[hi] ||
+               (next_chunk[0].valid && next_chunk[0].band==3'(hi)) ||
+               (next_chunk[1].valid && next_chunk[1].band==3'(hi));
+        assign ready_preference[hi][hi]=1'b0;
+        for (genvar lo=0;lo<hi;lo++) begin : PAIR
+            localparam int P=hi*(hi-1)/2+lo;
+            assign next_term_before[P]=terminal_fire[hi] ? 1'b1 :
+                                       terminal_fire[lo] ? 1'b0 : term_before[P];
+            assign next_ready_before[P]=ready_update[hi] && ready_update[lo] ? next_term_before[P] :
+                                        ready_update[hi] ? 1'b1 :
+                                        ready_update[lo] ? 1'b0 : ready_before[P];
+            assign ready_preference[lo][hi]=next_ready_before[P];
+            assign ready_preference[hi][lo]=!next_ready_before[P];
+        end
+    end
+
     always_comb begin : choose
         int b, best;
         eff_done=done_mask;
         for (int j=0;j<8;j++) begin
             ready_band[j]=terminal[j] && !busy[j] && left[j]!=0;
-            eff_ready[j]=ready_edge[j];
-            eff_term[j]=term_edge[j];
             eff_x[j]=next_x[j];
             eff_depth[j]=next_depth[j];
-            if (terminal_fire[j]) begin
-                ready_band[j]=1;
-                eff_ready[j]=now;
-                eff_term[j]=now;
-            end
+            if (terminal_fire[j]) ready_band[j]=1;
         end
         for (int u=0;u<2;u++) begin
             if (next_chunk[u].valid) begin
                 b=int'(next_chunk[u].band);
                 eff_depth[b]=next_chunk[u].depth - 5'(next_chunk[u].count);
                 eff_x[b]=next_chunk[u].prior_x;
-                eff_ready[b]=now;
                 ready_band[b]=left[b]!=0;
             end
             if (feedback[u].valid && feedback[u].depth==5'(feedback[u].count))
@@ -282,11 +302,10 @@ module sce255_g4_trace (
         for (int u=0;u<2;u++) begin
             best=-1;
             for (int j=0;j<8;j++) begin
-                if (active && !i_rst && !i_cancel && ready_band[j] && (u==0 || choice[0]!=j)) begin
+                if (active && !i_rst && !i_cancel && i_trace_permit[j] &&
+                    ready_band[j] && (u==0 || choice[0]!=j)) begin
                     if (best<0 || left[j]>left[best] ||
-                        (left[j]==left[best] && eff_ready[j]<eff_ready[best]) ||
-                        (left[j]==left[best] && eff_ready[j]==eff_ready[best] &&
-                         eff_term[j]<eff_term[best])) best=j;
+                        (left[j]==left[best] && ready_preference[j][best])) best=j;
                 end
             end
             choice[u]=best;
@@ -358,14 +377,19 @@ module sce255_g4_trace (
     assign o_y112_x=y112_result[0] ? feedback[0].prior_x : feedback[1].prior_x;
 
     always_ff @(posedge i_clk) begin
-        if (i_rst || i_cancel || i_begin) begin
-            active<=i_begin && !i_rst && !i_cancel;
+        if (i_rst || i_cancel || i_begin || i_rewind) begin
+            // Rewind samples alongside the real bottom retirement. Outputs for
+            // that edge still come from its feedback packet.
+            active<=(i_begin || i_rewind) && !i_rst && !i_cancel;
             width<=i_width;
-            now<=0;
-            described<=i_begin && !i_rst && !i_cancel ? i_band_valid : 8'b0;
+            term_before<='1;
+            ready_before<='1;
+            if (i_rst || i_cancel) described<=0;
+            else if (i_begin) described<=i_band_valid;
+            else described<=8'h80;
             terminal<=0;
             busy<=0;
-            done_mask<=0;
+            done_mask<=i_rewind && !i_begin && !i_rst && !i_cancel ? 8'h80 : 8'b0;
             l2_0<='0;
             l2_1<='0;
             l3_0<='0;
@@ -376,17 +400,20 @@ module sce255_g4_trace (
                     if ((j<8 && i_band_valid[j]) || (j>0 && i_band_valid[j-1]))
                         anchor[j]<=i_anchors[8*j+:8];
                 end
+            end
+            if (i_begin || i_rewind) begin
                 for (int j=0;j<8;j++) begin
-                    last_row[j]<=0;
-                    if (i_band_valid[j]) next_x[j]<=i_anchors[8*(j+1)+:8];
-                    next_depth[j]<=5'(band_depth(j));
-                    left[j]<=3'd4;
-                    ready_edge[j]<=0;
-                    term_edge[j]<=0;
+                    if (i_begin || j!=7) begin
+                        last_row[j]<=0;
+                        if (i_begin && i_band_valid[j]) next_x[j]<=i_anchors[8*(j+1)+:8];
+                        next_depth[j]<=5'(band_depth(j));
+                        left[j]<=3'd4;
+                    end
                 end
             end
         end else if (active) begin
-            now<=now+1'b1;
+            term_before<=next_term_before;
+            ready_before<=next_ready_before;
             l2_0<=new_result[0];
             l2_1<=l2_0;
             l3_0<=new_result[1];
@@ -409,16 +436,11 @@ module sce255_g4_trace (
                         end
                     end
                 end
-                if (terminal_fire[b]) begin
-                    terminal[b]<=1;
-                    term_edge[b]<=now;
-                    ready_edge[b]<=now;
-                end
+                if (terminal_fire[b]) terminal[b]<=1;
             end
             for (int u=0;u<2;u++) begin
                 if (next_chunk[u].valid) begin
                     busy[next_chunk[u].band]<=0;
-                    ready_edge[next_chunk[u].band]<=now;
                     next_x[next_chunk[u].band]<=next_chunk[u].prior_x;
                     next_depth[next_chunk[u].band]<=next_chunk[u].depth-5'(next_chunk[u].count);
                 end
@@ -436,7 +458,7 @@ module sce255_g4_trace (
 `ifndef SYNTHESIS
     always @(posedge i_clk) begin
         if (!i_rst && |(row_fire & ~row_legal)) $fatal(1,"G4 direction code absent");
-        if (!i_rst && active && !i_begin && !i_cancel && |(described & i_band_valid))
+        if (!i_rst && active && !i_begin && !i_cancel && !i_rewind && |(described & i_band_valid))
             $fatal(1,"G4 band described twice in a pass");
         if (!i_rst) for (int u=0;u<2;u++) begin
             if (o_result_valid[u] && feedback[u].depth==5'(feedback[u].count) &&

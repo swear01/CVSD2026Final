@@ -2,7 +2,8 @@
 // Replay rows in order, retaining the prior pixels and ACS costs.
 module sce255_cap128_cone #(
     parameter int CONTEXTS=4,
-    parameter int WINDOW=4
+    parameter int WINDOW=4,
+    parameter bit SHARE_CK=0
 ) (
     input  logic          i_clk, i_rst, i_cancel, i_begin,
     input  logic [7:0]    i_width,
@@ -22,7 +23,15 @@ module sce255_cap128_cone #(
     output logic [271:0]  o_row_dirs,
     output logic [9:0]    o_reserved,
     output logic [4:0]    o_cells,
-    output logic          o_done
+    output logic          o_done,
+    input  tri0           i_rewind,
+    input  logic          i_ck_write,
+    input  logic [6:0]    i_ck_row,
+    input  logic [15:0]   i_ck_data,
+    output wire [2031:0]  o_ck_snapshot,
+    input  logic [63:0]   i_frontier_mask, i_frontier_data,
+    input  logic [9:0]    i_frontier_summary,
+    output wire [581:0]   o_frontier_snapshot
 );
     import sce255_g4_geometry::*;
     import sce280_wb_layout::*;
@@ -55,8 +64,66 @@ module sce255_cap128_cone #(
     pixel_t reads [0:CONTEXTS-1][0:WINDOW-1][0:PIXELS-1];
     read_t issued [0:23], pipe [0:2][0:23];
     logic [7:0] payload [0:CONTEXTS-1][0:WINDOW-1][0:PIXELS-1];
+    // During a full forward scan these CAP response slots have no reader.
+    // On i_begin the scan consumes all 127 CK words before CAP starts a
+    // new generation. Connections are static; only the CK row is decoded.
+    for (genvar byte_id=0;byte_id<254;byte_id++) begin : G_CK_SNAPSHOT
+        localparam int C=byte_id/(WINDOW*PIXELS), N=(byte_id/PIXELS)%WINDOW;
+        if (!SHARE_CK) assign o_ck_snapshot[8*byte_id+:8]=8'd0;
+        else if (C<CONTEXTS)
+            assign o_ck_snapshot[8*byte_id+:8]=payload[C][N][byte_id%PIXELS];
+        else begin : G_SPILL
+            // A smaller stand-alone CAP configuration may have fewer than
+            // 254 payload bytes. Keep exactly the unavailable bytes here.
+            logic [7:0] data;
+            always_ff @(posedge i_clk)
+                if (i_ck_write && i_ck_row==7'(byte_id/2+1))
+                    data<=i_ck_data[8*(byte_id%2)+:8];
+            assign o_ck_snapshot[8*byte_id+:8]=data;
+        end
+    end
     logic [7:0] arrival_data [0:CONTEXTS-1][0:WINDOW-1][0:PIXELS-1];
     logic [7:0] previous_pixels [0:CONTEXTS-1][0:PIXELS-1];
+    // Each context initializes previous_pixels at depth zero before any
+    // nonzero replay depth reads them. FULL may stage F95/S/D until begin.
+    wire [583:0] frontier_mask, frontier_data;
+    wire [7:0] frontier_byte_mask [0:CONTEXTS-1][0:PIXELS-1];
+    wire [7:0] frontier_byte_data [0:CONTEXTS-1][0:PIXELS-1];
+    for (genvar band_id=0;band_id<8;band_id++) begin : G_FRONTIER_FIELDS
+        wire band_write=i_ck_write && i_ck_row>16*band_id && i_ck_row<=16*(band_id+1);
+        assign frontier_mask[64*band_id+:64]=band_write ? i_frontier_mask : 64'd0;
+        assign frontier_data[64*band_id+:64]=i_frontier_data;
+        if (band_id<7) begin
+            assign frontier_mask[512+10*band_id+:10]={10{i_ck_write && i_ck_row==16*(band_id+1)}};
+            assign frontier_data[512+10*band_id+:10]=i_frontier_summary;
+        end
+    end
+    assign frontier_mask[583:582]=0;
+    assign frontier_data[583:582]=0;
+    for (genvar c=0;c<CONTEXTS;c++) begin : G_FRONTIER_CTX
+        for (genvar j=0;j<PIXELS;j++) begin : G_FRONTIER_PIXEL
+            localparam int B=c*PIXELS+j;
+            if (SHARE_CK && B<73) begin
+                assign frontier_byte_mask[c][j]=frontier_mask[8*B+:8];
+                assign frontier_byte_data[c][j]=frontier_data[8*B+:8];
+            end else begin
+                assign frontier_byte_mask[c][j]=0;
+                assign frontier_byte_data[c][j]=0;
+            end
+        end
+    end
+    for (genvar bit_id=0;bit_id<582;bit_id++) begin : G_FRONTIER_SNAPSHOT
+        localparam int C=bit_id/(8*PIXELS), J=(bit_id/8)%PIXELS;
+        if (!SHARE_CK) assign o_frontier_snapshot[bit_id]=1'b0;
+        else if (C<CONTEXTS)
+            assign o_frontier_snapshot[bit_id]=previous_pixels[C][J][bit_id%8];
+        else begin : G_SPILL
+            logic data;
+            always_ff @(posedge i_clk)
+                if (frontier_mask[bit_id]) data<=frontier_data[bit_id];
+            assign o_frontier_snapshot[bit_id]=data;
+        end
+    end
     logic [15:0] previous_cost [0:CONTEXTS-1][0:CELLS-1];
     logic [4:0] publish_depth [0:CONTEXTS-1];
     logic [33:0] publish_dirs [0:CONTEXTS-1];
@@ -184,7 +251,7 @@ module sce255_cap128_cone #(
                 c=(int'(priority_head)+u)%CONTEXTS;
                 d=head[c]+n;
                 slot=d%WINDOW;
-                if (!i_rst && !i_cancel && active[c] && d<int'(depth[c])+WINDOW &&
+                if (!i_rst && !i_cancel && !i_rewind && active[c] && d<int'(depth[c])+WINDOW &&
                     d<=band_depth(int'(band[c]))) begin
                     y=16*int'(band[c])+d;
                     for (int j=0;j<PIXELS;j++) begin
@@ -305,16 +372,19 @@ module sce255_cap128_cone #(
     assign o_done=(&finished) && !i_rst && !i_cancel;
 
     always_ff @(posedge i_clk) begin
-        if (i_rst || i_cancel || i_begin) begin
+        if (i_rst || i_cancel || i_begin || i_rewind) begin
             width<=i_width;
             pending<='0;
-            finished<='0;
-            active<='0;
+            // A rewind coincides with real bottom-band retirement. All
+            // other work is provisional and all its return slots are dropped.
+            finished<=i_rewind && !i_rst && !i_cancel ? 8'h80 : 8'h00;
+            // Band 7's two bounds are already registered at begin.
+            active<=CONTEXTS'(i_begin && !i_rst && !i_cancel && i_band_valid[7]);
             priority_head<='0;
             for (int j=0;j<24;j++)
                 for (int p=0;p<3;p++) pipe[p][j]<='0;
             for (int c=0;c<CONTEXTS;c++) begin
-                band[c]<=0;
+                band[c]<=c==0 && i_begin && i_band_valid[7] ? 3'd7 : 3'd0;
                 depth[c]<=0;
                 publish_depth[c]<=0;
                 for (int n=0;n<WINDOW;n++) sent[c][n]<='0;
@@ -338,11 +408,22 @@ module sce255_cap128_cone #(
                     if (assign_band[c]>=0 || (row_complete[c] && n==int'(depth[c])%WINDOW))
                         sent[c][n]<='0;
                     else sent[c][n]<=sent[c][n]|issue_slots[c][n];
-                    for (int j=0;j<PIXELS;j++)
-                        if (arrivals[c][n][j]) payload[c][n][j]<=arrival_data[c][n][j];
+                    for (int j=0;j<PIXELS;j++) begin
+                        int ck_byte;
+                        ck_byte=(c*WINDOW+n)*PIXELS+j;
+                        if (SHARE_CK && ck_byte<254 && i_ck_write &&
+                            int'(i_ck_row)==ck_byte/2+1)
+                            payload[c][n][j]<=i_ck_data[8*(ck_byte%2)+:8];
+                        else if (arrivals[c][n][j]) payload[c][n][j]<=arrival_data[c][n][j];
+                    end
+                end
+                for (int j=0;j<PIXELS;j++) begin
+                    if (row_complete[c]) previous_pixels[c][j]<=row_pixels[c][j];
+                    else if (|frontier_byte_mask[c][j])
+                        previous_pixels[c][j]<=(previous_pixels[c][j] & ~frontier_byte_mask[c][j]) |
+                                               (frontier_byte_data[c][j] & frontier_byte_mask[c][j]);
                 end
                 if (row_complete[c]) begin
-                    for (int j=0;j<PIXELS;j++) previous_pixels[c][j]<=row_pixels[c][j];
                     for (int j=0;j<CELLS;j++) previous_cost[c][j]<=row_cost[c][j];
                     publish_depth[c]<=depth[c];
                     publish_dirs[c]<=row_dirs[c];

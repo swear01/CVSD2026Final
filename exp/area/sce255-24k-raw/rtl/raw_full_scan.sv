@@ -35,7 +35,6 @@ module sce255_raw_full_scan (
     logic [2:0] map_index;
     logic [7:0] map_column;
     logic [71:0] g4_anchors;
-    logic [7:0]  band_disclosed;
     logic        g4_done, cone_done, cone_phase;
     logic [23:0] cone_r_valid, cone_r_grant, cone_q_valid, map_q_valid;
     logic [239:0] cone_r_addr;
@@ -134,7 +133,7 @@ module sce255_raw_full_scan (
     logic [15:0] left_next;
     wire [23:0] min_tree [0:62];
     wire [23:0] bottom_prior=dp_column!=first_dp_x ? {best_value,best_x} :
-                         checkpoint_skip ? {costs[bottom_left_x],1'b0,bottom_left_x} : 24'hffffff;
+                         checkpoint_skip ? {costs[95],1'b0,bottom_left_x} : 24'hffffff;
     wire [23:0] bottom_min_next=min_tree[0]<bottom_prior ? min_tree[0] : bottom_prior;
     logic [7:0] visible_lane [0:23];
 
@@ -381,7 +380,8 @@ module sce255_raw_full_scan (
         .i_s3_row(dp_row), .i_s3_x(dp_column), .i_width(width), .i_s3_dirs(dp_dirs),
         .i_skip(checkpoint_skip), .i_left_seed(checkpoint_prev_tag95), .i_anchor_x(best_x), .o_bottom_ancestor(map_bottom),
         .o_w_valid(map_w_valid), .o_w_addr(map_w_addr), .o_w_data(map_w_data), .i_w_grant(map_w_grant),
-        .o_quiescent(map_idle), .o_table_done(), .o_done_band(), .o_s3_tags(checkpoint_tags)
+        .o_quiescent(map_idle), .o_table_done(), .o_done_band(), .o_s3_tags(checkpoint_tags),
+        .o_prev_f96(checkpoint_last_f96)
     );
 
     // The forward bound is an address hint for the immutable seven tables.
@@ -427,10 +427,31 @@ module sce255_raw_full_scan (
     for (genvar a=0;a<9;a++)
         assign g4_anchors[8*a+:8]=anchors[a];
 
-    sce255_cap128_cone cap (
-        .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0), .i_begin(state==G4_START),
+    // A completed physical MAP lookup can prepare a private CAP/G4 plane.
+    // Architectural MAP retirement alone permits tracing that plane into
+    // the cut history. Geometry and authorization have distinct lifetimes.
+    wire [7:0] prepared_bands;
+    // The bottom cone keeps its original geometry until true y112 retires.
+    // A bad address hint can yield an unusable provisional upper endpoint.
+    wire band6_in_range=abs_diff(anchors[7],anchors[6])<=16;
+    wire [6:0] prepare=warm_valid & ~prepared_bands[6:0];
+    wire [7:0] geometry_valid={state==G4_START,prepare[6] && band6_in_range,prepare[5:0]};
+    wire [7:0] trace_permit;
+    assign trace_permit[7]=1'b1;
+    for (genvar b=0;b<7;b++) begin : G_TRACE_PERMIT
+        assign trace_permit[b]=state==G4_WAIT || (state==MAP_WAIT &&
+                            (int'(map_index)<b || (int'(map_index)==b && map_result)));
+    end
+
+    sce255_cap128_cone #(.SHARE_CK(1)) cap (
+        .i_frontier_mask(checkpoint_f_write_mask), .i_frontier_data(checkpoint_f_write_data),
+        .i_frontier_summary({checkpoint_next_d,6'(int'(checkpoint_tag95)-79)}),
+        .o_frontier_snapshot(checkpoint_frontier_staging),
+        .i_ck_write(checkpoint_full_g3), .i_ck_row(dp_row),
+        .i_ck_data({dp_value[23][14:0],dp_dirs[47:46]==2'd2}), .o_ck_snapshot(checkpoint_staging),
+        .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0), .i_begin(state==G4_START), .i_rewind(hint_miss),
         .i_width(width), .i_pending(pending), .i_cuts(cuts),
-        .i_band_valid(band_disclosed), .i_anchors(g4_anchors),
+        .i_band_valid(geometry_valid), .i_anchors(g4_anchors),
         .o_r_valid(cone_r_valid), .o_r_addr(cone_r_addr), .i_r_ready(cone_r_ready), .i_r_grant(cone_r_grant),
         .i_q_valid(cone_q_valid), .i_q_addr(i_bank_rsp_tag), .i_q_data(i_bank_rsp_data),
         .o_row_valid(g4_band_row_valid), .i_row_ready(g4_band_row_ready),
@@ -441,7 +462,8 @@ module sce255_raw_full_scan (
     sce255_g4_trace g4 (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0),
         .i_begin(state==G4_START), .i_width(width), .i_anchors(g4_anchors),
-        .i_band_valid(band_disclosed),
+        .i_band_valid(geometry_valid), .i_trace_permit(trace_permit),
+        .i_rewind(hint_miss), .o_prepared(prepared_bands),
         .i_row_valid(g4_band_row_valid), .o_row_ready(g4_band_row_ready),
         .i_row_depth(g4_band_row_depth), .i_row_dirs(g4_band_row_dirs),
         .o_issue(g4_issue), .o_issue_band(g4_issue_band), .o_issue_chunk(g4_issue_chunk),
@@ -471,7 +493,6 @@ module sce255_raw_full_scan (
             width <= 0;
             remaining <= 0;
             row <= 0;
-            band_disclosed <= 0;
             map_column <= 0;
             map_index <= 0;
             selected_row <= 0;
@@ -486,7 +507,6 @@ module sce255_raw_full_scan (
             best_x <= 0;
             carry_size <= 0;
         end else begin
-            band_disclosed<=0;
             if (read_result) anchors[read_band]<=read_answer;
             for (int b=0;b<24;b++) begin
                 if ((state==READ_ROW && fetch_done && fused_wb) ||
@@ -511,6 +531,14 @@ module sce255_raw_full_scan (
             if (i_load_valid) begin
                 for (int b=0;b<4;b++)
                     pixels[i_load_row[0]][int'(i_load_x)+b]<=i_load_data[31-8*b-:8];
+            end
+            if (checkpoint_skip_g4 && checkpoint_depth==0 && checkpoint_band<7) begin
+                for (int n=0;n<28;n++) begin
+                    if (int'(checkpoint_band)==n/4) begin
+                        if (n<21) pixels[0][70+n]<=checkpoint_next_r[8*(n%4)+:8];
+                        else pixels[1][77+n-21]<=checkpoint_next_r[8*(n%4)+:8];
+                    end
+                end
             end
             if (dp_step) begin
                 if (dp_row==127) begin
@@ -586,16 +614,30 @@ module sce255_raw_full_scan (
                     state<=G4_START;
                 end
                 G4_START: begin
-                    band_disclosed<=8'h80;
+                    if (!checkpoint_skip) begin
+                        // At this edge the final WB has retired and CAP has
+                        // not consumed any new data. Use pre-edge DP costs
+                        // for the left minimum before reassigning the slots.
+                        costs[95]<=costs[bottom_left_x];
+                        for (int n=0;n<72;n++) pixels[1][4+n]<=checkpoint_frontier_staging[8*n+:8];
+                        pixels[1][76]<={2'b0,checkpoint_frontier_staging[576+:6]};
+                        for (int y=1;y<=94;y++) costs[y-1]<=checkpoint_staging[16*(y-1)+:16];
+                        for (int y=95;y<=127;y++) begin
+                            pixels[0][4+2*(y-95)]<=checkpoint_staging[16*(y-1)+:8];
+                            pixels[0][5+2*(y-95)]<=checkpoint_staging[16*(y-1)+8+:8];
+                        end
+                    end
                     state<=MAP_START;
                 end
                 MAP_START: begin
-                    if (g4_y112_valid) map_column<=g4_y112_x;
+                    if (g4_y112_valid) begin
+                        map_column<=g4_y112_x;
+                        anchors[7]<=g4_y112_x;
+                    end
                     if (arch_query_accept) state<=MAP_WAIT;
                 end
                 MAP_WAIT: if (map_result) begin
                     anchors[map_index]<=map_answer;
-                    band_disclosed[map_index]<=1;
                     if (map_index!=0) begin
                         map_column<=map_answer;
                         map_index<=map_index-1'b1;

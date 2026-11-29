@@ -84,10 +84,12 @@ module sce255_compact63_write #(
     output logic                o_quiescent,
     output logic                o_table_done,
     output logic [2:0]          o_done_band,
-    output wire [8*LANES-1:0]   o_s3_tags
+    output wire [8*LANES-1:0]   o_s3_tags,
+    output wire [7:0]           o_prev_f96
 );
     import sce255_compact63_layout::*;
     logic [7:0] history [0:187];
+    assign o_prev_f96=history[96];
     logic [7:0] old_left;
     logic [7:0] tag_next [0:LANES-1];
     for (genvar lane=0;lane<LANES;lane++) assign o_s3_tags[8*lane+:8]=tag_next[lane];

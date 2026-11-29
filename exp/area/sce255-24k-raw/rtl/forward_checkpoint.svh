@@ -3,14 +3,43 @@
 // checkpoint_tags from the live writer, and retries a rejected pass in full.
 logic checkpoint_full_valid;
 logic [7:0] checkpoint_epoch_width;
-logic [15:0] checkpoint_ck95 [1:127];
-logic [63:0] checkpoint_f95 [0:7];
-logic [5:0] checkpoint_s_bias [0:6];
-logic [3:0] checkpoint_d [0:6];
-logic [31:0] checkpoint_r [0:6];
+wire [2031:0] checkpoint_staging;
+wire [15:0] checkpoint_ck95 [1:127];
+// Scan-owned copies live only until another full scan or frame supersedes
+// them. Skip never updates costs below 96 or pixels in the range 4..69.
+for (genvar y=1;y<=127;y++) begin : G_CK_SCAN_WORD
+    if (y<=94) assign checkpoint_ck95[y]=costs[y-1];
+    else begin
+        localparam int X=4+2*(y-95);
+        assign checkpoint_ck95[y]={pixels[0][X+1],pixels[0][X]};
+    end
+end
+wire [581:0] checkpoint_frontier_staging;
+wire [63:0] checkpoint_f_write_mask, checkpoint_f_write_data;
+wire [583:0] checkpoint_frontier;
+wire [63:0] checkpoint_f95 [0:7];
+wire [5:0] checkpoint_s_bias [0:6];
+wire [3:0] checkpoint_d [0:6];
+wire [31:0] checkpoint_r [0:6];
+// Up to three pending cuts map stored rank 94 no lower than x91. The
+// wrap quartet can populate only x0..3; all selected cells below lie
+// strictly between the two live ranges in both scan slots.
+for (genvar n=0;n<73;n++)
+    assign checkpoint_frontier[8*n+:8]=pixels[1][4+n];
+for (genvar b=0;b<8;b++) begin
+    assign checkpoint_f95[b]=checkpoint_frontier[64*b+:64];
+    if (b<7) begin
+        assign checkpoint_s_bias[b]=checkpoint_frontier[512+10*b+:6];
+        assign checkpoint_d[b]=checkpoint_frontier[518+10*b+:4];
+    end
+end
+for (genvar n=0;n<28;n++) begin : G_R_SCAN_BYTE
+    if (n<21) assign checkpoint_r[n/4][8*(n%4)+:8]=pixels[0][70+n];
+    else assign checkpoint_r[n/4][8*(n%4)+:8]=pixels[1][77+n-21];
+end
 logic [6:0] checkpoint_r_valid;
 logic [7:0] checkpoint_r_width;
-logic [7:0] checkpoint_last_f96;
+wire [7:0] checkpoint_last_f96; // pre-edge MAP history, overwritten only by the next accepted x96 group
 
 wire [6:0] checkpoint_previous_row=dp_row-1'b1;
 wire [2:0] checkpoint_band=checkpoint_previous_row[6:4];
@@ -37,9 +66,8 @@ for (genvar dep=1;dep<=15;dep=dep+1) begin : G_CHECKPOINT_DEPTH
     localparam integer OFF=checkpoint_f_offset(dep);
     localparam integer BITS=$clog2(2*dep+1);
     assign checkpoint_tag_at_depth[dep]=8'(95-dep+int'(checkpoint_fields[OFF+:BITS]));
-    always @(posedge i_clk)
-        if (checkpoint_full_g3 && checkpoint_depth==dep)
-            checkpoint_f95[checkpoint_band][OFF+:BITS]<=BITS'(int'(checkpoint_tag95)-95+dep);
+    assign checkpoint_f_write_mask[OFF+:BITS]={BITS{checkpoint_depth==dep}};
+    assign checkpoint_f_write_data[OFF+:BITS]=BITS'(int'(checkpoint_tag95)-95+dep);
 end
 wire [7:0] checkpoint_prev_tag95=checkpoint_tag_at_depth[checkpoint_previous_row[3:0]];
 wire [7:0] checkpoint_this_tag95=checkpoint_depth!=0 ?
@@ -90,20 +118,8 @@ always @(posedge i_clk) begin
             if (checkpoint_skip) checkpoint_r_width<=width;
             else checkpoint_full_valid<=0;
         end
-        if (checkpoint_full_g3) begin
-            checkpoint_ck95[dp_row]<={dp_value[23][14:0],dp_dirs[47:46]==2'd2};
-            if (checkpoint_depth==0 && checkpoint_band<7) begin
-                checkpoint_s_bias[checkpoint_band]<=6'(int'(checkpoint_tag95)-79);
-                checkpoint_d[checkpoint_band]<=checkpoint_next_d;
-            end
-        end
-        if (checkpoint_skip_g4) begin
-            checkpoint_last_f96<=checkpoint_tags[7:0];
-            if (checkpoint_depth==0 && checkpoint_band<7) begin
-                checkpoint_r[checkpoint_band]<=checkpoint_next_r;
-                checkpoint_r_valid[checkpoint_band]<=1;
-            end
-        end
+        if (checkpoint_skip_g4 && checkpoint_depth==0 && checkpoint_band<7)
+            checkpoint_r_valid[checkpoint_band]<=1;
         // Seven physical tables must have drained before the epoch can
         // authorize any future skip. Width uniquely identifies this cut.
         if (state==MAP_START && map_idle && !checkpoint_skip) begin

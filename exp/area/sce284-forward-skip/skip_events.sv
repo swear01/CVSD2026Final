@@ -17,8 +17,6 @@ module sce284_skip_events;
         end
     end endgenerate
     wire [23:0] raw_accepted_mask=`U284.raw_p_valid & `U284.o_bank_valid & `U284.i_bank_ready;
-    reg [6:0] last_disclosed;
-    reg [7:0] last_width;
     wire [383:0] mats;
     for(genvar lane=0;lane<24;lane++) assign mats[16*lane+:16]=`U284.dp_value[lane];
     // Track the true CHAIN issue owner at acceptance through the registered
@@ -97,11 +95,6 @@ module sce284_skip_events;
             end
             if(`U284.g4_y112_valid)
                 $display("K284SEED %0d %0d %0d",width,cycle,`U284.g4_y112_x);
-            if (`U284.cone_phase && `U284.state!=`U284.G4_START) begin
-                if (width!==last_width || `U284.band_disclosed!=={1'b1,last_disclosed})
-                    $display("K289GATE %0d %0d %02h",width,cycle,`U284.band_disclosed);
-                last_width<=width;last_disclosed<=`U284.band_disclosed[6:0];
-            end else last_width<=0;
             if (`U284.state==`U284.MAP_WAIT && `U284.map_result)
                 $display("K289PUB %0d %0d %0d %0d %0d",width,cycle,`U284.map_index,`U284.map_column,`U284.map_answer);
             if(`U284.arch_query_accept)
