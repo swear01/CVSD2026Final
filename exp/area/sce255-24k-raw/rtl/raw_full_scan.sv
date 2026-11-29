@@ -59,6 +59,11 @@ module sce255_raw_full_scan (
     logic [191:0] map_w_data;
     logic [7:0] map_bottom, map_answer;
     logic map_input_ready, map_idle, map_query_ready, map_result;
+    logic [2:0] read_band;
+    logic [7:0] read_answer;
+    logic read_result;
+    logic [6:0] warm_valid;
+    logic warm_started;
     logic selected_row;
     logic [7:0] pixels [0:1][0:187];
     logic [15:0] costs [0:187];
@@ -319,11 +324,11 @@ module sce255_raw_full_scan (
         wire choose_peer=i_bank_rsp_valid[PEER] && i_bank_rsp_tag[10*PEER+3];
         wire hole=(&i_bank_rsp_tag[10*b+:3]) &&
                   (i_bank_rsp_tag[10*b+3] ? b>=8 && b<=11 : b>=20 && b<=23);
-        assign map_q_valid[b]=state==MAP_WAIT && i_bank_rsp_valid[b] && hole;
+        assign map_q_valid[b]=cone_phase && i_bank_rsp_valid[b] && hole;
         assign cone_q_valid[b]=cone_phase && i_bank_rsp_valid[b] && !hole;
         wire [8:0] reply_slot={i_bank_rsp_tag[10*b+4+:6],3'(b%4+(b>=20 ? 4 : 0))};
         assign map_query_data[8*b+:8]=checkpoint_patch(i_bank_rsp_data[8*b+:8],
-                                              int'(reply_slot)-63*int'(map_index),map_index);
+                                              int'(reply_slot)-63*int'(read_band),read_band);
         assign raw_q_valid[b]=!cone_phase &&
                          ((i_bank_rsp_valid[b] && !i_bank_rsp_tag[10*b+3]) || choose_peer);
         assign raw_q_data[8*b+:8]=choose_peer ? i_bank_rsp_data[8*PEER+:8] : i_bank_rsp_data[8*b+:8];
@@ -339,16 +344,44 @@ module sce255_raw_full_scan (
         .o_quiescent(map_idle), .o_table_done(), .o_done_band(), .o_s3_tags(checkpoint_tags)
     );
 
-    wire map_next=state==MAP_WAIT && map_result && map_index!=0;
+    // The forward bound is an address hint for the immutable seven tables.
+    // Only the real G4 result can accept the first architectural query.
+    wire [7:0] warm_hint=anchors[7];
+    wire hint_miss=g4_y112_valid && warm_started && g4_y112_x!=warm_hint;
+    wire first_read=map_idle && !warm_started &&
+                    (state==G4_START || state==MAP_START || state==MAP_WAIT);
+    wire continue_read=read_result && read_band!=0;
+    wire read_start=(first_read || continue_read) && map_query_ready;
+    wire [7:0] first_read_x=(state==MAP_WAIT || query_seed_valid && state==MAP_START)
+                             ? query_x : warm_hint;
+    wire returning_demand=read_result && read_band==map_index;
+    assign map_result=state==MAP_WAIT && (warm_valid[map_index] || returning_demand);
+    assign map_answer=returning_demand ? read_answer : anchors[map_index];
+    wire map_next=map_result && map_index!=0;
+    wire arch_query_accept=(state==MAP_START && map_idle && query_seed_valid) || map_next;
+    wire [2:0] arch_query_band=map_next ? map_index-3'd1 : map_index;
+    wire [7:0] arch_query_x=map_next ? map_answer : query_x;
+
+    always_ff @(posedge i_clk) begin
+        if (i_rst || i_start || cut_retire || hint_miss) begin
+            warm_valid<=0;
+            warm_started<=0;
+        end else begin
+            if (first_read && read_start) warm_started<=1;
+            if (read_result) warm_valid[read_band]<=1;
+        end
+    end
+
     sce255_compact63_query #(.CHAIN(1)) map_read (
-        .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0),
-        .i_query_valid((state==MAP_START && map_idle && query_seed_valid) || map_next), .o_query_ready(map_query_ready),
-        .i_query_col(map_next ? map_answer : query_x), .i_width(width),
-        .i_query_band(map_next ? map_index-3'd1 : map_index),
+        .i_clk(i_clk), .i_rst(i_rst), .i_cancel(hint_miss),
+        .i_query_valid(first_read || continue_read), .o_query_ready(map_query_ready),
+        .i_query_col(continue_read ? read_answer : first_read_x), .i_width(width),
+        .i_query_band(continue_read ? read_band-3'd1 : 3'd6),
         .o_m_valid(map_r_valid), .o_m_addr(map_r_addr), .i_m_grant(map_r_grant),
         .i_q_valid(map_q_valid),
         .i_q_addr(i_bank_rsp_tag), .i_q_data(map_query_data),
-        .o_result_valid(map_result), .o_ancestor(map_answer), .i_result_ready(1'b1), .o_quiescent()
+        .o_result_valid(read_result), .o_ancestor(read_answer), .i_result_ready(1'b1),
+        .o_quiescent(), .o_response_band(read_band)
     );
 
     for (genvar a=0;a<9;a++)
@@ -413,6 +446,7 @@ module sce255_raw_full_scan (
             carry_size <= 0;
         end else begin
             band_disclosed<=0;
+            if (read_result) anchors[read_band]<=read_answer;
             for (int b=0;b<24;b++) begin
                 if ((state==READ_ROW && fetch_done && fused_wb) ||
                     (row_retire && fused_wb && row!=127 && fetch_done)) begin
@@ -512,7 +546,7 @@ module sce255_raw_full_scan (
                 end
                 MAP_START: begin
                     if (g4_y112_valid) map_column<=g4_y112_x;
-                    if (map_idle && query_seed_valid && map_query_ready) state<=MAP_WAIT;
+                    if (arch_query_accept) state<=MAP_WAIT;
                 end
                 MAP_WAIT: if (map_result) begin
                     anchors[map_index]<=map_answer;

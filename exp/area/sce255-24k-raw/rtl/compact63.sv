@@ -264,7 +264,8 @@ module sce255_compact63_query #(
     output logic         o_result_valid,
     output logic [7:0]   o_ancestor,
     input  logic         i_result_ready,
-    output logic         o_quiescent
+    output logic         o_quiescent,
+    output wire [2:0]    o_response_band
 );
     import sce255_compact63_layout::*;
     typedef enum logic [2:0] {IDLE, READ, DECODE, OUT, DRAIN} state_t;
@@ -288,6 +289,7 @@ module sce255_compact63_query #(
     assign issue_mask=CHAIN && start_query ? query_bytes(int'(i_query_col),int'(i_width)) :
                       state==READ ? left_mask : 63'b0;
     assign o_quiescent=state==IDLE;
+    assign o_response_band=band;
     assign o_result_valid=state==OUT && !i_rst && !i_cancel;
 
     always_comb begin : memory_commands
