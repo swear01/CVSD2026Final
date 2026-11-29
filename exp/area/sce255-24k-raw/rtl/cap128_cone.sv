@@ -1,7 +1,8 @@
-// Replay a diamond row per accepted burst. Keep the previous pixel window
-// for the upper taps and the previous cost row for the ACS recurrence.
+// Prefetch the physical bytes of each disclosed diamond into a row ring.
+// Replay rows in order, retaining the prior pixels and ACS costs.
 module sce255_cap128_cone #(
-    parameter int CONTEXTS=2
+    parameter int CONTEXTS=4,
+    parameter int WINDOW=4
 ) (
     input  logic          i_clk, i_rst, i_cancel, i_begin,
     input  logic [7:0]    i_width,
@@ -19,17 +20,21 @@ module sce255_cap128_cone #(
     input  logic [7:0]    i_row_ready,  // G4 accepts each ordered row on arrival.
     output logic [39:0]   o_row_depth,
     output logic [271:0]  o_row_dirs,
-    output logic [6:0]    o_reserved,
+    output logic [9:0]    o_reserved,
     output logic [4:0]    o_cells,
     output logic          o_done
 );
     import sce255_g4_geometry::*;
     import sce280_wb_layout::*;
     localparam int CELLS=17, PIXELS=CELLS+2;
+    localparam int CTX_BITS=CONTEXTS>1 ? $clog2(CONTEXTS) : 1;
+    localparam int SLOT_BITS=WINDOW>1 ? $clog2(WINDOW) : 1;
     typedef struct packed {
-        logic       valid, extra, last;
-        logic [4:0] depth;
-    } beat_t;
+        logic valid;
+        logic [CTX_BITS-1:0] ctx;
+        logic [SLOT_BITS-1:0] slot;
+        logic [4:0] pixel;
+    } read_t;
     typedef struct packed {
         logic       valid;
         logic [4:0] bank;
@@ -38,12 +43,20 @@ module sce255_cap128_cone #(
 
     logic [7:0] width, pending, finished;
     logic [7:0] unassigned, retiring;
-    logic [CONTEXTS-1:0] active, extra;
+    logic [CONTEXTS-1:0] active;
     logic [2:0] band [0:CONTEXTS-1];
-    logic [4:0] issue_depth [0:CONTEXTS-1];
-    beat_t issued [0:CONTEXTS-1], pipe [0:CONTEXTS-1][0:2];
+    logic [4:0] depth [0:CONTEXTS-1];
+    logic [CTX_BITS-1:0] priority_head;
+    logic [PIXELS-1:0] sent [0:CONTEXTS-1][0:WINDOW-1];
+    logic inflight [0:CONTEXTS-1][0:WINDOW-1];
+    logic [PIXELS-1:0] needed [0:CONTEXTS-1][0:WINDOW-1];
+    logic [PIXELS-1:0] issue_slots [0:CONTEXTS-1][0:WINDOW-1];
+    logic [PIXELS-1:0] arrivals [0:CONTEXTS-1][0:WINDOW-1];
+    pixel_t reads [0:CONTEXTS-1][0:WINDOW-1][0:PIXELS-1];
+    read_t issued [0:23], pipe [0:2][0:23];
+    logic [7:0] payload [0:CONTEXTS-1][0:WINDOW-1][0:PIXELS-1];
+    logic [7:0] arrival_data [0:CONTEXTS-1][0:WINDOW-1][0:PIXELS-1];
     logic [7:0] previous_pixels [0:CONTEXTS-1][0:PIXELS-1];
-    logic [7:0] partial_pixels [0:CONTEXTS-1][0:PIXELS-1];
     logic [15:0] previous_cost [0:CONTEXTS-1][0:CELLS-1];
     logic [4:0] publish_depth [0:CONTEXTS-1];
     logic [33:0] publish_dirs [0:CONTEXTS-1];
@@ -57,8 +70,6 @@ module sce255_cap128_cone #(
     logic [15:0] row_cost [0:CONTEXTS-1][0:CELLS-1];
     logic [33:0] row_dirs [0:CONTEXTS-1];
     logic [CELLS-1:0] cell_valid [0:CONTEXTS-1];
-    logic [23:0] return_mask [0:CONTEXTS-1];
-    logic [239:0] return_addr [0:CONTEXTS-1];
     int row_left [0:CONTEXTS-1];
 
     function automatic int min_int(input int a,b);
@@ -101,12 +112,6 @@ module sce255_cap128_cone #(
         return p;
     endfunction
 
-    function automatic logic is_wrap(input int k, a, delta, d, s, w);
-        int x;
-        x=a+lower(k,delta,d)-1+s;
-        return x==-1 || x==w;
-    endfunction
-
     function automatic int prior(input int ctx, x, lo, hi, d);
         if (x<0 || x>=int'(width) || x<lo || x>hi) return 65535;
         if (d==1) return 0;
@@ -125,107 +130,135 @@ module sce255_cap128_cone #(
         end
     end
 
-    // Reserve an entire beat before presenting any of its banks. The only
-    // intra-row collision can be a circular halo byte; issue it separately.
-    always_comb begin : issue_reads
-        int b, k, a, delta, d, y;
-        pixel_t p, wrap_pixel;
-        logic split, chosen_split_tail;
+    always_comb begin : read_window
+        int b, k, a, delta, d, y, slot;
         logic [31:0] cuts;
-        logic [23:0] mask;
-        logic [239:0] addresses;
-        o_r_valid='0;
-        o_r_addr='0;
-        chosen_split_tail=0;
         a=0;
         delta=0;
         y=0;
-        p='0;
-        wrap_pixel='0;
-        split=0;
-        cuts='0;
-        mask='0;
-        addresses='0;
+        cuts=0;
         for (int c=0;c<CONTEXTS;c++) begin
-            issued[c]='0;
             b=int'(band[c]);
             k=band_depth(b);
-            d=int'(issue_depth[c]);
-            if (!i_rst && !i_cancel && active[c] && d<=k) begin
-                a=int'(i_anchors[8*b+:8]);
-                delta=int'(i_anchors[8*(b+1)+:8])-a;
-                y=16*b+d;
-                cuts=i_cuts[32*y+:32];
-                mask='0;
-                addresses='0;
-                wrap_pixel='0;
-                for (int s=0;s<PIXELS;s++) begin
-                    p=pixel_at(k,a,delta,d,y,s,int'(width),cuts);
-                    if (p.valid) begin
-                        if (is_wrap(k,a,delta,d,s,int'(width))) wrap_pixel=p;
-                        else begin
-                            mask[p.bank]=1;
-                            addresses[10*p.bank+:10]={7'(y),p.word_addr};
-                        end
+            for (int n=0;n<WINDOW;n++) begin
+                d=int'(depth[c])+n;
+                slot=d%WINDOW;
+                needed[c][slot]='0;
+                for (int j=0;j<PIXELS;j++) reads[c][slot][j]='0;
+                if (active[c] && d<=k) begin
+                    a=int'(i_anchors[8*b+:8]);
+                    delta=int'(i_anchors[8*(b+1)+:8])-a;
+                    y=16*b+d;
+                    cuts=i_cuts[32*y+:32];
+                    for (int j=0;j<PIXELS;j++) begin
+                        reads[c][slot][j]=pixel_at(k,a,delta,d,y,j,int'(width),cuts);
+                        needed[c][slot][j]=reads[c][slot][j].valid;
                     end
-                end
-                split=wrap_pixel.valid && mask[wrap_pixel.bank];
-                if (extra[c]) mask='0;
-                if (wrap_pixel.valid && (!split || extra[c])) begin
-                    mask[wrap_pixel.bank]=1;
-                    addresses[10*wrap_pixel.bank+:10]={7'(y),wrap_pixel.word_addr};
-                end
-                // A split tail can unlock more ACS cells than its one bank
-                // accounts for. Keep that beat alone to bound the cell peak.
-                if ((mask & ~(i_r_ready & ~o_r_valid))==0 &&
-                    !chosen_split_tail && (!extra[c] || o_r_valid==0)) begin
-                    issued[c]='{valid:1'b1, extra:extra[c], last:!split || extra[c], depth:5'(d)};
-                    chosen_split_tail=extra[c];
-                    for (int j=0;j<24;j++)
-                        if (mask[j]) o_r_addr[10*j+:10]=addresses[10*j+:10];
-                    o_r_valid|=mask;
                 end
             end
         end
     end
 
-    always_comb begin : replay_rows
-        int b, k, a, delta, d, y, x, old_lo, old_hi, best, trial;
+    // Visit the oldest unfinished read of each context before filling
+    // otherwise idle banks with its later rows.
+    always_comb begin : issue_reads
+        int c, d, y, slot;
+        int head [0:CONTEXTS-1];
         pixel_t p;
-        logic wrap_slot;
-        logic [31:0] cuts;
+        o_r_valid='0;
+        o_r_addr='0;
+        d=0;
+        y=0;
+        p='0;
+        for (int j=0;j<24;j++) issued[j]='0;
+        for (int u=0;u<CONTEXTS;u++) begin
+            head[u]=int'(depth[u])+WINDOW;
+            for (int n=WINDOW-1;n>=0;n--) begin
+                slot=(int'(depth[u])+n)%WINDOW;
+                if ((needed[u][slot] & ~sent[u][slot])!='0) head[u]=int'(depth[u])+n;
+                issue_slots[u][n]='0;
+            end
+        end
+        for (int n=0;n<WINDOW;n++) begin
+            for (int u=0;u<CONTEXTS;u++) begin
+                c=(int'(priority_head)+u)%CONTEXTS;
+                d=head[c]+n;
+                slot=d%WINDOW;
+                if (!i_rst && !i_cancel && active[c] && d<int'(depth[c])+WINDOW &&
+                    d<=band_depth(int'(band[c]))) begin
+                    y=16*int'(band[c])+d;
+                    for (int j=0;j<PIXELS;j++) begin
+                        p=reads[c][slot][j];
+                        if (p.valid && !sent[c][slot][j] &&
+                            i_r_ready[p.bank] && !o_r_valid[p.bank]) begin
+                            issue_slots[c][slot][j]=1;
+                            o_r_valid[p.bank]=1;
+                            o_r_addr[10*p.bank+:10]={7'(y),p.word_addr};
+                            issued[p.bank]='{valid:1'b1,ctx:CTX_BITS'(c),slot:SLOT_BITS'(slot),pixel:5'(j)};
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    always_comb begin : collect_q
+        int c, slot, pixel;
+        c=0;
+        slot=0;
+        pixel=0;
+        for (int u=0;u<CONTEXTS;u++) begin
+            for (int n=0;n<WINDOW;n++) begin
+                arrivals[u][n]='0;
+                inflight[u][n]=0;
+                for (int j=0;j<PIXELS;j++) arrival_data[u][n][j]=payload[u][n][j];
+            end
+        end
+        for (int j=0;j<24;j++) begin
+            for (int p=0;p<2;p++)
+                if (pipe[p][j].valid)
+                    inflight[pipe[p][j].ctx][pipe[p][j].slot]=1;
+            if (pipe[2][j].valid && i_q_valid[j]) begin
+                c=int'(pipe[2][j].ctx);
+                slot=int'(pipe[2][j].slot);
+                pixel=int'(pipe[2][j].pixel);
+                arrivals[c][slot][pixel]=1;
+                arrival_data[c][slot][pixel]=i_q_data[8*j+:8];
+            end
+        end
+    end
+
+    always_comb begin : replay_rows
+        int b, k, a, delta, d, x, old_lo, old_hi, best, trial, slot, cells_left, cells;
         o_cells=0;
         o_reserved=0;
         best=0;
         trial=0;
+        cells_left=24;
         for (int c=0;c<CONTEXTS;c++) begin
             b=int'(band[c]);
+            d=int'(depth[c]);
             k=band_depth(b);
-            d=int'(pipe[c][2].depth);
+            slot=d%WINDOW;
             a=int'(i_anchors[8*b+:8]);
             delta=int'(i_anchors[8*(b+1)+:8])-a;
-            y=16*b+d;
-            cuts=i_cuts[32*y+:32];
             row_left[c]=a+lower(k,delta,d);
             old_lo=a+lower(k,delta,d-1);
             old_hi=a+upper(k,delta,d-1);
-            row_complete[c]=pipe[c][2].valid && pipe[c][2].last;
-            return_mask[c]='0;
-            return_addr[c]='0;
+            cells=d==0 ? 0 : min_int(int'(width)-1,a+upper(k,delta,d)) -
+                              max_int(0,row_left[c])+1;
+            // All dispatched bytes have returned once only the Q stage
+            // remains. Its arriving bytes bypass the row buffer into ACS.
+            row_complete[c]=active[c] && d<=k && sent[c][slot]==needed[c][slot] &&
+                            !inflight[c][slot] && cells<=cells_left;
+            if (row_complete[c]) cells_left-=cells;
             cell_valid[c]='0;
             row_dirs[c]='0;
-            if (active[c]) o_reserved+=7'(2*PIXELS);
-            for (int s=0;s<PIXELS;s++) begin
-                p=pixel_at(k,a,delta,d,y,s,int'(width),cuts);
-                wrap_slot=is_wrap(k,a,delta,d,s,int'(width));
-                row_pixels[c][s]=pipe[c][2].extra ? partial_pixels[c][s] : 8'd0;
-                if (pipe[c][2].valid && p.valid &&
-                    (pipe[c][2].extra ? wrap_slot : (pipe[c][2].last || !wrap_slot))) begin
-                    return_mask[c][p.bank]=1;
-                    return_addr[c][10*p.bank+:10]={7'(y),p.word_addr};
-                    row_pixels[c][s]=i_q_data[8*p.bank+:8];
-                end
+            if (active[c]) begin
+                o_reserved+=10'(PIXELS);
+                for (int n=0;n<WINDOW;n++) o_reserved+=10'($countones(sent[c][n]));
             end
+            for (int j=0;j<PIXELS;j++) row_pixels[c][j]=arrival_data[c][slot][j];
             for (int j=0;j<CELLS;j++) begin
                 x=row_left[c]+j;
                 left_pixel[c][j]=row_pixels[c][j];
@@ -277,55 +310,67 @@ module sce255_cap128_cone #(
             pending<='0;
             finished<='0;
             active<='0;
-            extra<='0;
+            priority_head<='0;
+            for (int j=0;j<24;j++)
+                for (int p=0;p<3;p++) pipe[p][j]<='0;
             for (int c=0;c<CONTEXTS;c++) begin
                 band[c]<=0;
-                issue_depth[c]<=0;
+                depth[c]<=0;
                 publish_depth[c]<=0;
-                for (int p=0;p<3;p++) pipe[c][p]<='0;
+                for (int n=0;n<WINDOW;n++) sent[c][n]<='0;
             end
         end else begin
             pending<=unassigned;
             finished<=finished|retiring;
+            priority_head<=CTX_BITS'((int'(priority_head)+1)%CONTEXTS);
+            for (int j=0;j<24;j++) begin
+                pipe[0][j]<=issued[j];
+                pipe[1][j]<=pipe[0][j];
+                pipe[2][j]<=pipe[1][j];
+            end
             for (int c=0;c<CONTEXTS;c++) begin
-                pipe[c][0]<=issued[c];
-                pipe[c][1]<=pipe[c][0];
-                pipe[c][2]<=pipe[c][1];
                 if (assign_band[c]>=0) begin
                     active[c]<=1;
                     band[c]<=3'(assign_band[c]);
-                    issue_depth[c]<=0;
-                    extra[c]<=0;
+                    depth[c]<=0;
                 end else if (active[c] && retiring[band[c]]) active[c]<=0;
-                if (issued[c].valid) begin
-                    extra[c]<=!issued[c].last;
-                    if (issued[c].last) issue_depth[c]<=issue_depth[c]+1'b1;
+                for (int n=0;n<WINDOW;n++) begin
+                    if (assign_band[c]>=0 || (row_complete[c] && n==int'(depth[c])%WINDOW))
+                        sent[c][n]<='0;
+                    else sent[c][n]<=sent[c][n]|issue_slots[c][n];
+                    for (int j=0;j<PIXELS;j++)
+                        if (arrivals[c][n][j]) payload[c][n][j]<=arrival_data[c][n][j];
                 end
-                if (pipe[c][2].valid && !pipe[c][2].last)
-                    for (int s=0;s<PIXELS;s++) partial_pixels[c][s]<=row_pixels[c][s];
                 if (row_complete[c]) begin
-                    for (int s=0;s<PIXELS;s++) previous_pixels[c][s]<=row_pixels[c][s];
+                    for (int j=0;j<PIXELS;j++) previous_pixels[c][j]<=row_pixels[c][j];
                     for (int j=0;j<CELLS;j++) previous_cost[c][j]<=row_cost[c][j];
-                    publish_depth[c]<=pipe[c][2].depth;
+                    publish_depth[c]<=depth[c];
                     publish_dirs[c]<=row_dirs[c];
+                    depth[c]<=depth[c]+1'b1;
                 end else if (i_row_ready[band[c]]) publish_depth[c]<=0;
             end
         end
     end
 
 `ifndef SYNTHESIS
-    always @(posedge i_clk) begin
+    always @(posedge i_clk) begin : check_returns
+        int c, d, wr, pixel;
         if (!i_rst && !i_cancel && !i_begin) begin
-            if (o_r_valid!==i_r_grant || o_reserved>128 || o_cells>24)
-                $fatal(1,"cone burst grant or capacity mismatch");
+            if (o_r_valid!==i_r_grant || o_cells>24)
+                $fatal(1,"cone grant or cell capacity mismatch");
             if ((o_row_valid & ~i_row_ready)!=0)
                 $fatal(1,"cone row out of order");
-            for (int c=0;c<CONTEXTS;c++) begin
-                if ((return_mask[c] & ~i_q_valid)!=0)
-                    $fatal(1,"cone missing Q ctx=%0d",c);
-                for (int b=0;b<24;b++)
-                    if (return_mask[c][b] && i_q_addr[10*b+:10]!==return_addr[c][10*b+:10])
-                        $fatal(1,"cone stale Q tag ctx=%0d bank=%0d",c,b);
+            for (int j=0;j<24;j++) begin
+                if (pipe[2][j].valid) begin
+                    c=int'(pipe[2][j].ctx);
+                    wr=int'(pipe[2][j].slot);
+                    d=int'(depth[c])+(wr+WINDOW-int'(depth[c])%WINDOW)%WINDOW;
+                    pixel=int'(pipe[2][j].pixel);
+                    if (!i_q_valid[j] || !active[c] || !sent[c][wr][pixel] ||
+                        !reads[c][wr][pixel].valid || int'(reads[c][wr][pixel].bank)!=j ||
+                        i_q_addr[10*j+:10]!=={7'(16*int'(band[c])+d),reads[c][wr][pixel].word_addr})
+                        $fatal(1,"cone missing or stale Q ctx=%0d depth=%0d bank=%0d",c,d,j);
+                end
             end
         end
     end
