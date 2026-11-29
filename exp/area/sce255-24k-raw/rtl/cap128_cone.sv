@@ -4,6 +4,8 @@
 module sce255_cap128_cone (
     input  logic          i_clk, i_rst, i_cancel, i_begin,
     input  logic [7:0]    i_width,
+    input  logic [2:0]    i_pending,
+    input  logic [4095:0] i_cuts,
     input  logic [7:0]    i_band_valid,
     input  logic [71:0]   i_anchors,
     output logic [23:0]   o_r_valid,
@@ -21,6 +23,7 @@ module sce255_cap128_cone (
     output logic          o_done
 );
     import sce255_g4_geometry::*;
+    import sce280_wb_layout::*;
     localparam int TAPS=12;
     localparam int GROUPS=6;
     typedef enum logic [2:0] {IDLE, GATHER, DP_WAIT, PUBLISH, FINISHED} phase_t;
@@ -85,6 +88,8 @@ module sce255_cap128_cone (
                 if (s<4) px=x==0 ? int'(width)-1 : x-1;
                 else if (s<8) px=x==int'(width)-1 ? 0 : x+1;
                 else px=x;
+                if (py>=0 && py<128 && px>=0 && px<int'(width))
+                    px=stored_column(px,i_cuts[32*py+:32],i_pending);
                 bphys=(px+12*(py&1))%24;
                 tap_bank[b][s]=5'(bphys);
                 tap_addr[b][s]=10'(8*py+px/24);
