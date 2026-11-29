@@ -1,7 +1,8 @@
-// A finite live gather implementation. Eight band contexts each own one
-// four-cell DP group. The twelve byte positions are reserved before R and
-// held until the group retires. No cache entry is selected by image value.
-module sce255_cap128_cone (
+// Replay a diamond row per accepted burst. Keep the previous pixel window
+// for the upper taps and the previous cost row for the ACS recurrence.
+module sce255_cap128_cone #(
+    parameter int CONTEXTS=2
+) (
     input  logic          i_clk, i_rst, i_cancel, i_begin,
     input  logic [7:0]    i_width,
     input  logic [2:0]    i_pending,
@@ -10,12 +11,12 @@ module sce255_cap128_cone (
     input  logic [71:0]   i_anchors,
     output logic [23:0]   o_r_valid,
     output logic [239:0]  o_r_addr,
-    input  logic [23:0]   i_r_grant,
+    input  logic [23:0]   i_r_ready, i_r_grant,
     input  logic [23:0]   i_q_valid,
     input  logic [239:0]  i_q_addr,
     input  logic [191:0]  i_q_data,
     output logic [7:0]    o_row_valid,
-    input  logic [7:0]    i_row_ready,
+    input  logic [7:0]    i_row_ready,  // G4 accepts each ordered row on arrival.
     output logic [39:0]   o_row_depth,
     output logic [271:0]  o_row_dirs,
     output logic [6:0]    o_reserved,
@@ -24,272 +25,307 @@ module sce255_cap128_cone (
 );
     import sce255_g4_geometry::*;
     import sce280_wb_layout::*;
-    localparam int TAPS=12;
-    localparam int GROUPS=6;
-    typedef enum logic [2:0] {IDLE, GATHER, DP_WAIT, PUBLISH, FINISHED} phase_t;
+    localparam int CELLS=17, PIXELS=CELLS+2;
     typedef struct packed {
-        logic valid;
-        logic [2:0] band;
-        logic [63:0] cost;
-        logic [7:0] dir;
-    } completion_t;
+        logic       valid, extra, last;
+        logic [4:0] depth;
+    } beat_t;
+    typedef struct packed {
+        logic       valid;
+        logic [4:0] bank;
+        logic [2:0] word_addr;
+    } pixel_t;
 
-    phase_t phase [0:7];
-    logic [7:0] width, first_x [0:7], last_x [0:7];
-    logic [4:0] depth [0:7], group_offset [0:7];
-    logic [1:0] prep [0:7], flight [0:7][0:TAPS-1];
-    logic [7:0] tap_byte [0:7][0:TAPS-1];
-    logic [TAPS-1:0] got [0:7], usable [0:7], captured [0:7];
-    logic [7:0] effective_byte [0:7][0:TAPS-1];
-    logic [33:0] row_dirs [0:7];
-    logic [15:0] previous_cost [0:7][0:16], next_cost [0:7][0:16];
-    logic [7:0] selected_band;
-    logic [2:0] cells [0:7];
-    logic [4:0] tap_bank [0:7][0:TAPS-1];
-    logic [9:0] tap_addr [0:7][0:TAPS-1];
-    int first_col [0:7], end_col [0:7], old_lo [0:7], old_hi [0:7];
-    int span_lo [0:7], span_hi [0:7];
-    int choice [0:GROUPS-1];
-    completion_t launch [0:GROUPS-1], stage0 [0:GROUPS-1], stage1 [0:GROUPS-1];
+    logic [7:0] width, pending, finished;
+    logic [7:0] unassigned, retiring;
+    logic [CONTEXTS-1:0] active, extra;
+    logic [2:0] band [0:CONTEXTS-1];
+    logic [4:0] issue_depth [0:CONTEXTS-1];
+    beat_t issued [0:CONTEXTS-1], pipe [0:CONTEXTS-1][0:2];
+    logic [7:0] previous_pixels [0:CONTEXTS-1][0:PIXELS-1];
+    logic [7:0] partial_pixels [0:CONTEXTS-1][0:PIXELS-1];
+    logic [15:0] previous_cost [0:CONTEXTS-1][0:CELLS-1];
+    logic [4:0] publish_depth [0:CONTEXTS-1];
+    logic [33:0] publish_dirs [0:CONTEXTS-1];
+
+    int assign_band [0:CONTEXTS-1];
+    logic row_complete [0:CONTEXTS-1];
+    logic [7:0] row_pixels [0:CONTEXTS-1][0:PIXELS-1];
+    logic [7:0] left_pixel [0:CONTEXTS-1][0:CELLS-1];
+    logic [7:0] right_pixel [0:CONTEXTS-1][0:CELLS-1];
+    logic [7:0] upper_pixel [0:CONTEXTS-1][0:CELLS-1];
+    logic [15:0] row_cost [0:CONTEXTS-1][0:CELLS-1];
+    logic [33:0] row_dirs [0:CONTEXTS-1];
+    logic [CELLS-1:0] cell_valid [0:CONTEXTS-1];
+    logic [23:0] return_mask [0:CONTEXTS-1];
+    logic [239:0] return_addr [0:CONTEXTS-1];
+    int row_left [0:CONTEXTS-1];
+
+    function automatic int min_int(input int a,b);
+        return a<b ? a : b;
+    endfunction
+
+    function automatic int max_int(input int a,b);
+        return a>b ? a : b;
+    endfunction
 
     function automatic int abs_diff(input logic [7:0] a,b);
         return a>b ? int'(a)-int'(b) : int'(b)-int'(a);
     endfunction
 
-    function automatic int prior(input int b,x);
-        if (x<0 || x>=int'(width) || x<old_lo[b] || x>old_hi[b]) return 65535;
-        if (depth[b]==1) return 0;
-        return int'(previous_cost[b][x-old_lo[b]]);
+    // Offset zero is the left halo. At the image edge only the two actual
+    // wrap operands (-1 or width) may alias columns outside this interval.
+    function automatic pixel_t pixel_at(
+        input int k, a, delta, d, y, s, w,
+        input logic [31:0] cuts
+    );
+        int x, lo, hi, next_lo, next_hi, px;
+        pixel_t p;
+        lo=a+lower(k,delta,d);
+        hi=min_int(w-1,a+upper(k,delta,d));
+        next_lo=max_int(0,a+lower(k,delta,d+1));
+        next_hi=min_int(w-1,a+upper(k,delta,d+1));
+        x=lo-1+s;
+        px=x==-1 ? w-1 : x==w ? 0 : x;
+        p='0;
+        if (x>=-1 && x<=w &&
+            ((d!=0 && ((x-1>=max_int(0,lo) && x-1<=hi) ||
+                       (x+1>=max_int(0,lo) && x+1<=hi))) ||
+             (d<k && x>=next_lo && x<=next_hi))) begin
+            // Only the committed cut prefix participates in inverse rank.
+            px=stored_column(px,cuts,i_pending);
+            p.valid=1;
+            p.bank=5'((px+12*(y&1))%24);
+            p.word_addr=3'(px/24);
+        end
+        return p;
     endfunction
 
-    always_comb begin : geometry_and_q
-        int k, delta, d, x, px, py, y, bphys;
-        int reserved;
-        reserved=0;
-        for (int b=0;b<8;b++) begin
-            k=band_depth(b);
-            delta=int'(last_x[b])-int'(first_x[b]);
-            d=int'(depth[b]);
-            span_lo[b]=int'(first_x[b])+lower(k,delta,d);
-            span_hi[b]=int'(first_x[b])+upper(k,delta,d);
-            if (span_hi[b]>=int'(width)) span_hi[b]=int'(width)-1;
-            old_lo[b]=int'(first_x[b])+lower(k,delta,d-1);
-            old_hi[b]=int'(first_x[b])+upper(k,delta,d-1);
-            first_col[b]=(span_lo[b]<0 ? 0 : span_lo[b])+int'(group_offset[b]);
-            end_col[b]=first_col[b]+3;
-            if (end_col[b]>span_hi[b]) end_col[b]=span_hi[b];
-            cells[b]=phase[b]==GATHER ? 3'(end_col[b]-first_col[b]+1) : 0;
-            y=16*b+d;
-            captured[b]='0;
-            usable[b]='0;
-            for (int s=0;s<TAPS;s++) begin
-                x=first_col[b]+s%4;
-                py=s>=8 ? y-1 : y;
-                if (s<4) px=x==0 ? int'(width)-1 : x-1;
-                else if (s<8) px=x==int'(width)-1 ? 0 : x+1;
-                else px=x;
-                if (py>=0 && py<128 && px>=0 && px<int'(width))
-                    px=stored_column(px,i_cuts[32*py+:32],i_pending);
-                bphys=(px+12*(py&1))%24;
-                tap_bank[b][s]=5'(bphys);
-                tap_addr[b][s]=10'(8*py+px/24);
-                effective_byte[b][s]=tap_byte[b][s];
-                if (phase[b]==GATHER && s%4<int'(cells[b])) begin
-                    reserved++;
-                    captured[b][s]=flight[b][s]==3 && i_q_valid[bphys] &&
-                                      i_q_addr[10*bphys+:10]==tap_addr[b][s];
-                    if (captured[b][s]) effective_byte[b][s]=i_q_data[8*bphys+:8];
-                    usable[b][s]=got[b][s] || captured[b][s];
-                end
+    function automatic logic is_wrap(input int k, a, delta, d, s, w);
+        int x;
+        x=a+lower(k,delta,d)-1+s;
+        return x==-1 || x==w;
+    endfunction
+
+    function automatic int prior(input int ctx, x, lo, hi, d);
+        if (x<0 || x>=int'(width) || x<lo || x>hi) return 65535;
+        if (d==1) return 0;
+        return int'(previous_cost[ctx][x-lo]);
+    endfunction
+
+    always_comb begin : select_band
+        unassigned=pending|i_band_valid;
+        for (int c=0;c<CONTEXTS;c++) begin
+            assign_band[c]=-1;
+            if (!active[c] || retiring[band[c]]) begin
+                for (int b=0;b<8;b++)
+                    if (unassigned[b]) assign_band[c]=b;
+                if (assign_band[c]>=0) unassigned[assign_band[c]]=0;
             end
         end
-        // All active/issued gathers own their byte positions. The fixed
-        // DP_WAIT book has at most one group per band as well.
-        for (int b=0;b<8;b++)
-            if (phase[b]==DP_WAIT) reserved+=TAPS;
-        o_reserved=7'(reserved);
     end
 
-    // Choose the lowest band/lane needing a new command on each bank.
-    // A bank command can fill multiple positions with the same address.
-    always_comb begin : physical_reads
-        int bank;
+    // Reserve an entire beat before presenting any of its banks. The only
+    // intra-row collision can be a circular halo byte; issue it separately.
+    always_comb begin : issue_reads
+        int b, k, a, delta, d, y;
+        pixel_t p, wrap_pixel;
+        logic split, chosen_split_tail;
+        logic [31:0] cuts;
+        logic [23:0] mask;
+        logic [239:0] addresses;
         o_r_valid='0;
         o_r_addr='0;
-        if (!i_rst && !i_cancel) begin
-            for (int b=0;b<8;b++) begin
-                if (phase[b]==GATHER && prep[b]==0) begin
-                    for (int s=0;s<TAPS;s++) begin
-                        bank=int'(tap_bank[b][s]);
-                        if (s%4<int'(cells[b]) && !usable[b][s] && flight[b][s]==0 &&
-                            !o_r_valid[bank]) begin
-                            o_r_valid[bank]=1;
-                            o_r_addr[10*bank+:10]=tap_addr[b][s];
+        chosen_split_tail=0;
+        a=0;
+        delta=0;
+        y=0;
+        p='0;
+        wrap_pixel='0;
+        split=0;
+        cuts='0;
+        mask='0;
+        addresses='0;
+        for (int c=0;c<CONTEXTS;c++) begin
+            issued[c]='0;
+            b=int'(band[c]);
+            k=band_depth(b);
+            d=int'(issue_depth[c]);
+            if (!i_rst && !i_cancel && active[c] && d<=k) begin
+                a=int'(i_anchors[8*b+:8]);
+                delta=int'(i_anchors[8*(b+1)+:8])-a;
+                y=16*b+d;
+                cuts=i_cuts[32*y+:32];
+                mask='0;
+                addresses='0;
+                wrap_pixel='0;
+                for (int s=0;s<PIXELS;s++) begin
+                    p=pixel_at(k,a,delta,d,y,s,int'(width),cuts);
+                    if (p.valid) begin
+                        if (is_wrap(k,a,delta,d,s,int'(width))) wrap_pixel=p;
+                        else begin
+                            mask[p.bank]=1;
+                            addresses[10*p.bank+:10]={7'(y),p.word_addr};
                         end
                     end
+                end
+                split=wrap_pixel.valid && mask[wrap_pixel.bank];
+                if (extra[c]) mask='0;
+                if (wrap_pixel.valid && (!split || extra[c])) begin
+                    mask[wrap_pixel.bank]=1;
+                    addresses[10*wrap_pixel.bank+:10]={7'(y),wrap_pixel.word_addr};
+                end
+                // A split tail can unlock more ACS cells than its one bank
+                // accounts for. Keep that beat alone to bound the cell peak.
+                if ((mask & ~(i_r_ready & ~o_r_valid))==0 &&
+                    !chosen_split_tail && (!extra[c] || o_r_valid==0)) begin
+                    issued[c]='{valid:1'b1, extra:extra[c], last:!split || extra[c], depth:5'(d)};
+                    chosen_split_tail=extra[c];
+                    for (int j=0;j<24;j++)
+                        if (mask[j]) o_r_addr[10*j+:10]=addresses[10*j+:10];
+                    o_r_valid|=mask;
                 end
             end
         end
     end
 
-    // Six shared four-cell units. A context cannot issue until every tap
-    // genuinely arrived. A shorter group uses only its valid lane count.
-    always_comb begin : dp_select
-        int best, x, used, value, trial;
-        logic want;
-        logic [1:0] dir;
-        logic [7:0] l,u,r;
-        used=0;
-        selected_band=0;
+    always_comb begin : replay_rows
+        int b, k, a, delta, d, y, x, old_lo, old_hi, best, trial;
+        pixel_t p;
+        logic wrap_slot;
+        logic [31:0] cuts;
         o_cells=0;
-        for (int g=0;g<GROUPS;g++) begin
-            best=-1;
-            launch[g]='0;
-            for (int b=0;b<8;b++) begin
-                want=phase[b]==GATHER && !selected_band[b] && !i_rst && !i_cancel;
-                for (int t=0;t<TAPS;t++)
-                    if (t%4<int'(cells[b])) want &= usable[b][t];
-                if (want && (best<0 || depth[b]>depth[best])) best=b;
+        o_reserved=0;
+        best=0;
+        trial=0;
+        for (int c=0;c<CONTEXTS;c++) begin
+            b=int'(band[c]);
+            k=band_depth(b);
+            d=int'(pipe[c][2].depth);
+            a=int'(i_anchors[8*b+:8]);
+            delta=int'(i_anchors[8*(b+1)+:8])-a;
+            y=16*b+d;
+            cuts=i_cuts[32*y+:32];
+            row_left[c]=a+lower(k,delta,d);
+            old_lo=a+lower(k,delta,d-1);
+            old_hi=a+upper(k,delta,d-1);
+            row_complete[c]=pipe[c][2].valid && pipe[c][2].last;
+            return_mask[c]='0;
+            return_addr[c]='0;
+            cell_valid[c]='0;
+            row_dirs[c]='0;
+            if (active[c]) o_reserved+=7'(2*PIXELS);
+            for (int s=0;s<PIXELS;s++) begin
+                p=pixel_at(k,a,delta,d,y,s,int'(width),cuts);
+                wrap_slot=is_wrap(k,a,delta,d,s,int'(width));
+                row_pixels[c][s]=pipe[c][2].extra ? partial_pixels[c][s] : 8'd0;
+                if (pipe[c][2].valid && p.valid &&
+                    (pipe[c][2].extra ? wrap_slot : (pipe[c][2].last || !wrap_slot))) begin
+                    return_mask[c][p.bank]=1;
+                    return_addr[c][10*p.bank+:10]={7'(y),p.word_addr};
+                    row_pixels[c][s]=i_q_data[8*p.bank+:8];
+                end
             end
-            choice[g]=best;
-            if (best>=0) begin
-                selected_band[best]=1;
-                used+=int'(cells[best]);
-                launch[g].valid=1;
-                launch[g].band=3'(best);
-                for (int j=0;j<4;j++) begin
-                    if (j<int'(cells[best])) begin
-                        x=first_col[best]+j;
-                        l=effective_byte[best][j];
-                        r=effective_byte[best][j+4];
-                        u=effective_byte[best][j+8];
-                        value=prior(best,x);
-                        dir=0;
-                        trial=prior(best,x-1)+abs_diff(u,l);
-                        if (trial<value) begin
-                            value=trial;
-                            dir=1;
-                        end
-                        trial=prior(best,x+1)+abs_diff(u,r);
-                        if (trial<value) begin
-                            value=trial;
-                            dir=2;
-                        end
-                        launch[g].cost[16*j+:16]=16'(value+abs_diff(l,r));
-                        launch[g].dir[2*j+:2]=dir;
+            for (int j=0;j<CELLS;j++) begin
+                x=row_left[c]+j;
+                left_pixel[c][j]=row_pixels[c][j];
+                right_pixel[c][j]=row_pixels[c][j+2];
+                upper_pixel[c][j]=0;
+                row_cost[c][j]=0;
+                if (row_complete[c] && d!=0 && x>=0 && x<int'(width) && x<=a+upper(k,delta,d)) begin
+                    upper_pixel[c][j]=previous_pixels[c][x-old_lo+1];
+                    best=prior(c,x,old_lo,old_hi,d);
+                    trial=prior(c,x-1,old_lo,old_hi,d)+abs_diff(upper_pixel[c][j],left_pixel[c][j]);
+                    if (trial<best) begin
+                        best=trial;
+                        row_dirs[c][2*j+:2]=1;
                     end
+                    trial=prior(c,x+1,old_lo,old_hi,d)+abs_diff(upper_pixel[c][j],right_pixel[c][j]);
+                    if (trial<best) begin
+                        best=trial;
+                        row_dirs[c][2*j+:2]=2;
+                    end
+                    row_cost[c][j]=16'(best+abs_diff(left_pixel[c][j],right_pixel[c][j]));
+                    cell_valid[c][j]=1;
+                    o_cells+=1'b1;
                 end
             end
         end
-        o_cells=5'(used);
     end
 
-    always_comb begin : row_publication
-        o_done=!i_rst && !i_cancel;
-        for (int b=0;b<8;b++) begin
-            o_done &= phase[b]==FINISHED;
-            o_row_valid[b]=phase[b]==PUBLISH && !i_rst && !i_cancel;
-            o_row_depth[5*b+:5]=depth[b];
-            o_row_dirs[34*b+:34]=row_dirs[b];
+    always_comb begin : publish
+        o_row_valid='0;
+        o_row_depth='0;
+        o_row_dirs='0;
+        retiring='0;
+        for (int c=0;c<CONTEXTS;c++) begin
+            if (!i_rst && !i_cancel && active[c] && publish_depth[c]!=0) begin
+                o_row_valid[band[c]]=1;
+                o_row_depth[5*band[c]+:5]=publish_depth[c];
+                o_row_dirs[34*band[c]+:34]=publish_dirs[c];
+                if (i_row_ready[band[c]] && int'(publish_depth[c])==band_depth(int'(band[c])))
+                    retiring[band[c]]=1;
+            end
         end
     end
 
-    always_ff @(posedge i_clk) begin : update
-        int b, c, addr_slot;
+    assign o_done=(&finished) && !i_rst && !i_cancel;
+
+    always_ff @(posedge i_clk) begin
         if (i_rst || i_cancel || i_begin) begin
             width<=i_width;
-            for (int j=0;j<8;j++) begin
-                phase[j]<=IDLE;
-                depth[j]<=0;
-                group_offset[j]<=0;
-                prep[j]<=0;
-                first_x[j]<=0;
-                last_x[j]<=0;
-                got[j]<=0;
-                row_dirs[j]<=0;
-                for (int s=0;s<TAPS;s++) flight[j][s]<=0;
-            end
-            for (int g=0;g<GROUPS;g++) begin
-                stage0[g]<='0;
-                stage1[g]<='0;
+            pending<='0;
+            finished<='0;
+            active<='0;
+            extra<='0;
+            for (int c=0;c<CONTEXTS;c++) begin
+                band[c]<=0;
+                issue_depth[c]<=0;
+                publish_depth[c]<=0;
+                for (int p=0;p<3;p++) pipe[c][p]<='0;
             end
         end else begin
-            for (int j=0;j<8;j++) begin
-                if (i_band_valid[j] && phase[j]==IDLE) begin
-                    phase[j]<=GATHER;
-                    depth[j]<=1;
-                    group_offset[j]<=0;
-                    prep[j]<=3;
-                    first_x[j]<=i_anchors[8*j+:8];
-                    last_x[j]<=i_anchors[8*(j+1)+:8];
+            pending<=unassigned;
+            finished<=finished|retiring;
+            for (int c=0;c<CONTEXTS;c++) begin
+                pipe[c][0]<=issued[c];
+                pipe[c][1]<=pipe[c][0];
+                pipe[c][2]<=pipe[c][1];
+                if (assign_band[c]>=0) begin
+                    active[c]<=1;
+                    band[c]<=3'(assign_band[c]);
+                    issue_depth[c]<=0;
+                    extra[c]<=0;
+                end else if (active[c] && retiring[band[c]]) active[c]<=0;
+                if (issued[c].valid) begin
+                    extra[c]<=!issued[c].last;
+                    if (issued[c].last) issue_depth[c]<=issue_depth[c]+1'b1;
                 end
-                if (phase[j]==GATHER) begin
-                    if (prep[j]!=0) prep[j]<=prep[j]-1'b1;
-                    if (selected_band[j]) phase[j]<=DP_WAIT;
-                    for (int s=0;s<TAPS;s++) begin
-                        if (flight[j][s]!=0 && flight[j][s]!=3)
-                            flight[j][s]<=flight[j][s]+1'b1;
-                        if (captured[j][s]) begin
-                            flight[j][s]<=0;
-                            got[j][s]<=1;
-                            tap_byte[j][s]<=effective_byte[j][s];
-                        end
-                        if (s%4<int'(cells[j]) && prep[j]==0 && flight[j][s]==0 &&
-                            !usable[j][s] && i_r_grant[tap_bank[j][s]] &&
-                            o_r_addr[10*tap_bank[j][s]+:10]==tap_addr[j][s])
-                            flight[j][s]<=1;
-                    end
-                end
-                if (o_row_valid[j] && i_row_ready[j]) begin
-                    if (int'(depth[j])==band_depth(j)) phase[j]<=FINISHED;
-                    else begin
-                        phase[j]<=GATHER;
-                        depth[j]<=depth[j]+1'b1;
-                        group_offset[j]<=0;
-                        prep[j]<=3;
-                        row_dirs[j]<=0;
-                        for (int x=0;x<17;x++) previous_cost[j][x]<=next_cost[j][x];
-                    end
-                end
-            end
-
-            for (int g=0;g<GROUPS;g++) begin
-                stage0[g]<=launch[g];
-                stage1[g]<=stage0[g];
-                if (stage1[g].valid) begin
-                    b=int'(stage1[g].band);
-                    c=end_col[b]-first_col[b]+1;
-                    for (int j=0;j<4;j++) begin
-                        if (j<c) begin
-                            addr_slot=first_col[b]-span_lo[b]+j;
-                            next_cost[b][addr_slot]<=stage1[g].cost[16*j+:16];
-                            row_dirs[b][2*addr_slot+:2]<=stage1[g].dir[2*j+:2];
-                        end
-                    end
-                    got[b]<=0;
-                    for (int s=0;s<TAPS;s++) flight[b][s]<=0;
-                    if (end_col[b]==span_hi[b]) phase[b]<=PUBLISH;
-                    else begin
-                        phase[b]<=GATHER;
-                        group_offset[b]<=group_offset[b]+5'd4;
-                        prep[b]<=3;
-                    end
-                end
+                if (pipe[c][2].valid && !pipe[c][2].last)
+                    for (int s=0;s<PIXELS;s++) partial_pixels[c][s]<=row_pixels[c][s];
+                if (row_complete[c]) begin
+                    for (int s=0;s<PIXELS;s++) previous_pixels[c][s]<=row_pixels[c][s];
+                    for (int j=0;j<CELLS;j++) previous_cost[c][j]<=row_cost[c][j];
+                    publish_depth[c]<=pipe[c][2].depth;
+                    publish_dirs[c]<=row_dirs[c];
+                end else if (i_row_ready[band[c]]) publish_depth[c]<=0;
             end
         end
     end
 
 `ifndef SYNTHESIS
     always @(posedge i_clk) begin
-        if (!i_rst && !i_cancel) begin
-            if ((i_r_grant & ~o_r_valid)!=0 || o_reserved>7'd96 || o_cells>5'd24)
-                $fatal(1,"CAP128 reservation/grant/cell violation");
-            for (int b=0;b<8;b++) begin
-                if (i_band_valid[b] && phase[b]!=IDLE)
-                    $fatal(1,"CAP128 multiply disclosed band %0d",b);
-                for (int s=0;s<TAPS;s++)
-                    if (phase[b]==GATHER && flight[b][s]==3 && !captured[b][s])
-                        $fatal(1,"CAP128 Q deadline missed band=%0d lane=%0d",b,s);
+        if (!i_rst && !i_cancel && !i_begin) begin
+            if (o_r_valid!==i_r_grant || o_reserved>128 || o_cells>24)
+                $fatal(1,"cone burst grant or capacity mismatch");
+            if ((o_row_valid & ~i_row_ready)!=0)
+                $fatal(1,"cone row out of order");
+            for (int c=0;c<CONTEXTS;c++) begin
+                if ((return_mask[c] & ~i_q_valid)!=0)
+                    $fatal(1,"cone missing Q ctx=%0d",c);
+                for (int b=0;b<24;b++)
+                    if (return_mask[c][b] && i_q_addr[10*b+:10]!==return_addr[c][10*b+:10])
+                        $fatal(1,"cone stale Q tag ctx=%0d bank=%0d",c,b);
             end
         end
     end
