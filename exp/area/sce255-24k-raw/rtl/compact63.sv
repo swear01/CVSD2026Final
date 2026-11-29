@@ -95,7 +95,9 @@ module sce255_compact63_write #(
     input  wire [1:0]           i_mesel,       // E = 24 / 48 / 72
     input  wire [69:0]          i_mcount,      // per band {m2, md}: epoch right-side bits below 2E+16 / 2E
     output wire [7:0]           o_mhist,       // pre-edge tag of x' = E-1
-    output wire [31:0]          o_live32       // live bits q' in [2E-16, 2E+16)
+    output wire [31:0]          o_live32,      // live bits q' in [2E-16, 2E+16)
+    // SCE309: a merged mirror row ends at x' >= E; this group closes the row (disclosed = W-1).
+    input  wire                 i_s3_last
 );
     import sce255_compact63_layout::*;
     logic [7:0] history [0:187];
@@ -116,6 +118,13 @@ module sce255_compact63_write #(
             default: mirror=0;
         endcase
     end
+    logic s3_last;
+    always_comb begin
+        case (i_s3_last)
+            1'b1: s3_last=1;
+            default: s3_last=0;
+        endcase
+    end
     wire [7:0] i_me=i_mesel==2'd0 ? 8'd24 : i_mesel==2'd1 ? 8'd48 : 8'd72;
     assign o_mhist=i_mesel==2'd0 ? history[23] : i_mesel==2'd1 ? history[47] : history[71];
     logic [7:0] old_left;
@@ -134,7 +143,7 @@ module sce255_compact63_write #(
     always_comb begin : group_inputs
         terminal_group=i_s3_row!=0 && i_s3_row[3:0]==0;
         first_group=int'(i_s3_x)==(i_skip ? (wide_boundary ? 120 : 96) : mirror ? int'(i_mk) : 0);
-        last_group=int'(i_s3_x)+LANES>=int'(i_width);
+        last_group=int'(i_s3_x)+LANES>=int'(i_width) || s3_last;
         o_s3_ready=!i_rst && !i_cancel && !(terminal_group && first_group && (open || todo!='0));
         capture_group=i_s3_valid && o_s3_ready && terminal_group;
         o_bottom_ancestor=history[i_anchor_x];
@@ -171,7 +180,7 @@ module sce255_compact63_write #(
         work_wide=table_wide;
         work_open=open;
         if (capture_group) begin
-            max_disc=min_value(int'(i_width)-1,int'(i_s3_x)+LANES-1);
+            max_disc=s3_last ? int'(i_width)-1 : min_value(int'(i_width)-1,int'(i_s3_x)+LANES-1);
             work_disclosed=max_disc;
             if (first_group) begin
                 bitmap_with_group='0;

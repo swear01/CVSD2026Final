@@ -119,6 +119,7 @@ module sce255_raw_full_scan (
     logic [7:0] wb_wrap_stored;
     logic [4:0] wb_wrap_lane;
     logic [2:0] wb_wrap_word, read_word;
+    wire merge_issue, merge_last; // SCE309: merged mirror read / the row's merged final group
     logic [6:0] dp_row;
     logic [7:0] dp_column;
     logic dp_slot;
@@ -163,7 +164,7 @@ module sce255_raw_full_scan (
     assign map_input_ready=dp_valid && map_writer_ready;
     assign dp_step=map_input_ready;
     assign dp_row_done=state==DP_ROW && dp_step &&
-                       int'(column)+DP_LANES>=int'(width);
+                       (int'(column)+DP_LANES>=int'(width) || merge_last);
     assign row_retire=(dp_row_done && (!fused_wb || wb_row_done)) ||
                       (state==WRITE_ROW && wb_row_done);
 
@@ -201,6 +202,7 @@ module sce255_raw_full_scan (
     assign wb_ahead_read=fused_wb && state==READ_ROW && row!=127 &&
                          (wb_seed_done || wb_seed_fire) && int'(rd_issue)==word_count;
     assign read_word=wb_ahead_read ? first_read_word[2:0] : rd_issue[2:0];
+    logic [2:0] lane_word [0:23];
     assign first_changed=changed_from(fetch_cuts);
     assign first_write_word=first_changed>=int'(width) ? 4'(write_words) : 4'(first_changed/24);
     // At depth one every U cost is zero and a side adds a nonnegative
@@ -256,6 +258,15 @@ module sce255_raw_full_scan (
     wire [7:0] mk=checkpoint_mirror ? mirror_k : 8'd0;
     wire [7:0] mirror_l=mirror_e-mirror_k;               // first column taken from the epoch
     wire [2:0] mirror_pe=pending-mirror_k[2:0];          // pending cuts of the epoch pass
+    // SCE309 mirror read merge. A mirror row reads words 0..E/24 and the last word. Both are
+    // the same SRAM row, so lane l of either word owns the same bank: merge the last two reads
+    // into one command per bank, lanes l < split from word E/24 and lanes l >= split from the
+    // last word. Logical x <= L+1 is stored at <= E+1+pending-k (lane <= 1+pe of word E/24);
+    // the wrap pixel W-1 is stored at >= W-1, lane >= split = W-1-24(words-1). Pass-constant.
+    wire [4:0] mirror_split=5'(int'(width)-1-24*(write_words-1));
+    wire mirror_merge=checkpoint_mirror && stream_forward && int'(mirror_split)>=2+int'(mirror_pe);
+    assign merge_issue=forward_scan && mirror_merge && rd_issue==mirror_word;
+    assign merge_last=mirror_merge && dp_column==mirror_e;
     // The epoch's column-E record of the current row rides in the collar: tap0/tap1 = M(y,E),
     // tap2 = {tag(y,E)-E+16, dir(y,E)}; tap2 of the previous row gives its tag.
     wire [14:0] mirror_ck_m={collar_guard_left[6:0],collar_wrap};
@@ -479,8 +490,10 @@ module sce255_raw_full_scan (
     assign accepted=read_accepted || (|wb_p_grant); // RAW traffic observer
     for (genvar lane=0;lane<24;lane++) begin : G_WB_HEAD
         wire [7:0] x=8'(24*int'(wb_word[lane])+lane);
+        wire lane_wrap=merge_issue && lane>=int'(mirror_split);
+        assign lane_word[lane]=lane_wrap ? 3'(write_words-1) : read_word;
         assign read_valid[lane]=(wb_ahead_read || (fetch_allowed && int'(rd_issue)<word_count)) &&
-                                lane+24*int'(read_word)<int'(store_width);
+                                lane+24*int'(lane_word[lane])<int'(store_width);
         assign wb_valid[lane]=wb_active && (24*int'(wb_word[lane])+lane)<int'(width);
         assign wb_data[8*lane+:8]=wb_valid[lane] ? pixels[selected_row][x] : 8'd0;
         assign wb_pending[lane]=wb_valid[lane] &&
@@ -522,7 +535,8 @@ module sce255_raw_full_scan (
         assign wb_p_grant[b]=!i_rst && wb_offer && !read_p_valid[b] && i_bank_ready[b];
         assign wb_grant[b]=row[0] ? wb_p_grant[PEER] : wb_p_grant[b];
         assign raw_p_valid[b]=read_p_valid[b] || wb_p_grant[b];
-        assign raw_p_addr[10*b+:10]=read_p_valid[b] ? {read_row,read_word} : {row,wb_addr_word};
+        assign raw_p_addr[10*b+:10]=read_p_valid[b] ? {read_row,read_row[0] ? lane_word[PEER] : lane_word[b]} :
+                                                      {row,wb_addr_word};
         assign raw_p_data[8*b+:8]=read_p_valid[b] ? 8'd0 :
                                    row[0] ? wb_data[8*PEER+:8] : wb_data[8*b+:8];
 
@@ -567,7 +581,7 @@ module sce255_raw_full_scan (
         .o_quiescent(map_idle), .o_table_done(), .o_done_band(), .o_s3_tags(checkpoint_tags),
         .o_prev_f96(checkpoint_last_f96), .i_wide_boundary(checkpoint_wide),
         .i_mirror(checkpoint_mirror), .i_mk(mirror_k), .i_mesel(mirror_esel), .i_mseed(mirror_seed),
-        .i_mcount(mirror_count), .o_mhist(mirror_hist), .o_live32(mirror_live32)
+        .i_mcount(mirror_count), .o_mhist(mirror_hist), .o_live32(mirror_live32), .i_s3_last(merge_last)
     );
     assign map_bottom=map_bottom_primed-mk;
 
@@ -725,7 +739,7 @@ module sce255_raw_full_scan (
                 forward_read_row<=bt_next_row;
             end
             if (read_accepted) begin
-                if (forward_scan && int'(rd_issue)+1==word_count) begin
+                if (forward_scan && (int'(rd_issue)+1==word_count || merge_issue)) begin
                     rd_issue<=first_read_word;
                     forward_read_row<=forward_read_row+1'b1;
                 end else if (forward_scan && checkpoint_mirror && rd_issue==mirror_word)
@@ -786,7 +800,8 @@ module sce255_raw_full_scan (
                     end else state<=DP_ROW;
                 end
                 READ_ROW: if (forward_scan) begin
-                    if (retry_drain==0 && raw_q_valid[0] && pixel_row==1 && int'(pixel_word)+1==word_count) begin
+                    if (retry_drain==0 && raw_q_valid[0] && pixel_row==1 &&
+                        (int'(pixel_word)+1==word_count || (mirror_merge && pixel_word==mirror_word[2:0]))) begin
                         row<=1;
                         selected_row<=1;
                         column<=first_dp_x;
@@ -943,6 +958,8 @@ module sce255_raw_full_scan (
                 $fatal(1, "invalid raw seam count %0d", i_seam_num);
             if (i_load_valid && !o_load_ready)
                 $fatal(1,"ingress replaced live upper pixels");
+            if (read_accepted && forward_scan && checkpoint_mirror && rd_issue==0 && forward_read_row==0)
+                $display("K309P width=%0d pend=%0d k=%0d split=%0d merge=%0d",width,pending,mirror_k,mirror_split,mirror_merge);
             if (wb_seed_fire)
                 $display("Z287D %0d %0d %0d %0d",188-int'(width),dp_row,state,wb_wrap_return);
             if (wb_ahead_read && read_accepted)
@@ -957,9 +974,11 @@ module sce255_raw_full_scan (
                     (int'(pixel_row)!=int'(row)+1 || 24*int'(pixel_word)!=int'(column)))
                     $fatal(1,"wrong Q for streamed S3 row=%0d column=%0d",row,column);
                 for (int b=0;b<24;b++) begin
-                    if (raw_q_valid[b] !== (24*int'(pixel_word)+b<int'(store_width)))
-                        $fatal(1,"partial RAW Q row=%0d word=%0d lane=%0d",pixel_row,pixel_word,b);
-                    if (raw_q_valid[b] && raw_q_tag[10*b+:10] !== {pixel_row,pixel_word})
+                    automatic logic [2:0] qw=forward_scan && mirror_merge && pixel_word==mirror_word[2:0] &&
+                                             b>=int'(mirror_split) ? 3'(write_words-1) : pixel_word;
+                    if (raw_q_valid[b] !== (24*int'(qw)+b<int'(store_width)))
+                        $fatal(1,"partial RAW Q row=%0d word=%0d lane=%0d",pixel_row,qw,b);
+                    if (raw_q_valid[b] && raw_q_tag[10*b+:10] !== {pixel_row,qw})
                         $fatal(1,"stale RAW Q row=%0d word=%0d lane=%0d",pixel_row,pixel_word,b);
                     if (prefetch && state==DP_ROW && raw_q_valid[b] && visible_lane[b]!=8'hff &&
                         int'(visible_lane[b])>=int'(column))
