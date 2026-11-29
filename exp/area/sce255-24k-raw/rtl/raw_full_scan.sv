@@ -39,6 +39,7 @@ module sce255_raw_full_scan (
     logic        g4_done, cone_done, cone_phase;
     logic [23:0] cone_r_valid, cone_r_grant, cone_q_valid, map_q_valid;
     logic [239:0] cone_r_addr;
+    logic [23:0] cone_r_ready;
     logic [6:0] cone_reserved;
     logic [4:0] cone_cells;
     logic [7:0]  g4_band_row_valid, g4_band_row_ready;
@@ -250,8 +251,9 @@ module sce255_raw_full_scan (
         assign map_r_grant[b]=map_r_valid[b] && !raw_p_valid[b] && i_bank_ready[b];
         assign map_w_grant[b]=map_w_valid[b] && !map_r_valid[b] && !raw_p_valid[b] &&
                               i_bank_ready[b];
-        assign cone_r_grant[b]=cone_r_valid[b] && !map_r_valid[b] && !map_w_valid[b] &&
+        assign cone_r_ready[b]=!map_r_valid[b] && !map_w_valid[b] &&
                                !raw_p_valid[b] && i_bank_ready[b];
+        assign cone_r_grant[b]=cone_r_valid[b] && cone_r_ready[b];
         assign o_bank_valid[b]=(accepted && raw_p_valid[b]) || map_r_grant[b] ||
                                map_w_grant[b] || cone_r_grant[b];
         assign o_bank_write[b]=(accepted && raw_p_valid[b] && raw_write) || map_w_grant[b];
@@ -302,7 +304,7 @@ module sce255_raw_full_scan (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0), .i_begin(state==G4_START),
         .i_width(width), .i_pending(pending), .i_cuts(cuts),
         .i_band_valid(band_disclosed), .i_anchors(g4_anchors),
-        .o_r_valid(cone_r_valid), .o_r_addr(cone_r_addr), .i_r_grant(cone_r_grant),
+        .o_r_valid(cone_r_valid), .o_r_addr(cone_r_addr), .i_r_ready(cone_r_ready), .i_r_grant(cone_r_grant),
         .i_q_valid(cone_q_valid), .i_q_addr(i_bank_rsp_tag), .i_q_data(i_bank_rsp_data),
         .o_row_valid(g4_band_row_valid), .i_row_ready(g4_band_row_ready),
         .o_row_depth(g4_band_row_depth), .o_row_dirs(g4_band_row_dirs),
