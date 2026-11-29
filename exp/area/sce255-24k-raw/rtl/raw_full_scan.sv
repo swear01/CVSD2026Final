@@ -57,6 +57,13 @@ module sce255_raw_full_scan (
     logic [7:0] seams [0:127];
 
     logic [3:0] rd_issue, rd_take, wr_word;
+    logic [7:0] forward_read_row; // 128 marks end of the forward read stream
+    wire forward_scan = job==FORWARD && (state==READ_ROW || state==DP_ROW);
+    wire [6:0] read_row = forward_scan ? forward_read_row[6:0] : row;
+    wire [9:0] returned_word = raw_q_tag[9:0]; // logical lane 0 is always present
+    wire dp_valid = state==DP_ROW && (row==127 || raw_q_valid[0]);
+    wire map_writer_ready;
+    assign map_input_ready = dp_valid && map_writer_ready;
     logic [7:0] column;
     logic [15:0] old_left, best_value;
     logic [7:0] best_x;
@@ -148,11 +155,16 @@ module sce255_raw_full_scan (
         raw_data = 0;
 
         case (state)
-            READ_ROW: begin
+            READ_ROW, DP_ROW: begin
+                // Q for row y+1 triggers S3 of row y. Before issuing word zero
+                // of a new terminal DP row, let the preceding MAP finish:
+                // an accepted SRAM read cannot be stalled on its return.
                 for (integer b = 0; b < 24; b++) begin
-                    if (rd_issue < word_count && b + 24*int'(rd_issue) < int'(width)) begin
+                    if (rd_issue < word_count && b + 24*int'(rd_issue) < int'(width) &&
+                        (!forward_scan || (forward_read_row<128 &&
+                         (rd_issue!=0 || read_row[3:0]!=1 || map_idle)))) begin
                         mask[b] = 1;
-                        raw_addr[10*b+:10] = {row, rd_issue[2:0]};
+                        raw_addr[10*b+:10] = {read_row, rd_issue[2:0]};
                     end
                 end
             end
@@ -218,7 +230,7 @@ module sce255_raw_full_scan (
 
     sce255_compact63_write #(.LANES(DP_LANES)) map_write (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0),
-        .i_s3_valid(state==DP_ROW && job==FORWARD), .o_s3_ready(map_input_ready),
+        .i_s3_valid(dp_valid), .o_s3_ready(map_writer_ready),
         .i_s3_row(row), .i_s3_x(column), .i_width(width), .i_s3_dirs(dp_dirs),
         .i_skip(1'b0), .i_left_seed(8'd95), .i_anchor_x(min_x_next), .o_bottom_ancestor(map_bottom),
         .o_w_valid(map_w_valid), .o_w_addr(map_w_addr), .o_w_data(map_w_data), .i_w_grant(map_w_grant),
@@ -285,6 +297,7 @@ module sce255_raw_full_scan (
             map_column <= 0;
             map_index <= 0;
             selected_row <= 0;
+            forward_read_row <= 0;
             rd_issue <= 0;
             rd_take <= 0;
             wr_word <= 0;
@@ -302,6 +315,23 @@ module sce255_raw_full_scan (
                             seams[int'(g4_result_y[7*u+:7])-i]<=g4_result_x[32*u+8*i+:8];
                 end
             end
+            if (!forward_scan) forward_read_row<=0;
+            else begin
+                if (accepted) begin
+                    if (int'(rd_issue)+1==word_count) begin
+                        rd_issue<=0;
+                        forward_read_row<=forward_read_row+1'b1;
+                    end else rd_issue<=rd_issue+1'b1;
+                end
+                // Row r shares a buffer with r-2. On this edge DP consumes
+                // the old upper pixels of this exact word before Q replaces
+                // them. The entire current row r-1 is available for wrap.
+                if (raw_q_valid[0]) begin
+                    for (int b=0;b<24;b++)
+                        if (raw_q_valid[b])
+                            pixels[returned_word[3]][24*int'(returned_word[2:0])+b]<=raw_q_data[8*b+:8];
+                end
+            end
             case (state)
                 IDLE, DONE: begin
                     if (i_start) begin
@@ -316,7 +346,16 @@ module sce255_raw_full_scan (
                         state <= READ_ROW;
                     end
                 end
-                READ_ROW: begin
+                READ_ROW: if (forward_scan) begin
+                    if (raw_q_valid[0] && returned_word[9:3]==1 &&
+                        int'(returned_word[2:0])+1==word_count) begin
+                        row<=1;
+                        selected_row<=1;
+                        column<=0;
+                        old_left<=0;
+                        state<=DP_ROW;
+                    end
+                end else begin
                     if (accepted) rd_issue <= rd_issue + 1'b1;
                     if (|raw_q_valid) begin
                         for (integer b = 0; b < 24; b++) begin
@@ -329,17 +368,7 @@ module sce255_raw_full_scan (
                             rd_take <= 0;
                             column <= 0;
                             old_left <= 0;
-                            case (job)
-                                FORWARD: begin
-                                    if (row==0) begin
-                                        row <= row + 1'b1;
-                                        selected_row <= !selected_row;
-                                    end else state <= DP_ROW;
-                                end
-                                UPDATE: state <= COMPACT;
-                                EMIT: state <= OUTPUT_ROW;
-                                default: state <= IDLE;
-                            endcase
+                            state <= job==UPDATE ? COMPACT : OUTPUT_ROW;
                         end
                     end
                 end
@@ -359,7 +388,8 @@ module sce255_raw_full_scan (
                         end else begin
                             row<=row+1'b1;
                             selected_row<=!selected_row;
-                            state<=READ_ROW;
+                            column<=0;
+                            old_left<=0;
                         end
                     end
                 end
@@ -451,18 +481,22 @@ module sce255_raw_full_scan (
             if (i_start && (state == IDLE || state == DONE) &&
                 i_seam_num > 32)
                 $fatal(1, "invalid raw seam count %0d", i_seam_num);
+            if (dp_valid && !map_writer_ready)
+                $fatal(1,"unaccepted forward DP group row=%0d column=%0d",row,column);
             if (|raw_q_valid) begin
-                case (state)
-                    READ_ROW: begin
-                        for (integer b = 0; b < 24; b++) begin
-                            if (raw_q_valid[b] !== (24 * int'(rd_take) + b < int'(width)))
-                                $fatal(1, "partial raw Q row=%0d word=%0d bank=%0d", row, rd_take, b);
-                            if (raw_q_valid[b] && raw_q_tag[10*b+:10] !== {row, rd_take[2:0]})
-                                $fatal(1, "stale raw Q row=%0d word=%0d bank=%0d", row, rd_take, b);
-                        end
-                    end
-                    default: $fatal(1, "unexpected response state=%0d", state);
-                endcase
+                logic [9:0] expected_tag;
+                expected_tag = forward_scan ? returned_word : {row,rd_take[2:0]};
+                if (state!=READ_ROW && !(forward_scan && state==DP_ROW))
+                    $fatal(1,"unexpected RAW response state=%0d",state);
+                if (forward_scan && state==DP_ROW &&
+                    (int'(returned_word[9:3])!=int'(row)+1 || 24*int'(returned_word[2:0])!=int'(column)))
+                    $fatal(1,"wrong forward Q for DP row=%0d column=%0d",row,column);
+                for (int b=0;b<24;b++) begin
+                    if (raw_q_valid[b] !== (24*int'(expected_tag[2:0])+b<int'(width)))
+                        $fatal(1,"partial RAW Q tag=%h bank=%0d",expected_tag,b);
+                    if (raw_q_valid[b] && raw_q_tag[10*b+:10] !== expected_tag)
+                        $fatal(1,"stale RAW Q tag=%h bank=%0d",expected_tag,b);
+                end
             end
             if (state == OUTPUT_ROW && (!o_out_valid ||
                 (row == 127 && emit_next + 4 > int'(width) && emit_next != int'(width))))
