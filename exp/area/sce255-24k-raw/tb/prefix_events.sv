@@ -3,16 +3,20 @@ module sce255_prefix_events (
     input wire i_clk, i_rst,
     input wire [3:0] state,
     input wire [1:0] job,
-    input wire [6:0] row, trace_y,
-    input wire [7:0] width, column, trace_x, next_trace_x,
-    input wire [6:0] tile_lo,
+    input wire [6:0] row,
+    input wire [7:0] width, column,
     input wire [7:0] map_column, map_answer,
     input wire [2:0] map_index,
-    input wire [23:0] map_w_grant, map_r_grant, raw_q_valid,
+    input wire [23:0] map_w_grant, map_r_grant,
     input wire [239:0] map_w_addr, map_r_addr,
     input wire [191:0] map_w_data,
-    input wire map_input_ready, map_result, trace_selected,
-    input wire [4:0] trace_bank
+    input wire map_input_ready, map_result,
+    input wire [71:0] g4_anchors,
+    input wire [1:0] g4_issue, g4_result_valid,
+    input wire [5:0] g4_issue_band, g4_result_band, g4_result_count,
+    input wire [7:0] g4_issue_chunk,
+    input wire [13:0] g4_result_y,
+    input wire [63:0] g4_result_x
 );
     int cycle;
     always @(posedge i_clk) begin
@@ -29,10 +33,17 @@ module sce255_prefix_events (
             end
             if (state==12 && map_result)
                 $display("K16A %0d %0d %0d %0d",width,map_index,map_column,map_answer);
-            if (state==5 && trace_selected)
-                $display("K16T %0d %0d %0d",width,trace_y,trace_x);
-            if (state==6 && trace_y==1 && tile_lo==0 && raw_q_valid[trace_bank])
-                $display("K16T %0d 0 %0d",width,next_trace_x);
+            if (state==13) $display("K16T %0d 0 %0d",width,g4_anchors[7:0]);
+            for (int u=0;u<2;u++) begin
+                if (g4_issue[u])
+                    $display("K16I %0d %0d %0d %0d %0d",width,cycle,u,g4_issue_band[3*u+:3],g4_issue_chunk[4*u+:4]);
+                if (g4_result_valid[u]) begin
+                    $display("K16Q %0d %0d %0d %0d %0d",width,cycle,u,g4_result_band[3*u+:3],g4_result_y[7*u+:7]);
+                    for (int j=0;j<4;j++)
+                        if (j<int'(g4_result_count[3*u+:3]))
+                            $display("K16T %0d %0d %0d",width,int'(g4_result_y[7*u+:7])-j,g4_result_x[32*u+8*j+:8]);
+                end
+            end
         end
     end
 endmodule
