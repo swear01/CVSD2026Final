@@ -69,6 +69,7 @@ module sce255_raw_full_scan (
     wire cut_retire=state==G4_WAIT && g4_done && cone_done;
 
     logic [3:0] rd_issue, rd_take, wr_word;
+    logic [7:0] forward_read_row; // 128 marks the end of the read stream
     logic [4:0] wr_skip;
     logic [7:0] column;
     logic [15:0] old_left, best_value;
@@ -80,7 +81,22 @@ module sce255_raw_full_scan (
     logic [23:0] mask, write_mask;
     logic prefetch, fetch_slot, fetch_allowed, fetch_done;
     logic [6:0] fetch_row;
+    integer word_count, write_words, emit_count, emit_next;
     logic [31:0] fetch_cuts;
+    wire stream_forward=job==FORWARD && width!=188 && !fused_wb && word_count==write_words;
+    wire forward_scan=stream_forward && (state==READ_ROW || state==DP_ROW);
+    wire [6:0] read_row=forward_scan ? forward_read_row[6:0] : fetch_row;
+    wire [9:0] returned_word=raw_q_tag[9:0]; // logical lane zero is always present
+    wire [6:0] pixel_row=forward_scan ? returned_word[9:3] : fetch_row;
+    wire [2:0] pixel_word=forward_scan ? returned_word[2:0] : rd_take[2:0];
+    wire pixel_slot=forward_scan ? pixel_row[0] : fetch_slot;
+    wire dp_valid=state==DP_ROW && (!stream_forward || row==127 || raw_q_valid[0]);
+    wire map_writer_ready;
+
+    // Streamed Q cannot stall. Wait to start fetching if its corresponding
+    // S3 row would start another terminal map before the writer is idle.
+    wire stream_can_issue=!forward_read_row[7] &&
+                          (rd_issue!=0 || read_row[3:0]!=1 || map_idle);
     logic [3:0] first_write_word;
     logic dp_step, load_last;
     integer free_upper_end, first_changed;
@@ -89,7 +105,6 @@ module sce255_raw_full_scan (
     logic [2*DP_LANES-1:0] dp_dirs;
     logic [15:0] left_next, min_value_next;
     logic [7:0] min_x_next;
-    integer word_count, write_words, emit_count, emit_next;
     logic [7:0] visible_lane [0:23];
 
     assign store_width=width+8'(pending);
@@ -98,7 +113,8 @@ module sce255_raw_full_scan (
     assign wb_step=wb_active && ((accepted && write_cmd) || (~|write_mask));
     assign wb_row_done=int'(wr_word)>=write_words ||
                        (wb_step && int'(wr_word)+1==write_words);
-    assign dp_step=state==DP_ROW && map_input_ready;
+    assign map_input_ready=dp_valid && map_writer_ready;
+    assign dp_step=map_input_ready;
     assign dp_row_done=dp_step &&
                        int'(column)+DP_LANES>=int'(width);
     assign row_retire=(dp_row_done && (!fused_wb || wb_row_done)) ||
@@ -109,16 +125,16 @@ module sce255_raw_full_scan (
     assign prefetch=state==OUTPUT_ROW || (fused_wb && (state==DP_ROW || state==WRITE_ROW));
     assign fetch_row=prefetch ? row+1'b1 : row;
     assign fetch_slot=prefetch ? !selected_row : selected_row;
-    assign fetch_cuts=cuts[32*fetch_row+:32];
+    assign fetch_cuts=cuts[32*pixel_row+:32];
     assign free_upper_end=int'(column)+(dp_step ? DP_LANES : 0);
-    assign fetch_allowed=state==READ_ROW || (prefetch && row!=127 &&
+    assign fetch_allowed=forward_scan ? stream_can_issue : state==READ_ROW || (prefetch && row!=127 &&
         (state!=DP_ROW || dp_row_done || 24*(int'(rd_issue)+1)<=free_upper_end));
     assign fetch_done=int'(rd_take)==word_count ||
                        ((|raw_q_valid) && int'(rd_take)+1==word_count);
     assign first_changed=changed_from(fetch_cuts);
     assign first_write_word=first_changed>=int'(width) ? 4'(write_words) : 4'(first_changed/24);
     for (genvar lane=0;lane<24;lane++)
-        assign visible_lane[lane]=visible_column(24*int'(rd_take)+lane,fetch_cuts,pending);
+        assign visible_lane[lane]=visible_column(24*int'(pixel_word)+lane,fetch_cuts,pending);
 
     // An accepting DP group samples the old upper FFs before ingress
     // replaces them at that edge.
@@ -218,7 +234,7 @@ module sce255_raw_full_scan (
             for (int b=0;b<24;b++) begin
                 if (b+24*int'(rd_issue)<int'(store_width)) begin
                     mask[b]=1;
-                    raw_addr[10*b+:10]={fetch_row,rd_issue[2:0]};
+                    raw_addr[10*b+:10]={read_row,rd_issue[2:0]};
                 end
             end
         end else begin
@@ -280,7 +296,7 @@ module sce255_raw_full_scan (
 
     sce255_compact63_write #(.LANES(DP_LANES)) map_write (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0),
-        .i_s3_valid(state==DP_ROW && job==FORWARD), .o_s3_ready(map_input_ready),
+        .i_s3_valid(dp_valid), .o_s3_ready(map_writer_ready),
         .i_s3_row(row), .i_s3_x(column), .i_width(width), .i_s3_dirs(dp_dirs),
         .i_skip(1'b0), .i_left_seed(8'd95), .i_anchor_x(min_x_next), .o_bottom_ancestor(map_bottom),
         .o_w_valid(map_w_valid), .o_w_addr(map_w_addr), .o_w_data(map_w_data), .i_w_grant(map_w_grant),
@@ -350,6 +366,7 @@ module sce255_raw_full_scan (
             selected_row <= 0;
             rd_issue <= 0;
             rd_take <= 0;
+            forward_read_row <= 0;
             wr_word <= 0;
             wr_skip <= 0;
             column <= 0;
@@ -363,13 +380,19 @@ module sce255_raw_full_scan (
                 wr_word<=wr_word+1'b1;
                 wr_skip<=0;
             end
-            if (accepted && !write_cmd) rd_issue<=rd_issue+1'b1;
+            if (!forward_scan) forward_read_row<=0;
+            if (accepted && !write_cmd) begin
+                if (forward_scan && int'(rd_issue)+1==word_count) begin
+                    rd_issue<=0;
+                    forward_read_row<=forward_read_row+1'b1;
+                end else rd_issue<=rd_issue+1'b1;
+            end
             if (|raw_q_valid) begin
                 for (int b=0;b<24;b++) begin
                     if (raw_q_valid[b] && visible_lane[b]!=8'hff)
-                        pixels[fetch_slot][visible_lane[b]]<=raw_q_data[8*b+:8];
+                        pixels[pixel_slot][visible_lane[b]]<=raw_q_data[8*b+:8];
                 end
-                rd_take<=rd_take+1'b1;
+                if (!forward_scan) rd_take<=rd_take+1'b1;
             end
             if (i_load_valid) begin
                 for (int b=0;b<4;b++)
@@ -398,7 +421,15 @@ module sce255_raw_full_scan (
                         selected_row<=1;
                     end else state<=DP_ROW;
                 end
-                READ_ROW: if (fetch_done) begin
+                READ_ROW: if (forward_scan) begin
+                    if (raw_q_valid[0] && pixel_row==1 && int'(pixel_word)+1==word_count) begin
+                        row<=1;
+                        selected_row<=1;
+                        column<=0;
+                        old_left<=0;
+                        state<=DP_ROW;
+                    end
+                end else if (fetch_done) begin
                     rd_issue<=0;
                     rd_take<=0;
                     column<=0;
@@ -507,6 +538,7 @@ module sce255_raw_full_scan (
                     old_left<=0;
                     if (width==188)
                         state<=load_last ? DP_ROW : INGRESS_ROW;
+                    else if (stream_forward) state<=DP_ROW;
                     else if (fused_wb && fetch_done) begin
                         wr_word<=first_write_word;
                         wr_skip<=5'(first_changed%24);
@@ -529,15 +561,21 @@ module sce255_raw_full_scan (
                 $fatal(1, "invalid raw seam count %0d", i_seam_num);
             if (i_load_valid && !o_load_ready)
                 $fatal(1,"ingress replaced live upper pixels");
+            if (dp_valid && !map_writer_ready && stream_forward)
+                $fatal(1,"unaccepted streamed S3 row=%0d column=%0d",row,column);
             if (|raw_q_valid) begin
-                if (!(state==READ_ROW || (prefetch && row!=127)) || int'(rd_take)>=word_count)
-                    $fatal(1,"unexpected RAW Q row=%0d state=%0d",fetch_row,state);
+                if (!(forward_scan || state==READ_ROW || (prefetch && row!=127)) ||
+                    int'(pixel_word)>=word_count)
+                    $fatal(1,"unexpected RAW Q row=%0d state=%0d",pixel_row,state);
+                if (forward_scan && state==DP_ROW &&
+                    (int'(pixel_row)!=int'(row)+1 || 24*int'(pixel_word)!=int'(column)))
+                    $fatal(1,"wrong Q for streamed S3 row=%0d column=%0d",row,column);
                 for (int b=0;b<24;b++) begin
-                    if (raw_q_valid[b] !== (24*int'(rd_take)+b<int'(store_width)))
-                        $fatal(1,"partial RAW Q row=%0d word=%0d lane=%0d",fetch_row,rd_take,b);
-                    if (raw_q_valid[b] && raw_q_tag[10*b+:10] !== {fetch_row,rd_take[2:0]})
-                        $fatal(1,"stale RAW Q row=%0d word=%0d lane=%0d",fetch_row,rd_take,b);
-                    if (state==DP_ROW && raw_q_valid[b] && visible_lane[b]!=8'hff &&
+                    if (raw_q_valid[b] !== (24*int'(pixel_word)+b<int'(store_width)))
+                        $fatal(1,"partial RAW Q row=%0d word=%0d lane=%0d",pixel_row,pixel_word,b);
+                    if (raw_q_valid[b] && raw_q_tag[10*b+:10] !== {pixel_row,pixel_word})
+                        $fatal(1,"stale RAW Q row=%0d word=%0d lane=%0d",pixel_row,pixel_word,b);
+                    if (prefetch && state==DP_ROW && raw_q_valid[b] && visible_lane[b]!=8'hff &&
                         int'(visible_lane[b])>=int'(column))
                         $fatal(1,"WB prefetch replaced live upper pixels row=%0d lane=%0d",row,b);
                 end
