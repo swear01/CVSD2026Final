@@ -82,6 +82,7 @@ module sce255_compact63_write #(
     output logic [191:0]        o_w_data,
     input  logic [23:0]         i_w_grant,
     output logic                o_quiescent,
+    output logic                o_busy_next,   // SCE321: open || todo!=0 after this edge
     output logic                o_table_done,
     output logic [2:0]          o_done_band,
     output wire [8*LANES-1:0]   o_s3_tags,
@@ -258,6 +259,7 @@ module sce255_compact63_write #(
         for (int u=0;u<24;u++)
             if (o_w_valid[u] && i_w_grant[u]) after_grants[selected[u]]=1'b0;
         o_quiescent=!open && todo=='0;
+        o_busy_next=!i_rst && !i_cancel && ((work_open && !o_table_done) || after_grants!='0);
         o_done_band=work_band;
         o_table_done=work_open && (capture_group ? last_group :
                      int'(disclosed)==int'(table_width)-1) && after_grants=='0 && !i_cancel;

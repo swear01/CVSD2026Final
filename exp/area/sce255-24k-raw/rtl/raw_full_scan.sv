@@ -8,6 +8,11 @@ module sce255_raw_full_scan (
     input  logic [7:0]    i_load_x,
     input  logic [31:0]   i_load_data,
     output logic          o_load_ready,
+    // SCE321: o_load_ready one edge ahead, for a registered o_in_ready. _h: no load this
+    // cycle, same load position; _a: a load this cycle, next position i_acc_row/i_acc_x.
+    input  logic [6:0]    i_acc_row,
+    input  logic [7:0]    i_acc_x,
+    output logic          o_load_ready_next_h, o_load_ready_next_a,
     input  logic [23:0]  i_bank_ready,
     input  logic [23:0]  i_bank_rsp_valid,
     input  logic [191:0] i_bank_rsp_data,
@@ -221,6 +226,36 @@ module sce255_raw_full_scan (
     // An accepting DP group samples the old upper FFs before ingress
     // replaces them at that edge.
     assign load_last=i_load_valid && i_load_x==184;
+    // Next-edge o_load_ready under a hypothesis for this cycle's load (ll: it is the row's last word).
+    // Exact for the pass-1 transitions it covers, 0 (conservative) otherwise; free_upper_end is a lower
+    // bound for next cycle's: column only grows by 24 on dp_step inside one DP row.
+    // A DP row (re)starting at the next edge steps there iff compact63 is ready: in pass 1 without
+    // fused WB/skip/mirror that holds except on a terminal group (s3 row % 16 == 0), where compact63
+    // must also be idle after this edge.
+    logic map_busy_next;
+    function automatic logic dp_step_next(input logic [6:0] r);
+        return !fused_wb && !checkpoint_skip && !checkpoint_mirror && (r[3:0]!=0 || (r!=0 && !map_busy_next));
+    endfunction
+    function automatic logic load_ready_next(input logic [6:0] nr, input logic [7:0] nx, input logic ll);
+        if (checkpoint_restart) return 1'b0;
+        if (row_retire) return width==188 && row!=127 && (ll ?
+            row+1'b1!=127 && nr==row+2'd2 && int'(nx)+4<=int'(wb_seed_fire ? first_dp_x+8'(DP_LANES) : first_dp_x)+
+                                                       (dp_step_next(row+1'b1) ? DP_LANES : 0) :
+            nr==row+1'b1);
+        case (state)
+            IDLE: return !i_start;
+            INGRESS_ROW: return ll ? (row==0 ? nr==7'd1 :
+                width==188 && row!=127 && nr==row+1'b1 && int'(nx)+4<=(dp_step_next(row) ? DP_LANES : 0)) : nr==row;
+            DP_ROW: return !dp_row_done && width==188 && row!=127 && nr==row+1'b1 &&
+                           !(checkpoint_mirror && column==mirror_e) && int'(nx)+4<=free_upper_end;
+            default: return 1'b0;
+        endcase
+    endfunction
+    // always_comb (not assign): it is also sensitive to the module signals the function reads.
+    always_comb begin
+        o_load_ready_next_h=load_ready_next(i_load_row,i_load_x,1'b0);
+        o_load_ready_next_a=load_ready_next(i_acc_row,i_acc_x,i_load_x==184);
+    end
     assign o_load_ready=state==IDLE || (state==INGRESS_ROW && i_load_row==row) ||
         (state==DP_ROW && width==188 && row!=127 && i_load_row==row+1'b1 &&
          int'(i_load_x)+4<=free_upper_end);
@@ -580,7 +615,7 @@ module sce255_raw_full_scan (
         .i_s3_row(dp_row), .i_s3_x(dp_column+mk), .i_width(width+mk), .i_s3_dirs(dp_dirs),
         .i_skip(checkpoint_skip), .i_left_seed(checkpoint_prev_tag95), .i_anchor_x(best_x+mk), .o_bottom_ancestor(map_bottom_primed),
         .o_w_valid(map_w_valid), .o_w_addr(map_w_addr), .o_w_data(map_w_data), .i_w_grant(map_w_grant),
-        .o_quiescent(map_idle), .o_table_done(), .o_done_band(), .o_s3_tags(checkpoint_tags),
+        .o_quiescent(map_idle), .o_busy_next(map_busy_next), .o_table_done(), .o_done_band(), .o_s3_tags(checkpoint_tags),
         .o_prev_f96(checkpoint_last_f96), .i_wide_boundary(checkpoint_wide),
         .i_mirror(checkpoint_mirror), .i_mk(mirror_k), .i_mesel(mirror_esel), .i_mseed(mirror_seed),
         .i_mcount(mirror_count), .o_mhist(mirror_hist), .o_live32(mirror_live32), .i_s3_last(merge_last)
