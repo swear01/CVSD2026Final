@@ -2,7 +2,7 @@
 module sce255_g4_cap128_tb;
     logic clk=0, rst=1;
     always #5 clk=~clk;
-    logic begin_pass, last;
+    logic begin_pass, completed;
     logic [7:0] width;
     logic [71:0] anchors;
     logic [7:0] band_valid, row_valid, row_ready;
@@ -32,6 +32,7 @@ module sce255_g4_cap128_tb;
         if (rst || begin_pass) begin
             edge_no=0;
             rows=0;
+            completed=0;
         end else begin
             if ((row_valid & ~row_ready) != 0)
                 $fatal(1,"row refused serial=%0d edge=%0d mask=%h ready=%h",serial,edge_no,row_valid,row_ready);
@@ -50,8 +51,9 @@ module sce255_g4_cap128_tb;
                     $write("\n");
                 end
             end
-            if (done!==last) $fatal(1,"handoff mismatch serial=%0d edge=%0d",serial,edge_no);
             if (done) begin
+                if (completed) $fatal(1,"duplicate handoff serial=%0d",serial);
+                completed=1;
                 if (rows!=127) $fatal(1,"not all 127 rows committed");
                 $display("HANDOFF %0d %0d",serial,edge_no);
             end
@@ -66,7 +68,6 @@ module sce255_g4_cap128_tb;
     task automatic treat_fixture;
         sample_count=0;
         begin_pass=0;
-        last=0;
         width=0;
         band_valid=0;
         row_valid=0;
@@ -83,10 +84,18 @@ module sce255_g4_cap128_tb;
                             serial,opening,ending,w,band_valid,anchors,row_valid,depth,dirs);
             if (fields==9) begin
                 begin_pass=opening!=0;
-                last=ending!=0;
                 width=8'(w);
                 if (begin_pass) sample_count++;
                 @(negedge clk);
+                if (ending) begin
+                    band_valid=0;
+                    row_valid=0;
+                    // A fully serial schedule of 32 three-edge chunks can drain here.
+                    for (int wait_edges=0; !completed && wait_edges<96; wait_edges++)
+                        @(negedge clk);
+                    if (!completed) $fatal(1,"handoff timed out serial=%0d",serial);
+                    @(negedge clk);
+                end
             end else if (!$feof(fd)) $fatal(1,"malformed G4 stimulus");
         end
         if (sample_count!=64) $fatal(1,"wrong pass count");
