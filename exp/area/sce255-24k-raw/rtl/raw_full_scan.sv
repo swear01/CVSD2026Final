@@ -32,6 +32,9 @@ module sce255_raw_full_scan (
     logic [33:0] g4_row_hold, g4_row_data;
     logic [71:0] g4_anchors;
     logic        g4_row_valid, g4_row_ready, g4_done;
+    logic [7:0]  g4_band_row_valid, g4_band_row_ready;
+    logic [39:0] g4_band_row_depth;
+    logic [271:0] g4_band_row_dirs;
     logic [1:0]  g4_issue, g4_result_valid;
     logic [5:0]  g4_issue_band, g4_result_band, g4_result_count;
     logic [7:0]  g4_issue_chunk;
@@ -253,11 +256,19 @@ module sce255_raw_full_scan (
             end
     end
 
+    for (genvar b=0;b<8;b++) begin : G4_DEPOSIT
+        assign g4_band_row_valid[b]=g4_row_valid && band_index==3'(b);
+        assign g4_band_row_depth[5*b+:5]=5'(row-tile_lo);
+        assign g4_band_row_dirs[34*b+:34]=g4_row_data;
+    end
+    assign g4_row_ready=g4_band_row_ready[band_index];
+
     sce255_g4_trace g4 (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0),
         .i_begin(state==G4_START), .i_width(width), .i_anchors(g4_anchors),
-        .i_row_valid(g4_row_valid), .o_row_ready(g4_row_ready),
-        .i_row_band(band_index), .i_row_depth(5'(row-tile_lo)), .i_row_dirs(g4_row_data),
+        .i_band_valid({8{state==G4_START}}),
+        .i_row_valid(g4_band_row_valid), .o_row_ready(g4_band_row_ready),
+        .i_row_depth(g4_band_row_depth), .i_row_dirs(g4_band_row_dirs),
         .o_issue(g4_issue), .o_issue_band(g4_issue_band), .o_issue_chunk(g4_issue_chunk),
         .o_result_valid(g4_result_valid), .o_result_band(g4_result_band),
         .o_result_y(g4_result_y), .o_result_count(g4_result_count), .o_result_x(g4_result_x),

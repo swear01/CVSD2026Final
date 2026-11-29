@@ -50,17 +50,56 @@ package sce255_g4_geometry;
         return amount;
     endfunction
 
-    // A group's unused image-edge cells are free to take any legal
-    // codebook choice. Fully occupied groups must match all four trits.
+    // Rank one four-trit combination in U/L/R lexicographic order. For
+    // each suffix, predecessor R forbids an immediately following L.
+    // Unobserved image-edge cells take the first compatible legal choice.
+    function automatic logic [13:0] encode_group(
+        input logic [11:0] key,
+        input logic [7:0] trits,
+        input logic [3:0] care
+    );
+        logic [2:0] allowed [0:3], legal_mask [0:3];
+        logic [6:0] normal [0:4], after_r [0:4], rank;
+        logic common_ok [0:4], after_r_ok [0:4];
+        logic prior_r, next_u, next_l;
+        logic [1:0] selected;
+        normal[4]=1;
+        after_r[4]=1;
+        common_ok[4]=1;
+        after_r_ok[4]=1;
+        for (int j=3;j>=0;j--) begin
+            legal_mask[j]=key[3*j+:3];
+            allowed[j]=care[j] ? legal_mask[j] & (3'b001 << trits[2*j+:2]) : legal_mask[j];
+            after_r[j]=(legal_mask[j][0] ? normal[j+1] : 7'd0) +
+                       (legal_mask[j][2] ? after_r[j+1] : 7'd0);
+            normal[j]=after_r[j]+(legal_mask[j][1] ? normal[j+1] : 7'd0);
+            after_r_ok[j]=(allowed[j][0] && common_ok[j+1]) ||
+                          (allowed[j][2] && after_r_ok[j+1]);
+            common_ok[j]=after_r_ok[j] || (allowed[j][1] && common_ok[j+1]);
+        end
+        rank=0;
+        prior_r=0;
+        for (int j=0;j<4;j++) begin
+            next_u=allowed[j][0] && common_ok[j+1];
+            next_l=allowed[j][1] && !prior_r && common_ok[j+1];
+            selected=next_u ? 2'd0 : next_l ? 2'd1 : 2'd2;
+            if (selected!=0 && legal_mask[j][0]) rank+=normal[j+1];
+            if (selected==2 && legal_mask[j][1] && !prior_r) rank+=normal[j+1];
+            prior_r=selected==2;
+        end
+        return {common_ok[0],normal[0],rank[5:0]};
+    endfunction
+
     function automatic logic [34:0] encode_row(
         input int k, delta, depth, start_x, width,
         input logic [33:0] dirs
     );
-        int lo, hi, pos, code_at, count, x, rank;
-        logic [511:0] words;
+        int lo, hi, pos, code_at, x;
         logic [6:0] entries;
         logic [33:0] data;
-        logic [7:0] trits, mask, word_data;
+        logic [7:0] trits;
+        logic [3:0] care;
+        logic [5:0] rank;
         logic legal, found;
         lo=lower(k,delta,depth);
         hi=upper(k,delta,depth);
@@ -69,30 +108,20 @@ package sce255_g4_geometry;
         legal=1;
         for (int g=0;g<5;g++) begin
             if (lo+4*g<=hi) begin
-                {entries,words}=book(group_key(k,delta,depth,g));
-                count=int'(entries);
                 trits=0;
-                mask=0;
+                care=0;
                 for (int j=0;j<4;j++) begin
                     pos=lo+4*g+j;
                     x=start_x+pos;
                     if (pos<=hi && x>=0 && x<width) begin
                         trits[2*j+:2]=dirs[2*(4*g+j)+:2];
-                        mask[2*j+:2]=2'b11;
+                        care[j]=1'b1;
                     end
                 end
-                rank=0;
-                found=0;
-                for (int i=0;i<64;i++) begin
-                    word_data=words[8*i+:8];
-                    if (i<count && !found && (word_data&mask)==trits) begin
-                        rank=i;
-                        found=1;
-                    end
-                end
+                {found,entries,rank}=encode_group(group_key(k,delta,depth,g),trits,care);
                 legal &= found;
                 data |= 34'(rank)<<code_at;
-                code_at += code_size(count);
+                code_at += code_size(int'(entries));
             end
         end
         return {legal,data};
@@ -125,19 +154,19 @@ package sce255_g4_geometry;
     endfunction
 endpackage
 
-// Current producer contract is one complete row per edge. A full row enters
-// the direction plane at row_fire. A terminal row may bypass its plane into
-// the new issue on that edge. Results have exact L2/L3 accept edges.
+// Each band has an independent row-commit port. Endpoints are registered
+// only after disclosure; a terminal row may bypass into same-edge issue.
+// The two issue units return at L2 and L3.
 module sce255_g4_trace (
     input  logic         i_clk, i_rst, i_cancel,
     input  logic         i_begin,
     input  logic [7:0]   i_width,
     input  logic [71:0]  i_anchors,
-    input  logic         i_row_valid,
-    output logic         o_row_ready,
-    input  logic [2:0]   i_row_band,
-    input  logic [4:0]   i_row_depth,
-    input  logic [33:0]  i_row_dirs,
+    input  logic [7:0]   i_band_valid,
+    input  logic [7:0]   i_row_valid,
+    output logic [7:0]   o_row_ready,
+    input  logic [39:0]  i_row_depth,
+    input  logic [271:0] i_row_dirs,
     output logic [1:0]   o_issue,
     output logic [5:0]   o_issue_band,
     output logic [7:0]   o_issue_chunk,
@@ -168,15 +197,14 @@ module sce255_g4_trace (
     logic [7:0] next_x [0:7];
     logic [2:0] left [0:7];
     logic [15:0] now, term_edge [0:7], ready_edge [0:7];
-    logic [7:0] terminal, busy, done_mask;
+    logic [7:0] described, terminal, busy, done_mask;
     logic [7:0] ready_band, eff_done;
     logic [7:0] eff_x [0:7];
     logic [4:0] eff_depth [0:7];
     logic [15:0] eff_ready [0:7], eff_term [0:7];
-    logic row_fire, terminal_fire;
-    logic row_legal;
-    logic [33:0] encoded;
-    int row_base, capacity;
+    logic [7:0] row_fire, terminal_fire, row_legal;
+    logic [33:0] encoded [0:7];
+    int row_base [0:7], capacity [0:7];
     int choice [0:1];
     logic [31:0] windows [0:1];
     logic [7:0] steps [0:1];
@@ -185,24 +213,27 @@ module sce255_g4_trace (
     result_t l2_0, l2_1;
     result_t l3_0, l3_1, l3_2;
 
-    assign o_row_ready=active && !i_rst && !i_cancel &&
-                       int'(i_row_depth)==int'(last_row[i_row_band])+1 &&
-                       int'(i_row_depth)<=band_depth(int'(i_row_band));
-    assign row_fire=i_row_valid && o_row_ready;
-    assign terminal_fire=row_fire && int'(i_row_depth)==band_depth(int'(i_row_band));
     assign feedback[0]=l2_1;
     assign feedback[1]=l3_2;
     assign o_done=&eff_done && active && !i_rst && !i_cancel;
 
-    always_comb begin : encode
-        int b, k, d, y;
-        b=int'(i_row_band);
-        k=band_depth(b);
-        d=int'(anchor[b+1])-int'(anchor[b]);
-        y=int'(i_row_depth);
-        row_base=row_offset(k,y);
-        capacity=row_size(k,y);
-        {row_legal,encoded}=encode_row(k,d,y,int'(anchor[b]),int'(width),i_row_dirs);
+    for (genvar b=0;b<8;b++) begin : BAND_INPUT
+        localparam int K=b==7 ? 15 : 16;
+        wire [4:0] depth=i_row_depth[5*b+:5];
+        assign o_row_ready[b]=active && described[b] && !i_rst && !i_cancel &&
+                              depth==last_row[b]+5'd1 && depth<=5'(K);
+        assign row_fire[b]=i_row_valid[b] && o_row_ready[b];
+        assign terminal_fire[b]=row_fire[b] && depth==5'(K);
+        always_comb begin : encoder
+            int delta, y;
+            delta=int'(anchor[b+1])-int'(anchor[b]);
+            y=int'(depth);
+            row_base[b]=row_offset(K,y);
+            capacity[b]=row_size(K,y);
+            {row_legal[b],encoded[b]}=row_fire[b]
+                ? encode_row(K,delta,y,int'(anchor[b]),int'(width),i_row_dirs[34*b+:34])
+                : 35'b0;
+        end
     end
 
     function automatic logic [33:0] row_at(input int band, depth);
@@ -210,7 +241,7 @@ module sce255_g4_trace (
         logic [189:0] plane;
         row_base_at=row_offset(band_depth(band),depth);
         plane=band==7 ? 190'(plane15) : plane16[band];
-        if (row_fire && int'(i_row_band)==band && int'(i_row_depth)==depth) return encoded;
+        if (row_fire[band] && int'(i_row_depth[5*band+:5])==depth) return encoded[band];
         if (depth<1) return '0;
         return 34'(plane>>row_base_at);
     endfunction
@@ -224,12 +255,11 @@ module sce255_g4_trace (
             eff_term[j]=term_edge[j];
             eff_x[j]=next_x[j];
             eff_depth[j]=next_depth[j];
-        end
-        if (terminal_fire) begin
-            b=int'(i_row_band);
-            ready_band[b]=1;
-            eff_ready[b]=now;
-            eff_term[b]=now;
+            if (terminal_fire[j]) begin
+                ready_band[j]=1;
+                eff_ready[j]=now;
+                eff_term[j]=now;
+            end
         end
         for (int u=0;u<2;u++) begin
             if (feedback[u].valid) begin
@@ -314,6 +344,7 @@ module sce255_g4_trace (
             active<=i_begin && !i_rst && !i_cancel;
             width<=i_width;
             now<=0;
+            described<=i_begin && !i_rst && !i_cancel ? i_band_valid : 8'b0;
             terminal<=0;
             busy<=0;
             done_mask<=0;
@@ -323,10 +354,13 @@ module sce255_g4_trace (
             l3_1<='0;
             l3_2<='0;
             if (i_begin) begin
-                for (int j=0;j<9;j++) anchor[j]<=i_anchors[8*j+:8];
+                for (int j=0;j<9;j++) begin
+                    if ((j<8 && i_band_valid[j]) || (j>0 && i_band_valid[j-1]))
+                        anchor[j]<=i_anchors[8*j+:8];
+                end
                 for (int j=0;j<8;j++) begin
                     last_row[j]<=0;
-                    next_x[j]<=i_anchors[8*(j+1)+:8];
+                    if (i_band_valid[j]) next_x[j]<=i_anchors[8*(j+1)+:8];
                     next_depth[j]<=5'(band_depth(j));
                     left[j]<=3'd4;
                     ready_edge[j]<=0;
@@ -341,19 +375,27 @@ module sce255_g4_trace (
             l3_1<=l3_0;
             l3_2<=l3_1;
             done_mask<=eff_done;
-            if (row_fire) begin
-                last_row[i_row_band]<=i_row_depth;
-                for (int g=0;g<34;g++) begin
-                    if (g<capacity) begin
-                        if (i_row_band==7) plane15[row_base+g]<=encoded[g];
-                        else plane16[i_row_band][row_base+g]<=encoded[g];
+            described<=described|i_band_valid;
+            for (int j=0;j<9;j++) begin
+                if ((j<8 && i_band_valid[j]) || (j>0 && i_band_valid[j-1]))
+                    anchor[j]<=i_anchors[8*j+:8];
+            end
+            for (int b=0;b<8;b++) begin
+                if (i_band_valid[b] && !described[b]) next_x[b]<=i_anchors[8*(b+1)+:8];
+                if (row_fire[b]) begin
+                    last_row[b]<=i_row_depth[5*b+:5];
+                    for (int g=0;g<34;g++) begin
+                        if (g<capacity[b]) begin
+                            if (b==7) plane15[row_base[b]+g]<=encoded[b][g];
+                            else plane16[b][row_base[b]+g]<=encoded[b][g];
+                        end
                     end
                 end
-            end
-            if (terminal_fire) begin
-                terminal[i_row_band]<=1;
-                term_edge[i_row_band]<=now;
-                ready_edge[i_row_band]<=now;
+                if (terminal_fire[b]) begin
+                    terminal[b]<=1;
+                    term_edge[b]<=now;
+                    ready_edge[b]<=now;
+                end
             end
             for (int u=0;u<2;u++) begin
                 if (feedback[u].valid) begin
@@ -375,7 +417,9 @@ module sce255_g4_trace (
 
 `ifndef SYNTHESIS
     always @(posedge i_clk) begin
-        if (!i_rst && row_fire && !row_legal) $fatal(1,"G4 direction code absent");
+        if (!i_rst && |(row_fire & ~row_legal)) $fatal(1,"G4 direction code absent");
+        if (!i_rst && active && !i_begin && !i_cancel && |(described & i_band_valid))
+            $fatal(1,"G4 band described twice in a pass");
         if (!i_rst) for (int u=0;u<2;u++) begin
             if (o_result_valid[u] && left[feedback[u].band]==0 &&
                 feedback[u].prior_x!=anchor[feedback[u].band])
