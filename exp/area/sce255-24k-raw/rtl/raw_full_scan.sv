@@ -15,11 +15,12 @@ module sce255_raw_full_scan (
     output logic         o_done
 );
     typedef enum logic [3:0] {
-        IDLE, READ_ROW, DP_ROW, BOTTOM, COMPACT, WRITE_ROW, OUTPUT_ROW, DONE,
+        IDLE, READ_ROW, DP_ROW, BOTTOM, WRITE_ROW=5, OUTPUT_ROW, DONE,
         MAP_START=11, MAP_WAIT, G4_START, G4_WAIT
     } state_t;
-    typedef enum logic [1:0] { FORWARD, UPDATE, EMIT } row_job_t;
+    typedef enum logic [1:0] { FORWARD, EMIT=2 } row_job_t;
     localparam int DP_LANES=24;
+    import sce280_wb_layout::*;
     state_t state;
     row_job_t job;
 
@@ -54,7 +55,12 @@ module sce255_raw_full_scan (
     logic selected_row;
     logic [7:0] pixels [0:1][0:187];
     logic [15:0] costs [0:187];
-    logic [7:0] seams [0:127];
+    logic [4095:0] cuts;
+    logic [2:0] pending;
+    logic fused_wb, wb_active, wb_step, wb_row_done, dp_row_done, row_retire;
+    logic [7:0] store_width;
+    wire epoch_wb_retire=row_retire && fused_wb && row==127;
+    wire cut_retire=state==G4_WAIT && g4_done && cone_done;
 
     logic [3:0] rd_issue, rd_take, wr_word;
     logic [7:0] column;
@@ -68,10 +74,33 @@ module sce255_raw_full_scan (
     logic write_cmd, accepted;
     logic [15:0] dp_value [0:DP_LANES-1];
     logic [2*DP_LANES-1:0] dp_dirs;
-    logic [7:0] compact_byte [0:3];
     logic [15:0] left_next, min_value_next;
     logic [7:0] min_x_next;
-    integer word_count, emit_count, emit_next;
+    integer word_count, write_words, emit_count, emit_next;
+    wire [31:0] row_cuts=cuts[32*row+:32];
+    logic [7:0] visible_lane [0:23];
+
+    assign store_width=width+8'(pending);
+    assign fused_wb=job==FORWARD && pending==4;
+    assign wb_active=fused_wb && (state==DP_ROW || state==WRITE_ROW) && int'(wr_word)<write_words;
+    assign wb_step=wb_active && (accepted || (~|mask));
+    assign wb_row_done=int'(wr_word)>=write_words ||
+                       (wb_step && int'(wr_word)+1==write_words);
+    assign dp_row_done=state==DP_ROW && map_input_ready &&
+                       int'(column)+DP_LANES>=int'(width);
+    assign row_retire=(dp_row_done && (!fused_wb || wb_row_done)) ||
+                      (state==WRITE_ROW && wb_row_done);
+
+    for (genvar lane=0;lane<24;lane++)
+        assign visible_lane[lane]=visible_column(24*int'(rd_take)+lane,row_cuts,pending);
+
+    sce280_wb_epoch history (
+        .i_clk(i_clk), .i_rst(i_rst), .i_begin(i_start),
+        .i_commit_seam(cut_retire), .i_commit_wb(epoch_wb_retire),
+        .i_top_valid(state==MAP_WAIT && map_result && map_index==0), .i_top_x(map_answer),
+        .i_result_valid(g4_result_valid), .i_result_count(g4_result_count),
+        .i_result_y(g4_result_y), .i_result_x(g4_result_x), .o_pending(pending), .o_cuts(cuts)
+    );
 
 
     function automatic logic [7:0] abs_diff(input logic [7:0] a, b);
@@ -79,7 +108,8 @@ module sce255_raw_full_scan (
     endfunction
 
     always_comb begin
-        word_count = (int'(width) + 23) / 24;
+        word_count = (int'(store_width) + 23) / 24;
+        write_words = (int'(width) + 23) / 24;
         emit_count = 4 - int'(carry_size);
         emit_next = int'(column) + emit_count;
 
@@ -128,13 +158,10 @@ module sce255_raw_full_scan (
         end
         for (integer i = 0; i < 4; i++) begin
             x = int'(column) + i;
-            compact_byte[i] = 0;
             if (state == BOTTOM && x < int'(width) && costs[x] < min_value_next) begin
                 min_value_next = costs[x];
                 min_x_next = 8'(x);
             end
-            if (state == COMPACT && x < int'(width)-1)
-                compact_byte[i] = pixels[0][x + int'(x >= int'(seams[row]))];
         end
     end
 
@@ -150,25 +177,27 @@ module sce255_raw_full_scan (
         case (state)
             READ_ROW: begin
                 for (integer b = 0; b < 24; b++) begin
-                    if (rd_issue < word_count && b + 24*int'(rd_issue) < int'(width)) begin
+                    if (rd_issue < word_count && b + 24*int'(rd_issue) < int'(store_width)) begin
                         mask[b] = 1;
                         raw_addr[10*b+:10] = {row, rd_issue[2:0]};
                     end
                 end
             end
-            WRITE_ROW: begin
-                write_cmd = 1;
-                for (integer b = 0; b < 24; b++) begin
-                    p = b + 24*int'(wr_word);
-                    if (p < int'(width)-1) begin
-                        mask[b] = 1;
-                        raw_addr[10*b+:10] = {row, wr_word[2:0]};
-                        raw_data[8*b+:8] = pixels[0][p];
-                    end
-                end
-            end
             default: begin end
         endcase
+        // All old words of the immutable owner row have already returned.
+        // Write shifted columns only, from the same shortened row used by DP.
+        if (wb_active) begin
+            write_cmd=1;
+            for (int b=0;b<24;b++) begin
+                p=b+24*int'(wr_word);
+                if (p<int'(width) && p>=changed_from(row_cuts)) begin
+                    mask[b]=1;
+                    raw_addr[10*b+:10]={row,wr_word[2:0]};
+                    raw_data[8*b+:8]=pixels[selected_row][p];
+                end
+            end
+        end
         accepted = !i_rst && (|mask) && !(|(raw_p_valid & ~i_bank_ready));
         raw_valid = mask;
         raw_w = {24{write_cmd}};
@@ -240,7 +269,8 @@ module sce255_raw_full_scan (
 
     sce255_cap128_cone cap (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0), .i_begin(state==G4_START),
-        .i_width(width), .i_band_valid(band_disclosed), .i_anchors(g4_anchors),
+        .i_width(width), .i_pending(pending), .i_cuts(cuts),
+        .i_band_valid(band_disclosed), .i_anchors(g4_anchors),
         .o_r_valid(cone_r_valid), .o_r_addr(cone_r_addr), .i_r_grant(cone_r_grant),
         .i_q_valid(cone_q_valid), .i_q_addr(i_bank_rsp_tag), .i_q_data(i_bank_rsp_data),
         .o_row_valid(g4_band_row_valid), .i_row_ready(g4_band_row_ready),
@@ -295,13 +325,7 @@ module sce255_raw_full_scan (
             carry_size <= 0;
         end else begin
             band_disclosed<=0;
-            for (int u=0;u<2;u++) begin
-                if (g4_result_valid[u]) begin
-                    for (int i=0;i<4;i++)
-                        if (i<int'(g4_result_count[3*u+:3]))
-                            seams[int'(g4_result_y[7*u+:7])-i]<=g4_result_x[32*u+8*i+:8];
-                end
-            end
+            if (wb_step) wr_word<=wr_word+1'b1;
             case (state)
                 IDLE, DONE: begin
                     if (i_start) begin
@@ -312,6 +336,7 @@ module sce255_raw_full_scan (
                         rd_issue <= 0;
                         rd_take <= 0;
                         carry_size <= 0;
+                        wr_word <= 0;
                         job <= i_seam_num==0 ? EMIT : FORWARD;
                         state <= READ_ROW;
                     end
@@ -320,8 +345,8 @@ module sce255_raw_full_scan (
                     if (accepted) rd_issue <= rd_issue + 1'b1;
                     if (|raw_q_valid) begin
                         for (integer b = 0; b < 24; b++) begin
-                            if (raw_q_valid[b])
-                                pixels[selected_row][24*int'(rd_take)+b] <= raw_q_data[8*b+:8];
+                            if (raw_q_valid[b] && visible_lane[b]!=8'hff)
+                                pixels[selected_row][visible_lane[b]] <= raw_q_data[8*b+:8];
                         end
                         rd_take <= rd_take + 1'b1;
                         if (int'(rd_take)+1 == word_count) begin
@@ -332,11 +357,13 @@ module sce255_raw_full_scan (
                             case (job)
                                 FORWARD: begin
                                     if (row==0) begin
-                                        row <= row + 1'b1;
-                                        selected_row <= !selected_row;
+                                        if (fused_wb) state<=WRITE_ROW;
+                                        else begin
+                                            row <= row + 1'b1;
+                                            selected_row <= !selected_row;
+                                        end
                                     end else state <= DP_ROW;
                                 end
-                                UPDATE: state <= COMPACT;
                                 EMIT: state <= OUTPUT_ROW;
                                 default: state <= IDLE;
                             endcase
@@ -350,18 +377,7 @@ module sce255_raw_full_scan (
                     end
                     old_left<=left_next;
                     column<=column+8'(DP_LANES);
-                    if (int'(column)+DP_LANES>=int'(width)) begin
-                        if (row==127) begin
-                            column<=0;
-                            best_value<=16'hffff;
-                            best_x<=0;
-                            state<=BOTTOM;
-                        end else begin
-                            row<=row+1'b1;
-                            selected_row<=!selected_row;
-                            state<=READ_ROW;
-                        end
-                    end
+                    if (dp_row_done && !row_retire) state<=WRITE_ROW;
                 end
                 BOTTOM: begin
                     best_value <= min_value_next;
@@ -388,41 +404,19 @@ module sce255_raw_full_scan (
                         map_index<=map_index-1'b1;
                         state<=MAP_START;
                     end else begin
-                        seams[0]<=map_answer;
                         state<=G4_WAIT;
                     end
                 end
-                G4_WAIT: if (g4_done && cone_done) begin
+                G4_WAIT: if (cut_retire) begin
                     row<=0;
                     selected_row<=0;
-                    job<=UPDATE;
+                    wr_word<=0;
+                    width<=width-1'b1;
+                    remaining<=remaining-1'b1;
+                    job<=remaining==1 ? EMIT : FORWARD;
                     state<=READ_ROW;
                 end
-                COMPACT: begin
-                    for (integer i = 0; i < 4; i++) begin
-                        if (int'(column)+i < int'(width)-1)
-                            pixels[0][int'(column)+i] <= compact_byte[i];
-                    end
-                    column <= column + 8'd4;
-                    if (int'(column)+4 >= int'(width)-1) begin
-                        wr_word <= 0;
-                        state <= WRITE_ROW;
-                    end
-                end
-                WRITE_ROW: begin
-                    if (accepted) begin
-                        wr_word <= wr_word + 1'b1;
-                        if (24*(int'(wr_word)+1) >= int'(width)-1) begin
-                            row <= row + 1'b1;
-                            state <= READ_ROW;
-                            if (row == 127) begin
-                                width <= width - 1'b1;
-                                remaining <= remaining - 1'b1;
-                                job <= remaining == 1 ? EMIT : FORWARD;
-                            end
-                        end
-                    end
-                end
+                WRITE_ROW: begin end
                 OUTPUT_ROW: begin
                     if (o_out_valid) begin
                         column <= 8'(emit_next);
@@ -440,6 +434,19 @@ module sce255_raw_full_scan (
                 end
                 default: state <= IDLE;
             endcase
+            if (row_retire) begin
+                wr_word<=0;
+                if (row==127) begin
+                    column<=0;
+                    best_value<=16'hffff;
+                    best_x<=0;
+                    state<=BOTTOM;
+                end else begin
+                    row<=row+1'b1;
+                    selected_row<=!selected_row;
+                    state<=READ_ROW;
+                end
+            end
         end
     end
 
@@ -455,7 +462,7 @@ module sce255_raw_full_scan (
                 case (state)
                     READ_ROW: begin
                         for (integer b = 0; b < 24; b++) begin
-                            if (raw_q_valid[b] !== (24 * int'(rd_take) + b < int'(width)))
+                            if (raw_q_valid[b] !== (24 * int'(rd_take) + b < int'(store_width)))
                                 $fatal(1, "partial raw Q row=%0d word=%0d bank=%0d", row, rd_take, b);
                             if (raw_q_valid[b] && raw_q_tag[10*b+:10] !== {row, rd_take[2:0]})
                                 $fatal(1, "stale raw Q row=%0d word=%0d bank=%0d", row, rd_take, b);
