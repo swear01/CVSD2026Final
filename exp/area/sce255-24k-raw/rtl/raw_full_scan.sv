@@ -692,10 +692,17 @@ module sce255_raw_full_scan (
     end
 
     assign read_answer=read_answer_primed-mk;
+    // SCE319/SCE325: (read_answer-mk)+mk == o_ancestor and width+mk == epoch width when mirrored
+    // (mod 256), so drive the query without the sub/add chains (bit-identical).
+    wire [7:0] map_width_mk=checkpoint_mirror ? checkpoint_epoch_width : width;
+`ifndef SYNTHESIS
+    always_ff @(posedge i_clk) if (!i_rst && map_width_mk!=8'(width+mk))
+        $fatal(1, "SCE319 map_width_mk differs from width+mk");
+`endif
     sce255_compact63_query #(.CHAIN(1)) map_read (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(hint_miss),
         .i_query_valid(first_read || continue_read), .o_query_ready(map_query_ready),
-        .i_query_col((continue_read ? read_answer : first_read_x)+mk), .i_width(width+mk),
+        .i_query_col(continue_read ? read_answer_primed : 8'(first_read_x+mk)), .i_width(map_width_mk),
         .i_query_band(continue_read ? read_band-3'd1 : 3'd6),
         .i_rank_base(mk),
         .o_m_valid(map_r_valid), .o_m_addr(map_r_addr), .i_m_grant(map_r_grant),
