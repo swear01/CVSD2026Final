@@ -138,7 +138,6 @@ module sce255_compact63_write #(
     logic open, terminal_group, first_group, last_group, capture_group;
     logic work_open, work_skip, skip_table, work_wide, table_wide;
     int work_width, work_disclosed;
-    int selected [0:23];
 
     always_comb begin : group_inputs
         terminal_group=i_s3_row!=0 && i_s3_row[3:0]==0;
@@ -219,44 +218,71 @@ module sce255_compact63_write #(
     assign o_live32=i_mesel==2'd0 ? bitmap_with_group[32+:32] : i_mesel==2'd1 ? bitmap_with_group[80+:32] :
                                      bitmap_with_group[128+:32];
 
+    // SCE318: slot 63*band+k sits in bank residue r=(k-band)&7, so each key
+    // group g=k%8 owns one bank per band. Each group picks its own champion
+    // with the original (floor(deadline/LANES), k) priority, then the band
+    // rotates the eight champions onto banks 8..11/20..23.
+    function automatic int key_cut(input int k);
+        int cutoff;
+        cutoff = k<48 ? 8*(k+1) : 16*(min_value(22,(8*(k-48)+7)/5)+1);
+        return (cutoff+16)/2;
+    endfunction
+
+    logic       grp_valid [0:7];
+    logic [2:0] grp_j [0:7];
+    logic [7:0] grp_data [0:7];
+    logic [2:0] bank_g [0:7], grp_r [0:7];
+    logic       grp_grant [0:7];
+
     always_comb begin : write_ports
-        int score [0:23];
-        int b, slot, deadline, release_group;
+        int width_group, wsel;
+        logic width_due;
+        logic [3:0] score;
+        logic [8:0] slot;
+        // deadline = min(w-1, C[k]); deadline<=disclosed iff either term is,
+        // and floor(min(w-1,C)/LANES) = min(floor((w-1)/LANES), floor(C/LANES)).
+        width_due=work_width-1<=work_disclosed;
+        width_group=0;
+        for (int t=1;t<=255/LANES;t++)
+            if (work_width-1>=LANES*t) width_group=t;
         o_w_valid='0;
         o_w_addr='0;
         o_w_data='0;
-        for (int u=0;u<24;u++) begin
-            selected[u]=-1;
-            score[u]=1024;
-        end
-        if (!i_rst && !i_cancel) begin
-            for (int k=0;k<63;k++) begin
-                slot=map_slot(int'(work_band),k);
-                b=map_bank(slot);
-                deadline=release_column(k,work_width);
-                // Native C44 offers every due byte of one S3 group in
-                // wire-ID order. Distinct cutoffs within that group do not
-                // give a later prefix byte priority over an earlier bitmap.
-                release_group=deadline/LANES;
-                if (work_todo[k] && deadline<=work_disclosed && release_group<score[b]) begin
-                    selected[b]=k;
-                    score[b]=release_group;
-                end
-            end
-            for (int u=0;u<24;u++) begin
-                if (selected[u]>=0) begin
-                    o_w_valid[u]=1'b1;
-                    o_w_addr[10*u+:10]=map_addr(map_slot(int'(work_band),selected[u]));
-                    if (selected[u]<48)
-                        o_w_data[8*u+:8]=bitmap_with_group[8*selected[u]+:8];
-                    else
-                        o_w_data[8*u+:8]=8'(prefix_bits >> (8*(selected[u]-48)));
-                end
-            end
-        end
         after_grants=work_todo;
-        for (int u=0;u<24;u++)
-            if (o_w_valid[u] && i_w_grant[u]) after_grants[selected[u]]=1'b0;
+        for (int g=0;g<8;g++) begin
+            grp_valid[g]=1'b0;
+            grp_j[g]='0;
+            grp_data[g]='0;
+            score=4'd15;
+            for (int j=0;j<8;j++) begin
+                if (8*j+g<63) begin
+                    if (!i_rst && !i_cancel && work_todo[8*j+g] && (width_due || key_cut(8*j+g)<=work_disclosed) &&
+                        4'(min_value(width_group,key_cut(8*j+g)/LANES))<score) begin
+                        grp_valid[g]=1'b1;
+                        grp_j[g]=3'(j);
+                        score=4'(min_value(width_group,key_cut(8*j+g)/LANES));
+                        grp_data[g]=8*j+g<48 ? bitmap_with_group[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
+                    end
+                end
+            end
+        end
+        for (int r=0;r<8;r++) begin
+            bank_g[r]=3'(r)+work_band;
+            wsel=r<4 ? 8+r : 16+r;
+            slot=9'(63*int'(work_band))+9'(bank_g[r])+9'(8*int'(grp_j[bank_g[r]]));
+            if (grp_valid[bank_g[r]]) begin
+                o_w_valid[wsel]=1'b1;
+                o_w_addr[10*wsel+:10]={slot[8:3],r<4 ? 4'd15 : 4'd7};
+                o_w_data[8*wsel+:8]=grp_data[bank_g[r]];
+            end
+        end
+        // Inverse rotation: group g faces bank residue (g-band)&7.
+        for (int g=0;g<8;g++) begin
+            grp_r[g]=3'(g)-work_band;
+            grp_grant[g]=grp_valid[g] && i_w_grant[grp_r[g]<4 ? 8+grp_r[g] : 16+grp_r[g]];
+            for (int j=0;j<8;j++)
+                if (8*j+g<63 && grp_grant[g] && grp_j[g]==3'(j)) after_grants[8*j+g]=1'b0;
+        end
         o_quiescent=!open && todo=='0;
         o_done_band=work_band;
         o_table_done=work_open && (capture_group ? last_group :
