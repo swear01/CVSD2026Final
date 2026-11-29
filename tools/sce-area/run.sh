@@ -16,7 +16,9 @@ Example from the tools checkout:
         -- bash tools/sce-area/run.sh /path/to/source-tree top banks
 
 sce-run.sh seals input SHA-256s and modules/<part>/{area.rpt,references.rpt,
-dc.log,status.log,pgid.txt}. Area reports describe isolated partitions.
+dc.log,status.log,pgid.txt,watch.log}. On a license or DesignWare
+failure, look for FAILFAST.txt at the evidence root. Area reports
+describe isolated partitions.
 The banks report contains the 24 SRAM macros. The G4 report includes
 both lookahead instances. Clock and area results are diagnostic.
 EOF
@@ -32,8 +34,10 @@ if (($# == 0)); then
 fi
 
 flow=$(cd -- "$(dirname -- "$0")" && pwd)
+watch="$flow/../sce-run/dc-watch.sh"
 : "${SCE_WORK:?run through tools/sce-run/sce-run.sh}"
 : "${SCE_EVID:?run through tools/sce-run/sce-run.sh}"
+evidence=$(realpath -- "$SCE_EVID")
 source_tree=$(realpath -- "$1")
 shift
 if (($# == 0)); then set -- top banks raw history map_write map_read cap g4; fi
@@ -59,7 +63,7 @@ printf 'source_tree=%s\n' "$source_tree" > "$SCE_WORK/source.txt"
 if [[ -e $source_tree/.git ]]; then
     git -C "$source_tree" rev-parse HEAD >> "$SCE_WORK/source.txt"
 fi
-sha256sum "$flow"/{generate.py,map.tcl,run.sh} "$sdc" "$rtl"/* \
+sha256sum "$flow"/{generate.py,map.tcl,run.sh} "$watch" "$sdc" "$rtl"/* \
     "$STD_DB" "$SRAM_1K_DB" "$SRAM_8K_DB" > "$SCE_WORK/inputs.sha256"
 modules="$SCE_WORK/modules"
 python3 -B "$flow/generate.py" "$rtl" "$modules" "$@"
@@ -77,10 +81,24 @@ run_part() (
     interrupted=0
     setsid --wait bash -c 'printf "%s\n" "$$" > pgid.txt; exec dc_shell -f map.tcl' > dc.log 2>&1 &
     launch_pid=$!
-    rc=0
-    wait "$launch_pid" || rc=$?
-    ((interrupted == 0)) || rc=$interrupted
+    while [[ ! -s pgid.txt ]] && kill -0 "$launch_pid" 2>/dev/null; do
+        ((interrupted == 0)) || break
+        sleep 0.05
+    done
+    if [[ ! -s pgid.txt ]]; then
+        kill -TERM "$launch_pid" 2>/dev/null || true
+        wait "$launch_pid" 2>/dev/null || true
+        printf 'DC launcher did not provide a process group ID\n' >> status.log
+        exit 1
+    fi
     pgid=$(cat pgid.txt)
+    bash "$watch" dc.log "$pgid" "$evidence" > watch.log 2>&1 &
+    watch_pid=$!
+    rc=0
+    if ((interrupted == 0)); then
+        wait "$launch_pid" || rc=$?
+    fi
+    ((interrupted == 0)) || rc=$interrupted
     count_members() {
         ps -eo pgid= | awk -v g="$pgid" '$1==g{n++} END{print n+0}'
     }
@@ -98,9 +116,14 @@ run_part() (
         wait "$launch_pid" 2>/dev/null || true
         members=$(count_members)
     fi
-    printf 'dc_exit=%s pgid=%s members=%s\n' "$rc" "$pgid" "$members" >> status.log
+    if ((members > 0)); then
+        kill -TERM "$watch_pid" 2>/dev/null || true
+    fi
+    watch_rc=0
+    wait "$watch_pid" || watch_rc=$?
+    printf 'dc_exit=%s pgid=%s members=%s\nwatch_exit=%s\n' "$rc" "$pgid" "$members" "$watch_rc" >> status.log
     date -Is >> status.log
-    ((rc == 0 && members == 0)) || exit 1
+    ((rc == 0 && members == 0 && watch_rc == 0)) || exit 1
     [[ -s area.rpt && -s references.rpt ]]
     grep -q "^SCE290_MAPPED $1 " dc.log
 )
