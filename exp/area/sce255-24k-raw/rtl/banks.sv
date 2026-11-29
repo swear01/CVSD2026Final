@@ -1,5 +1,7 @@
 // A command accepted at edge t launches on the macro at t+1.
 // Read Q and its association are registered and available after edge t+2.
+// Every caller tags a request with its own address, so the launch stage
+// keeps one copy: the returned tag is the launched address.
 module sce255_banks #(
     parameter integer TAG_W = 1
 ) (
@@ -26,7 +28,6 @@ module sce255_banks #(
             reg launch_write;
             reg [9:0] launch_addr;
             reg [7:0] launch_data;
-            reg [TAG_W-1:0] launch_tag;
             reg read_wait;
             reg [TAG_W-1:0] read_tag;
             wire [7:0] macro_q;
@@ -55,15 +56,19 @@ module sce255_banks #(
                     launch_write <= i_req_write[bank];
                     launch_addr <= i_req_addr[bank*10 +: 10];
                     launch_data <= i_req_data[bank*8 +: 8];
-                    launch_tag <= i_req_tag[bank*TAG_W +: TAG_W];
                 end
                 if (!i_rst && launch_valid && !launch_write)
-                    read_tag <= launch_tag;
+                    read_tag <= TAG_W'(launch_addr);
                 if (!i_rst && read_wait) begin
                     o_rsp_data[bank*8 +: 8] <= macro_q;
                     o_rsp_tag[bank*TAG_W +: TAG_W] <= read_tag;
                 end
             end
+`ifndef SYNTHESIS
+            always @(posedge i_clk)
+                if (!i_rst && accept && i_req_tag[bank*TAG_W +: TAG_W] !== TAG_W'(i_req_addr[bank*10 +: 10]))
+                    $fatal(1,"bank %0d request tag differs from its address",bank);
+`endif
         end
     endgenerate
 endmodule

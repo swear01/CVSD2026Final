@@ -9,7 +9,7 @@ module sce255_cap128_cone #(
     input  logic          i_clk, i_rst, i_cancel, i_begin,
     input  logic [7:0]    i_width,
     input  logic [2:0]    i_pending,
-    input  logic [4095:0] i_cuts,
+    input  logic [sce280_wb_layout::HIST_W-1:0] i_cuts,
     input  logic [7:0]    i_band_valid,
     input  logic [71:0]   i_anchors,
     output logic [23:0]   o_r_valid,
@@ -220,9 +220,12 @@ module sce255_cap128_cone #(
         end
     end
 
+    // Index every ring slot by a constant: slot s holds depth+n with
+    // n=(s-depth)%WINDOW. Constant indices keep this block free of latches.
     always_comb begin : read_window
         int b, k, a, delta, d, y, slot;
         logic [31:0] cuts;
+        logic [4*HIST_BAND-1:0] history;
         a=0;
         delta=0;
         y=0;
@@ -230,16 +233,17 @@ module sce255_cap128_cone #(
         for (int c=0;c<CONTEXTS;c++) begin
             b=int'(band[c]);
             k=band_depth(b);
+            history=band_history(i_cuts,b);
             for (int n=0;n<WINDOW;n++) begin
-                d=int'(depth[c])+n;
-                slot=d%WINDOW;
+                slot=n;
+                d=int'(depth[c])+(n-int'(depth[c])%WINDOW+WINDOW)%WINDOW;
                 needed[c][slot]='0;
                 for (int j=0;j<PIXELS;j++) reads[c][slot][j]='0;
                 if (active[c] && d<=k) begin
                     a=int'(i_anchors[8*b+:8]);
                     delta=int'(i_anchors[8*(b+1)+:8])-a;
                     y=16*b+d;
-                    cuts=i_cuts[32*y+:32];
+                    cuts=band_cuts(history,d);
                     for (int j=0;j<PIXELS;j++) begin
                         reads[c][slot][j]=pixel_at(k,a,delta,d,y,j,int'(width),cuts);
                         needed[c][slot][j]=reads[c][slot][j].valid;

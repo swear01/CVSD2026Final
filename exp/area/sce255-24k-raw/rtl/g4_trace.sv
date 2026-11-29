@@ -175,6 +175,7 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
     output logic [13:0]  o_result_y,
     output logic [5:0]   o_result_count,
     output logic [63:0]  o_result_x,
+    output logic [15:0]  o_result_prior,
     output logic        o_done,
     output logic        o_y112_valid,
     output logic [7:0]  o_y112_x,
@@ -370,6 +371,7 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
             o_result_y[7*u+:7]={feedback[u].band,4'b0}+7'(feedback[u].depth);
             o_result_count[3*u+:3]=feedback[u].count;
             o_result_x[32*u+:32]=feedback[u].coords;
+            o_result_prior[8*u+:8]=feedback[u].prior_x;
         end
     end
 

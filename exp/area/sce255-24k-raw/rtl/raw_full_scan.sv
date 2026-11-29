@@ -49,6 +49,7 @@ module sce255_raw_full_scan (
     logic [7:0]  g4_issue_chunk;
     logic [13:0] g4_result_y;
     logic [63:0] g4_result_x;
+    logic [15:0] g4_result_prior;
     logic [23:0] read_valid, read_p_valid, raw_q_valid, raw_p_valid;
     logic [23:0] wb_valid, wb_p_grant, wb_grant, wb_pending;
     logic [239:0] raw_q_tag, raw_p_addr;
@@ -66,7 +67,7 @@ module sce255_raw_full_scan (
     logic selected_row;
     logic [7:0] pixels [0:1][0:187];
     logic [15:0] costs [0:187];
-    logic [4095:0] cuts;
+    logic [HIST_W-1:0] cuts;
     logic [2:0] pending;
     logic fused_wb, wb_active, wb_row_done, dp_row_done, row_retire;
     logic [7:0] store_width;
@@ -155,7 +156,7 @@ module sce255_raw_full_scan (
     assign prefetch=state==OUTPUT_ROW || (fused_wb && (state==DP_ROW || state==WRITE_ROW));
     assign fetch_row=prefetch ? row+1'b1 : row;
     assign fetch_slot=prefetch ? !selected_row : selected_row;
-    assign fetch_cuts=cuts[32*pixel_row+:32];
+    assign fetch_cuts=row_cuts_of(cuts,pixel_row);
     assign free_upper_end=int'(column)+(dp_step ? DP_LANES : 0);
     assign fetch_allowed=forward_scan ? stream_can_issue : state==READ_ROW || (prefetch && row!=127 &&
         (state!=DP_ROW || dp_row_done || 24*(int'(rd_issue)+1)<=free_upper_end));
@@ -210,7 +211,7 @@ module sce255_raw_full_scan (
         .i_commit_seam(cut_retire), .i_commit_wb(epoch_wb_retire),
         .i_top_valid(state==MAP_WAIT && map_result && map_index==0), .i_top_x(map_answer),
         .i_result_valid(g4_result_valid), .i_result_count(g4_result_count),
-        .i_result_y(g4_result_y), .i_result_x(g4_result_x), .o_pending(pending), .o_cuts(cuts)
+        .i_result_y(g4_result_y), .i_result_band(g4_result_band), .i_result_x(g4_result_x), .i_result_prior(g4_result_prior), .o_pending(pending), .o_cuts(cuts)
     );
 
 
@@ -523,7 +524,7 @@ module sce255_raw_full_scan (
         .i_row_depth(g4_band_row_depth), .i_row_dirs(g4_band_row_dirs),
         .o_issue(g4_issue), .o_issue_band(g4_issue_band), .o_issue_chunk(g4_issue_chunk),
         .o_result_valid(g4_result_valid), .o_result_band(g4_result_band),
-        .o_result_y(g4_result_y), .o_result_count(g4_result_count), .o_result_x(g4_result_x),
+        .o_result_y(g4_result_y), .o_result_count(g4_result_count), .o_result_x(g4_result_x), .o_result_prior(g4_result_prior),
         .o_y112_valid(g4_y112_valid), .o_y112_x(g4_y112_x), .o_done(g4_done)
     );
 
