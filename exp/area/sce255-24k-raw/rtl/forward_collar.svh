@@ -44,7 +44,9 @@ for (genvar y=0;y<128;y++) begin : G_COLLAR_ROW
         assign collar_write[ID]=collar_restore || (fire && dp_column==(tap==0 ? 8'd0 : checkpoint_boundary-8'd24)) ||
                                 m_rec || m_bit || m_row0;
         assign collar_data[8*ID+:8]=collar_restore ? collar_parked[8*ID+:8] :
-                                    (m_rec || m_bit || m_row0) ? m_data : pixels[source_slot][x];
+                                    (m_rec || m_bit || m_row0) ? m_data :
+                                    tap==0 ? pixels[source_slot][0] :
+                                    checkpoint_wide ? pixels[source_slot][117+tap] : pixels[source_slot][93+tap];
     end
 end
 for (genvar x=0;x<92;x++) begin : G_COLLAR_PARK
@@ -72,6 +74,13 @@ end
 assign mirror_right_min={1'b0,mirror_rec_src[8*128+:7],mirror_rec_src[0+:8],mirror_rec_src[8*256+:8]-mirror_k};
 // A mirror table keeps the epoch's bytes q' in [2E-16, 2E+16): its right-side bits are those at
 // or above E + tag(16(b+1), E); the live left bits (frontier staging, pixels[1][4+8b+j]) are ORed in.
+wire [7:0] mirror_live_px [0:7][0:3];
+for (genvar b=0;b<8;b++) begin : G_MIRROR_LIVE
+    for (genvar j=0;j<4;j++) begin : G_J
+        if (b<7) assign mirror_live_px[b][j]=pixels[1][4+8*b+j];
+        else assign mirror_live_px[b][j]=8'd0;
+    end
+end
 function automatic logic [7:0] mirror_patch(input logic [7:0] raw, input int k, input logic [2:0] band_id);
     logic [7:0] fixed_byte, live;
     int j, qoff;
@@ -80,7 +89,7 @@ function automatic logic [7:0] mirror_patch(input logic [7:0] raw, input int k, 
         j=k-(int'(mirror_e)/4-2);
         if (band_id<7 && j>=0 && j<4) begin
             qoff=int'(mirror_rec_src[8*(256+16*(int'(band_id)+1))+2+:6]);
-            live=pixels[1][4+8*int'(band_id)+j];
+            live=mirror_live_px[band_id][j[1:0]];
             for (int bit_no=0;bit_no<8;bit_no++)
                 fixed_byte[bit_no]=(raw[bit_no] && 8*j+bit_no>=qoff) || live[bit_no];
         end

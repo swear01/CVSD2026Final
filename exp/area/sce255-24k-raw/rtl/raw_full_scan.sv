@@ -69,6 +69,26 @@ module sce255_raw_full_scan (
     logic selected_row;
     logic [7:0] pixels [0:1][0:187];
     logic [15:0] costs [0:187];
+    // SCE319: word views. Every live scan index is word*24+lane with a fixed lane,
+    // so reads select among 8 words (16 with the slot) instead of 188/376 entries.
+    function automatic logic [2:0] word_of(input logic [7:0] x); // floor(x/24), exact
+        return 3'(x[7:3]/5'd3);
+    endfunction
+    wire [7:0]  pw [0:1][0:7][0:23];
+    wire [15:0] cw [0:7][0:23];
+    for (genvar w=0;w<8;w++) begin : G_WORD_VIEW
+        for (genvar l=0;l<24;l++) begin : G_LANE
+            if (24*w+l<188) begin
+                assign pw[0][w][l]=pixels[0][24*w+l];
+                assign pw[1][w][l]=pixels[1][24*w+l];
+                assign cw[w][l]=costs[24*w+l];
+            end else begin
+                assign pw[0][w][l]=8'd0;
+                assign pw[1][w][l]=8'd0;
+                assign cw[w][l]=16'd0;
+            end
+        end
+    end
     logic [HIST_W-1:0] cuts;
     logic [2:0] pending;
     logic fused_wb, wb_active, wb_row_done, dp_row_done, row_retire;
@@ -204,7 +224,9 @@ module sce255_raw_full_scan (
     assign read_word=wb_ahead_read ? first_read_word[2:0] : rd_issue[2:0];
     logic [2:0] lane_word [0:23];
     assign first_changed=changed_from(fetch_cuts);
-    assign first_write_word=first_changed>=int'(width) ? 4'(write_words) : 4'(first_changed/24);
+    wire [7:0] first_changed8=8'(first_changed); // a cut column, < 188
+    wire [4:0] first_changed_lane=5'(first_changed8-8'(24*int'(word_of(first_changed8))));
+    assign first_write_word=first_changed>=int'(width) ? 4'(write_words) : {1'b0,word_of(first_changed8)};
     // At depth one every U cost is zero and a side adds a nonnegative
     // cost. U wins equal costs. The published top cut therefore also
     // gives the current cut at row 1, before its G4 packet retires.
@@ -212,6 +234,14 @@ module sce255_raw_full_scan (
     always_comb begin
         pixel_cuts=fetch_cuts;
         if (bt_prefetch_q) pixel_cuts[8*pending[1:0]+:8]=anchors[0];
+    end
+    wire [2:0] q_word [0:23], q_shift [0:23];
+    wire [23:0] q_hit;
+    for (genvar lane=0;lane<24;lane++) begin : G_Q_LANE
+        assign q_word[lane]=tagged_raw_q ? raw_q_tag[10*lane+:3] : pixel_word;
+        wire [7:0] stored=8'(24*int'(q_word[lane])+lane);
+        assign q_shift[lane]=stored[2:0]-visible_lane[lane][2:0]; // stored-visible <= 4
+        assign q_hit[lane]=raw_q_valid[lane] && visible_lane[lane]!=8'hff;
     end
     for (genvar lane=0;lane<24;lane++)
         assign visible_lane[lane]=visible_column(24*int'(tagged_raw_q ?
@@ -435,6 +465,28 @@ module sce255_raw_full_scan (
 
     `include "forward_collar.svh"
 
+    // dp_column is a multiple of 24 whenever dp_valid (asserted below), so lane i reads
+    // word dp_word lane i, its neighbours, and the edge lanes of words dp_word-1/+1.
+    wire [2:0] dp_word=word_of(dp_column);
+    wire [2:0] dp_word_lo=dp_word-3'd1, dp_word_hi=dp_word+3'd1;
+    wire [7:0]  dp_up [0:23], dp_lraw [0:23], dp_rraw [0:23];
+    wire [15:0] dp_c0 [0:23], dp_c1 [0:23];
+    wire [7:0]  dp_wrap_left=pixels[dp_slot][width-1'b1];
+    wire [7:0]  dp_pixel0=dp_slot ? pixels[1][0] : pixels[0][0];
+    for (genvar i=0;i<24;i++) begin : G_DP_TAP
+        assign dp_up[i]=pw[!dp_slot][dp_word][i];
+        if (i==0) assign dp_lraw[i]=pw[dp_slot][dp_word_lo][23];
+        else assign dp_lraw[i]=pw[dp_slot][dp_word][i-1];
+        if (i==23) begin
+            assign dp_rraw[i]=pw[dp_slot][dp_word_hi][0];
+            assign dp_c1[i]=cw[dp_word_hi][0];
+        end else begin
+            assign dp_rraw[i]=pw[dp_slot][dp_word][i+1];
+            assign dp_c1[i]=cw[dp_word][i+1];
+        end
+        assign dp_c0[i]=cw[dp_word][i];
+    end
+
     always_comb begin : data_path
         integer x, upper, right, left, old, side, best;
         logic [1:0] direction;
@@ -447,21 +499,21 @@ module sce255_raw_full_scan (
             if (dp_valid && checkpoint_mirror && x==int'(mirror_l)) begin
                 // Epoch column E: its own L candidate is the only input that changed.
                 // Keep M(y,E) in costs[L] as the next row's R neighbour of L-1.
-                upper = int'(pixels[!dp_slot][x]);
-                left = int'(pixels[dp_slot][x-1]);
-                right = int'(pixels[dp_slot][x+1]);
+                upper = int'(dp_up[i]);
+                left = int'(dp_lraw[i]);
+                right = int'(dp_rraw[i]);
                 mirror_lpost[i] = 17'(int'(left_next) + int'(abs_diff(8'(upper), 8'(left))) +
                                       int'(abs_diff(8'(right), 8'(left))));
                 dp_value[i] = {1'b0,mirror_ck_m};
             end else if (dp_valid && x<int'(width) && (!checkpoint_mirror || x<int'(mirror_l))) begin
-                old = previous_cost(x);
-                upper = int'(pixels[!dp_slot][x]);
+                old = dp_row==1 ? 0 : int'(dp_c0[i]);
+                upper = int'(dp_up[i]);
                 left = checkpoint_skip && x==int'(checkpoint_boundary) ? int'(collar_left) :
                        x==0 && wb_seed_valid && wb_wrap_return ?
                        int'(raw_q_data[8*wb_wrap_lane+:8]) :
-                       int'(pixels[dp_slot][x==0 ? int'(width)-1 : x-1]);
+                       x==0 ? int'(dp_wrap_left) : int'(dp_lraw[i]);
                 right = checkpoint_skip && x+1==int'(width) ? int'(collar_wrap) :
-                        int'(pixels[dp_slot][x+1==int'(width) ? 0 : x+1]);
+                        x+1==int'(width) ? int'(dp_pixel0) : int'(dp_rraw[i]);
                 best = old;
                 direction = 0;
                 if (x != 0) begin
@@ -472,7 +524,7 @@ module sce255_raw_full_scan (
                     end
                 end
                 if (x+1 < int'(width)) begin
-                    side = previous_cost(x+1) +
+                    side = (dp_row==1 ? 0 : int'(dp_c1[i])) +
                            int'(abs_diff(8'(upper), 8'(right)));
                     if (side < best) begin
                         best = side;
@@ -497,7 +549,7 @@ module sce255_raw_full_scan (
         assign read_valid[lane]=(wb_ahead_read || (fetch_allowed && int'(rd_issue)<word_count)) &&
                                 lane+24*int'(lane_word[lane])<int'(store_width);
         assign wb_valid[lane]=wb_active && (24*int'(wb_word[lane])+lane)<int'(width);
-        assign wb_data[8*lane+:8]=wb_valid[lane] ? pixels[selected_row][x] : 8'd0;
+        assign wb_data[8*lane+:8]=wb_valid[lane] ? pw[selected_row][wb_word[lane][2:0]][lane] : 8'd0;
         assign wb_pending[lane]=wb_valid[lane] &&
                                (!wb_grant[lane] || (24*int'(wb_word[lane])+lane+24)<int'(width));
     end
@@ -682,6 +734,18 @@ module sce255_raw_full_scan (
         .o_y112_valid(g4_y112_valid), .o_y112_x(g4_y112_x), .o_done(g4_done)
     );
 
+    // Egress window: bytes column..column+6 lie in words column/24 and lanes 0..5 of the next.
+    wire [2:0] out_word=word_of(column);
+    wire [4:0] out_off=5'(column-8'(24*int'(out_word)));
+    wire [2:0] out_word_hi=out_word+3'd1;
+    wire [7:0] out_cat [0:29];
+    logic [7:0] out_win [0:6];
+    for (genvar l=0;l<30;l++) begin : G_OUT_CAT
+        if (l<24) assign out_cat[l]=pw[selected_row][out_word][l];
+        else assign out_cat[l]=pw[selected_row][out_word_hi][l-24];
+    end
+    always_comb for (int j=0;j<7;j++) out_win[j]=out_cat[int'(out_off)+j];
+
     always_comb begin : output_order
         o_done = state == DONE;
         o_out_valid = !i_rst && state == OUTPUT_ROW && emit_next <= int'(width);
@@ -691,7 +755,7 @@ module sce255_raw_full_scan (
                 if (i < int'(carry_size))
                     o_out_data[31-i*8-:8] = carry[i];
                 else
-                    o_out_data[31-i*8-:8] = pixels[selected_row][int'(column)+i-int'(carry_size)];
+                    o_out_data[31-i*8-:8] = out_win[i-int'(carry_size)];
             end
         end
     end
@@ -721,7 +785,7 @@ module sce255_raw_full_scan (
             for (int b=0;b<24;b++) begin
                 if ((state==READ_ROW && fetch_done && fused_wb) ||
                     (row_retire && fused_wb && row!=127 && fetch_done)) begin
-                    wb_word[b]<=first_write_word+4'(first_changed<int'(width) && b<first_changed%24);
+                    wb_word[b]<=first_write_word+4'(first_changed<int'(width) && b<int'(first_changed_lane));
                 end else if (wb_grant[b]) wb_word[b]<=wb_word[b]+1'b1;
             end
             // At bottom handoff these right-side costs and row FFs are
@@ -749,15 +813,23 @@ module sce255_raw_full_scan (
                 else rd_issue<=rd_issue+1'b1;
             end
             if ((|raw_q_valid) && retry_drain==0) begin
-                for (int b=0;b<24;b++) begin
-                    if (raw_q_valid[b] && visible_lane[b]!=8'hff)
-                        pixels[pixel_slot][visible_lane[b]]<=raw_q_data[8*b+:8];
+                // Lane b lands at x = stored - d, d in 0..4: x's sources are lanes x%24+d.
+                for (int x=0;x<188;x++) begin
+                    for (int b=0;b<24;b++) begin
+                        if ((b-x%24+24)%24<=4) begin
+                            if (q_hit[b] && int'(q_shift[b])==(b-x%24+24)%24 &&
+                                int'(q_word[b])==x/24+(x%24+(b-x%24+24)%24>=24 ? 1 : 0))
+                                pixels[pixel_slot][x]<=raw_q_data[8*b+:8];
+                        end
+                    end
                 end
                 if (!tagged_raw_q) rd_take<=rd_take+1'b1;
             end
             if (i_load_valid) begin
-                for (int b=0;b<4;b++)
-                    pixels[i_load_row[0]][int'(i_load_x)+b]<=i_load_data[31-8*b-:8];
+                // i_load_x is 24*word+4*quad (SCE.sv): byte x comes from quad x/4, byte x%4.
+                for (int x=0;x<188;x++)
+                    if (int'(i_load_x[7:2])==x/4)
+                        pixels[i_load_row[0]][x]<=i_load_data[31-8*(x%4)-:8];
             end
             if (checkpoint_skip_g4 && checkpoint_depth==0 && checkpoint_band<7) begin
                 for (int n=0;n<28;n++) begin
@@ -772,9 +844,9 @@ module sce255_raw_full_scan (
                     {best_value,best_x}<=bottom_min_next;
                     if (checkpoint_full_g3) bottom_left_x<=bottom_min_next[6:0];
                 end
-                for (int i=0;i<DP_LANES;i++) begin
-                    if (int'(dp_column)+i<int'(width) && (!checkpoint_mirror || int'(dp_column)+i<=int'(mirror_l)))
-                        costs[int'(dp_column)+i]<=dp_value[i];
+                for (int x=0;x<188;x++) begin
+                    if (int'(dp_word)==x/24 && x<int'(width) && (!checkpoint_mirror || x<=int'(mirror_l)))
+                        costs[x]<=dp_value[x%24];
                 end
                 old_left<=left_next;
                 if (wb_seed_fire) wb_seed_done<=1;
@@ -893,7 +965,7 @@ module sce255_raw_full_scan (
                         if (emit_next + 4 > int'(width)) begin
                             for (integer i = 0; i < 3; i++) begin
                                 if (emit_next+i < int'(width))
-                                    carry[i] <= pixels[selected_row][emit_next+i];
+                                    carry[i] <= out_win[4-int'(carry_size)+i];
                             end
                             carry_size <= 2'(int'(width)-emit_next);
                             if (row==127) state<=DONE;
@@ -962,6 +1034,16 @@ module sce255_raw_full_scan (
                 $fatal(1,"ingress replaced live upper pixels");
             if (read_accepted && forward_scan && checkpoint_mirror && rd_issue==0 && forward_read_row==0)
                 $display("K309P width=%0d pend=%0d k=%0d split=%0d merge=%0d",width,pending,mirror_k,mirror_split,mirror_merge);
+            if (dp_valid && dp_column%24!=0)
+                $fatal(1,"SCE319 unaligned DP column=%0d",dp_column);
+            if (i_load_valid && i_load_x[1:0]!=0)
+                $fatal(1,"SCE319 unaligned load x=%0d",i_load_x);
+            if (first_changed<0 || first_changed>255)
+                $fatal(1,"SCE319 first_changed=%0d",first_changed);
+            for (int b=0;b<24;b++)
+                if (raw_q_valid[b] && retry_drain==0 && visible_lane[b]!=8'hff &&
+                    !(24*int'(q_word[b])+b-int'(visible_lane[b]) inside {[0:4]}))
+                    $fatal(1,"SCE319 lane %0d shift stored=%0d visible=%0d",b,24*int'(q_word[b])+b,visible_lane[b]);
             if (wb_seed_fire)
                 $display("Z287D %0d %0d %0d %0d",188-int'(width),dp_row,state,wb_wrap_return);
             if (wb_ahead_read && read_accepted)
