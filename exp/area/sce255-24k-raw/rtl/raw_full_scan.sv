@@ -40,7 +40,7 @@ module sce255_raw_full_scan (
     logic [23:0] cone_r_valid, cone_r_grant, cone_q_valid, map_q_valid;
     logic [239:0] cone_r_addr;
     logic [23:0] cone_r_ready;
-    logic [6:0] cone_reserved;
+    logic [9:0] cone_reserved;
     logic [4:0] cone_cells;
     logic [7:0]  g4_band_row_valid, g4_band_row_ready;
     logic [39:0] g4_band_row_depth;
@@ -326,10 +326,12 @@ module sce255_raw_full_scan (
         .o_quiescent(map_idle), .o_table_done(), .o_done_band()
     );
 
-    sce255_compact63_query map_read (
+    wire map_next=state==MAP_WAIT && map_result && map_index!=0;
+    sce255_compact63_query #(.CHAIN(1)) map_read (
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0),
-        .i_query_valid(state==MAP_START && map_idle), .o_query_ready(map_query_ready),
-        .i_query_col(map_column), .i_width(width), .i_query_band(map_index),
+        .i_query_valid((state==MAP_START && map_idle) || map_next), .o_query_ready(map_query_ready),
+        .i_query_col(map_next ? map_answer : map_column), .i_width(width),
+        .i_query_band(map_next ? map_index-3'd1 : map_index),
         .o_m_valid(map_r_valid), .o_m_addr(map_r_addr), .i_m_grant(map_r_grant),
         .i_q_valid(map_q_valid),
         .i_q_addr(i_bank_rsp_tag), .i_q_data(i_bank_rsp_data),
@@ -510,7 +512,6 @@ module sce255_raw_full_scan (
                     if (map_index!=0) begin
                         map_column<=map_answer;
                         map_index<=map_index-1'b1;
-                        state<=MAP_START;
                     end else begin
                         state<=G4_WAIT;
                     end

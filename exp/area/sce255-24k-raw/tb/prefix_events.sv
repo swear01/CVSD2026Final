@@ -11,7 +11,7 @@ module sce255_prefix_events (
     input wire [191:0] map_w_data,
     input wire map_input_ready, map_result,
     input wire [23:0] cone_r_grant, cone_q_valid,
-    input wire [6:0] cone_reserved,
+    input wire [9:0] cone_reserved,
     input wire [4:0] cone_cells,
     input wire cone_phase, cone_done, g4_done,
     input wire [1:0] g4_issue, g4_result_valid,
@@ -31,7 +31,9 @@ module sce255_prefix_events (
                 if (map_w_grant[b])
                     $display("K16W %0d %0d %0d %0d %0d",width,cycle,b,map_w_addr[10*b+:10],map_w_data[8*b+:8]);
                 if (map_r_grant[b])
-                    $display("K16R %0d %0d %0d %0d %0d",width,cycle,map_index,b,map_r_addr[10*b+:10]);
+                    $display("K16R %0d %0d %0d %0d %0d",width,cycle,
+                             state==12 && map_result ? map_index-3'd1 : map_index,
+                             b,map_r_addr[10*b+:10]);
             end
             if (state==12 && map_result)
                 $display("K16A %0d %0d %0d %0d",width,map_index,map_column,map_answer);
@@ -57,5 +59,6 @@ endmodule
 
 bind sce255_raw_full_scan sce255_prefix_events prefix_events (
     .row(map_write.i_s3_row), .column(map_write.i_s3_x),
-    .map_input_ready(map_write.i_s3_valid && map_write.o_s3_ready), .*
+    .map_input_ready(map_write.i_s3_valid && map_write.o_s3_ready),
+    .cone_reserved(10'(cone_reserved)), .*
 );
