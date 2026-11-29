@@ -85,11 +85,20 @@ module sce255_compact63_write #(
     output logic                o_table_done,
     output logic [2:0]          o_done_band,
     output wire [8*LANES-1:0]   o_s3_tags,
-    output wire [7:0]           o_prev_f96
+    output wire [7:0]           o_prev_f96,
+    input  wire                 i_wide_boundary
 );
     import sce255_compact63_layout::*;
     logic [7:0] history [0:187];
-    assign o_prev_f96=history[96];
+    // An omitted selector preserves the B96 standalone writer interface.
+    logic wide_boundary;
+    always_comb begin
+        case (i_wide_boundary)
+            1'b1: wide_boundary=1;
+            default: wide_boundary=0;
+        endcase
+    end
+    assign o_prev_f96=wide_boundary ? history[120] : history[96];
     logic [7:0] old_left;
     logic [7:0] tag_next [0:LANES-1];
     for (genvar lane=0;lane<LANES;lane++) assign o_s3_tags[8*lane+:8]=tag_next[lane];
@@ -99,13 +108,13 @@ module sce255_compact63_write #(
     logic [7:0] table_width, disclosed;
     logic [2:0] band, work_band;
     logic open, terminal_group, first_group, last_group, capture_group;
-    logic work_open, work_skip, skip_table;
+    logic work_open, work_skip, skip_table, work_wide, table_wide;
     int work_width, work_disclosed;
     int selected [0:23];
 
     always_comb begin : group_inputs
         terminal_group=i_s3_row!=0 && i_s3_row[3:0]==0;
-        first_group=int'(i_s3_x)==(i_skip ? 96 : 0);
+        first_group=int'(i_s3_x)==(i_skip ? (wide_boundary ? 120 : 96) : 0);
         last_group=int'(i_s3_x)+LANES>=int'(i_width);
         o_s3_ready=!i_rst && !i_cancel && !(terminal_group && first_group && (open || todo!='0));
         capture_group=i_s3_valid && o_s3_ready && terminal_group;
@@ -140,6 +149,7 @@ module sce255_compact63_write #(
         work_band=band;
         work_disclosed=int'(disclosed);
         work_skip=skip_table;
+        work_wide=table_wide;
         work_open=open;
         if (capture_group) begin
             max_disc=min_value(int'(i_width)-1,int'(i_s3_x)+LANES-1);
@@ -149,17 +159,18 @@ module sce255_compact63_write #(
                 work_width=int'(i_width);
                 work_band=i_s3_row[6:4]-3'd1;
                 work_skip=i_skip;
+                work_wide=wide_boundary;
                 work_open=1'b1;
                 for (int k=0;k<63;k++)
                     work_todo[k]=in_width(k,work_width) && (!i_skip ||
-                                 (k>=26 && k<48) || k>=56);
+                                 (k>=(work_wide ? 32 : 26) && k<48) || k>=(work_wide ? 58 : 56));
             end
             for (int lane=0;lane<LANES;lane++) begin
                 p0=int'(i_s3_x)+lane+int'(tag_next[lane]);
                 if (int'(i_s3_x)+lane<int'(i_width)) bitmap_with_group[p0]=1'b1;
             end
         end
-        count=work_skip ? 96 : 0;
+        count=work_skip ? (work_wide ? 120 : 96) : 0;
         prefix_bits='0;
         for (int p=0;p<24;p++) begin
             if (p!=0)
@@ -221,6 +232,7 @@ module sce255_compact63_write #(
             table_width<=0;
             disclosed<=0;
             skip_table<=1'b0;
+            table_wide<=1'b0;
         end else begin
             todo<=after_grants;
             if (i_s3_valid && o_s3_ready && i_s3_row!=0) begin
@@ -234,6 +246,7 @@ module sce255_compact63_write #(
                 disclosed<=8'(work_disclosed);
                 band<=work_band;
                 skip_table<=work_skip;
+                table_wide<=work_wide;
                 bitmap<=bitmap_with_group;
             end
             open<=work_open && !o_table_done;

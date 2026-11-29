@@ -1,5 +1,5 @@
-// A certified skip removes no pixel in the left 98 columns. Thus the
-// previous complete scan is the immutable source of logical x0,94,95.
+// A certified skip keeps the FULL source's logical columns 0, B-2 and
+// B-1 intact. The same 384 byte slots serve either prefix length.
 wire [3071:0] collar_live, collar_parked, collar_data;
 wire [383:0] collar_write;
 wire collar_restore=cut_retire && next_skip;
@@ -10,9 +10,9 @@ for (genvar y=0;y<128;y++) begin : G_COLLAR_ROW
     wire fire=collar_full && dp_row==SOURCE_ROW;
     for (genvar tap=0;tap<3;tap++) begin : G_TAP
         localparam int ID=128*tap+y;
-        localparam int X=tap==0 ? 0 : tap==1 ? 94 : 95;
-        assign collar_write[ID]=collar_restore || (fire && dp_column==(tap==0 ? 0 : 72));
-        assign collar_data[8*ID+:8]=collar_restore ? collar_parked[8*ID+:8] : pixels[source_slot][X];
+        wire [7:0] x=tap==0 ? 8'd0 : checkpoint_boundary-8'(3-tap);
+        assign collar_write[ID]=collar_restore || (fire && dp_column==(tap==0 ? 8'd0 : checkpoint_boundary-8'd24));
+        assign collar_data[8*ID+:8]=collar_restore ? collar_parked[8*ID+:8] : pixels[source_slot][x];
     end
 end
 for (genvar x=0;x<92;x++) begin : G_COLLAR_PARK

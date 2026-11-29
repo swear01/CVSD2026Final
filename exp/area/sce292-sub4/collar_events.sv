@@ -61,7 +61,7 @@ module sce292_collar_events;
                 $display("K292REST %0d %0d %0768h",old_width,e,`U292.collar_live);
             end
             if (`U292.checkpoint_skip && `U292.dp_valid &&
-                (`U292.dp_column==96 || int'(`U292.dp_column)+24>=int'(`U292.width)))
+                (`U292.dp_column==`U292.checkpoint_boundary || int'(`U292.dp_column)+24>=int'(`U292.width)))
                 $display("K292USE %0d %0d %0d %0d %0d %02h %02h %02h %02h",
                     `U292.width,e,`U292.dp_row,`U292.dp_column,`U292.checkpoint_epoch_width,
                     `U292.collar_wrap,`U292.collar_guard_left,`U292.collar_left,`U292.collar_upper);
