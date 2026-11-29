@@ -139,6 +139,28 @@ module sce255_compact63_write #(
     logic work_open, work_skip, skip_table, work_wide, table_wide;
     int work_width, work_disclosed;
 
+    // SCE318 window: an accepted group starts at x = 24*win_m + win_f with
+    // win_f = mirror ? i_mk : 0 (mk <= 3). Every per-lane history access of
+    // the group falls in history[x .. x+24] = win[0..24]: an 8:1 word select
+    // of 28 entries, then a 4:1 fine shift.
+    logic [1:0] win_f;
+    logic [2:0] win_m;
+    logic [7:0] word_win [0:27];
+    logic [7:0] win [0:24];
+    logic       lane_ok [0:LANES-1];
+    always_comb begin : window
+        logic [7:0] xb;
+        win_f=mirror ? i_mk[1:0] : 2'd0;
+        xb=i_s3_x-8'(win_f);
+        win_m='0;
+        for (int t=1;t<8;t++) if (xb>=8'(24*t)) win_m=3'(t);
+        for (int j=0;j<28;j++) begin
+            word_win[j]='0;
+            for (int t=0;t<8;t++) if (win_m==3'(t) && 24*t+j<188) word_win[j]=history[24*t+j];
+        end
+        for (int i=0;i<25;i++) win[i]=word_win[i+int'(win_f)];
+    end
+
     always_comb begin : group_inputs
         terminal_group=i_s3_row!=0 && i_s3_row[3:0]==0;
         first_group=int'(i_s3_x)==(i_skip ? (wide_boundary ? 120 : 96) : mirror ? int'(i_mk) : 0);
@@ -152,24 +174,49 @@ module sce255_compact63_write #(
             x=int'(i_s3_x)+lane;
             direction=i_s3_dirs[2*lane+:2];
             tag_next[lane]='0;
-            if (x<int'(i_width) && (!mirror || x<int'(i_me))) begin
+            lane_ok[lane]=x<int'(i_width) && (!mirror || x<int'(i_me));
+            if (lane_ok[lane]) begin
                 if (i_s3_row[3:0]==1)
                     tag_next[lane]=8'(x+(direction==1 ? -1 : direction==2 ? 1 : 0));
                 else if (direction==1) begin
                     if (first_group && lane==0)
                         tag_next[lane]=i_left_seed;
                     else
-                        tag_next[lane]=lane==0 ? old_left : history[x-1];
+                        tag_next[lane]=lane==0 ? old_left : win[lane==0 ? 0 : lane-1];
                 end else if (direction==2)
-                    tag_next[lane]=mirror && x==int'(i_me)-1 ? i_mseed : history[x+1];
+                    tag_next[lane]=mirror && x==int'(i_me)-1 ? i_mseed : win[lane+1];
                 else
-                    tag_next[lane]=history[x];
+                    tag_next[lane]=win[lane];
             end
         end
     end
 
+    // SCE318 window scatter: lane l of a group at x sets bit x+l+tag = 2x+2l+d,
+    // d=tag-(x+l) in [TAG_LO,TAG_HI]. The OR of the lanes is a window that lands
+    // at 2x+TAG_LO = 48*win_m + 2*win_f + TAG_LO.
+    localparam int TAG_LO=-16, TAG_HI=16;
+    localparam int GW=2*(LANES-1)+TAG_HI-TAG_LO+1;
+    logic [GW-1:0] group_win;
+    logic [GW+5:0] group_fine;
+    logic [383:0]  group_bits;
+    always_comb begin : scatter
+        logic [8:0] d;
+        group_win='0;
+        for (int lane=0;lane<LANES;lane++) begin
+            d=9'(tag_next[lane])-9'(i_s3_x)-9'(lane);
+            for (int v=TAG_LO;v<=TAG_HI;v++)
+                if (lane_ok[lane] && d==9'(v)) group_win[2*lane+v-TAG_LO]=1'b1;
+        end
+        group_fine=(GW+6)'(group_win)<<(2*win_f);
+        group_bits='0;
+        for (int b=0;b<384;b++)
+            for (int t=0;t<8;t++)
+                if (b-48*t-TAG_LO>=0 && b-48*t-TAG_LO<GW+6 && win_m==3'(t)) group_bits[b]=group_fine[b-48*t-TAG_LO];
+    end
+
     always_comb begin : table_data
-        int count, p0, max_disc;
+        int max_disc;
+        logic [4:0] cnt;
         bitmap_with_group=bitmap;
         work_todo=todo;
         work_width=int'(table_width);
@@ -193,13 +240,11 @@ module sce255_compact63_write #(
                                  (k<int'(i_me)/4-2 || (k>=48 && k<=48+(5*(int'(i_me)/8-1)+4)/8)) :
                                  (!i_skip || (k>=(work_wide ? 32 : 26) && k<48) || k>=(work_wide ? 58 : 56)));
             end
-            for (int lane=0;lane<LANES;lane++) begin
-                p0=int'(i_s3_x)+lane+int'(tag_next[lane]);
-                if (int'(i_s3_x)+lane<int'(i_width) && (!mirror || int'(i_s3_x)+lane<int'(i_me)))
-                    bitmap_with_group[p0]=1'b1;
-            end
+            bitmap_with_group|=group_bits;
         end
-        count=work_skip ? (work_wide ? 120 : 96) : mirror ? int'(i_mk) : 0;
+        // Only the low five bits of each prefix count are kept, so the running
+        // count is carried modulo 32.
+        cnt=work_skip ? (work_wide ? 5'(120) : 5'(96)) : mirror ? 5'(i_mk) : 5'd0;
         prefix_bits='0;
         for (int p=0;p<24;p++) begin
             if (p!=0) begin
@@ -208,10 +253,10 @@ module sce255_compact63_write #(
                 if (mirror && (p==4 || p==7 || p==10) && p==int'(i_me)/8+1)
                     prefix_bits[5*(p-1)+:5]=i_mcount[10*int'(work_band)+5+:5];
                 else
-                    prefix_bits[5*(p-1)+:5]=5'(count-min_value(p*8,work_width)+8+
-                        (mirror && (p==3 || p==6 || p==9) && p==int'(i_me)/8 ? int'(i_mcount[10*int'(work_band)+:5]) : 0));
+                    prefix_bits[5*(p-1)+:5]=cnt-5'(min_value(p*8,work_width))+5'd8+
+                        (mirror && (p==3 || p==6 || p==9) && p==int'(i_me)/8 ? i_mcount[10*int'(work_band)+:5] : 5'd0);
             end
-            for (int u=0;u<16;u++) count += int'(bitmap_with_group[16*p+u]);
+            cnt+=5'($countones(bitmap_with_group[16*p+:16]));
         end
     end
 
@@ -289,6 +334,25 @@ module sce255_compact63_write #(
                      int'(disclosed)==int'(table_width)-1) && after_grants=='0 && !i_cancel;
     end
 
+    // Lanes rotated by win_f onto word positions, and the old-left pick
+    // min(W-1,x+23)-x (an accepted group always has x<W).
+    logic [7:0] rot_tag [0:26];
+    logic       rot_ok [0:26];
+    logic [4:0] left_pick;
+    always_comb begin : write_align
+        for (int i=0;i<27;i++) begin
+            rot_tag[i]='0;
+            rot_ok[i]=1'b0;
+            for (int f=0;f<4;f++)
+                if (win_f==2'(f) && i-f>=0 && i-f<LANES) begin
+                    rot_tag[i]=tag_next[i-f];
+                    rot_ok[i]=lane_ok[i-f];
+                end
+        end
+        left_pick=5'(LANES-1);
+        for (int l=0;l<LANES-1;l++) if (int'(i_width)-1==int'(i_s3_x)+l) left_pick=5'(l);
+    end
+
     always_ff @(posedge i_clk) begin
         if (i_rst || i_cancel) begin
             bitmap<='0;
@@ -302,10 +366,17 @@ module sce255_compact63_write #(
         end else begin
             todo<=after_grants;
             if (i_s3_valid && o_s3_ready && i_s3_row!=0) begin
-                old_left<=history[min_value(int'(i_width)-1,int'(i_s3_x)+LANES-1)];
-                for (int lane=0;lane<LANES;lane++)
-                    if (int'(i_s3_x)+lane<int'(i_width) && (!mirror || int'(i_s3_x)+lane<int'(i_me)))
-                        history[int'(i_s3_x)+lane]<=tag_next[lane];
+                old_left<=win[left_pick];
+                // Entry 24w+j takes lane j-win_f of a group in word w, or (j<3)
+                // lane j+24-win_f of a group in word w-1.
+                for (int w=0;w<8;w++)
+                    for (int j=0;j<24;j++)
+                        if (24*w+j<188) begin
+                            if (win_m==3'(w) && rot_ok[j])
+                                history[24*w+j]<=rot_tag[j];
+                            else if (j<3 && w>0 && win_m==3'(w-1) && rot_ok[24+j])
+                                history[24*w+j]<=rot_tag[24+j];
+                        end
             end
             if (capture_group) begin
                 table_width<=8'(work_width);
@@ -323,6 +394,33 @@ module sce255_compact63_write #(
     always @(posedge i_clk)
         if (!i_rst && !i_cancel && (i_w_grant & ~o_w_valid)!='0)
             $fatal(1,"compact63 unsolicited W grant");
+    // SCE318 window bounds, checked on every accepted group: start x=24m+mk' with
+    // mk'=mirror?mk:0 and x<W; each live lane's tag within +-16 of its column
+    // (so bit 2x+2l+d of the 384-bit map stays in the window and in range).
+    // A mirror pass with mk>3 is vetoed upstream (mirror_bad_dp) at its row-1
+    // check group; row 1 neither reads history nor captures the map, and the
+    // FULL retry rewrites row 1. So mk>3 is legal only in row 1 before a cancel.
+    logic sce318_bad_k;
+    always @(posedge i_clk) begin
+        if (i_rst || i_cancel) sce318_bad_k<=1'b0;
+        else if (i_s3_valid && o_s3_ready) begin
+            if (mirror && i_mk>8'd3) begin
+                sce318_bad_k<=1'b1;
+                if (i_s3_row!=7'd1)
+                    $fatal(1,"compact63 SCE318 window: mirror mk=%0d beyond row 1 (row=%0d)",i_mk,i_s3_row);
+            end else if (sce318_bad_k)
+                $fatal(1,"compact63 SCE318 window: group after an unvetoed mk>3 mirror row");
+            if (i_s3_x<(mirror ? i_mk : 8'd0) || (i_s3_x-(mirror ? i_mk : 8'd0))%8'd24!=0)
+                $fatal(1,"compact63 SCE318 window: x=%0d mk=%0d mirror=%0d",i_s3_x,i_mk,mirror);
+            if (i_s3_x>=i_width)
+                $fatal(1,"compact63 SCE318 window: x=%0d >= width=%0d",i_s3_x,i_width);
+            for (int lane=0;lane<LANES;lane++)
+                if (lane_ok[lane] && (int'(tag_next[lane])-(int'(i_s3_x)+lane)<TAG_LO ||
+                                      int'(tag_next[lane])-(int'(i_s3_x)+lane)>TAG_HI ||
+                                      int'(i_s3_x)+lane+int'(tag_next[lane])>383))
+                    $fatal(1,"compact63 SCE318 window: x=%0d lane=%0d tag=%0d",i_s3_x,lane,tag_next[lane]);
+        end
+    end
 `endif
 endmodule
 
