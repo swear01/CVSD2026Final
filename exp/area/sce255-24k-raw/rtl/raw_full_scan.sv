@@ -182,12 +182,13 @@ module sce255_raw_full_scan (
     assign wb_wrap_lane=5'(int'(wb_wrap_stored)%24);
     assign wb_wrap_return=rd_take==4'(wb_wrap_word) && raw_q_valid[wb_wrap_lane] &&
         raw_q_tag[10*wb_wrap_lane+:10]=={fetch_row,wb_wrap_word};
-    assign wb_seed_valid=fused_wb && !wb_seed_done && rd_take>=2 &&
+    // SCE307: a WB-skip seed starts at x=B (words B/24, B/24+1); its wrap is the collar.
+    assign wb_seed_valid=fused_wb && !wb_seed_done && rd_take>=first_read_word+4'd2 &&
         ((state==READ_ROW && row!=0) || (state==WRITE_ROW && row!=127 && wb_row_done)) &&
-        (rd_take>4'(wb_wrap_word) || wb_wrap_return);
+        (checkpoint_skip || rd_take>4'(wb_wrap_word) || wb_wrap_return);
     assign wb_seed_fire=wb_seed_valid && map_writer_ready;
     assign dp_row=wb_seed_valid ? fetch_row : row;
-    assign dp_column=wb_seed_valid ? 8'd0 : column;
+    assign dp_column=wb_seed_valid ? first_dp_x : column;
     assign dp_slot=wb_seed_valid ? fetch_slot : selected_row;
 
     // This slot's first upper prefix is dead. Previous W is drained in
@@ -195,7 +196,7 @@ module sce255_raw_full_scan (
     // ordered Q flight therefore lands after the row-slot handoff.
     assign wb_ahead_read=fused_wb && state==READ_ROW && row!=127 &&
                          (wb_seed_done || wb_seed_fire) && int'(rd_issue)==word_count;
-    assign read_word=wb_ahead_read ? 3'd0 : rd_issue[2:0];
+    assign read_word=wb_ahead_read ? first_read_word[2:0] : rd_issue[2:0];
     assign first_changed=changed_from(fetch_cuts);
     assign first_write_word=first_changed>=int'(width) ? 4'(write_words) : 4'(first_changed/24);
     // At depth one every U cost is zero and a side adds a nonnegative
@@ -286,7 +287,15 @@ module sce255_raw_full_scan (
         mirror_bad_wrap=checkpoint_mirror && forward_scan && retry_drain==0 && raw_q_valid[0] &&
                         pixel_word==0 && pixel_row!=0 && pn!=pe;
     end
-    assign checkpoint_restart=checkpoint_bad || mirror_bad_dp || mirror_bad_wrap;
+    wire checkpoint_fail=checkpoint_bad || mirror_bad_dp || mirror_bad_wrap;
+    // SCE307: a failed fused WB-skip cannot rewind (rows < y are compacted). It salvages:
+    // the WB finishes on the skip geometry, commits, then the usual restart runs a B96 FULL.
+    // The restart fires on the edge after the commit (pending 4 -> 0), from flops only:
+    // the WB commit itself depends on the writer's ready, which the restart cancels.
+    logic wb_salvage, pend_lo96, pend_lo120;
+    wire salvage_begin=checkpoint_fail && fused_wb && !wb_salvage;
+    wire salvage_end=wb_salvage && !fused_wb;
+    assign checkpoint_restart=(checkpoint_fail && !fused_wb) || salvage_end;
     wire query_seed_valid=map_seed_ready || g4_y112_valid;
     wire [7:0] query_x=(map_index==6 && g4_y112_valid) ? g4_y112_x : map_column;
     typedef struct packed {
@@ -328,7 +337,11 @@ module sce255_raw_full_scan (
                      !seam_m_unsafe && !mirror_rb.m_unsafe && next_streams;
     // The existing FULL epoch authorizes a skip only when every retired
     // row preserves its entire prefix, both halo pixels, and the wrap end.
-    wire next_skip=remaining>1 && pending<3 && checkpoint_full_valid && !epoch_mirror &&
+    // SCE307: the fused WB pass may also skip when this cut was itself an accepted skip
+    // ("proven") and every pending cut kept x >= B+2, so stored words >= B/24 are logical >= B.
+    wire wb_skip_proven=checkpoint_skip;
+    wire wb_skip_ok=pending==3 && wb_skip_proven && !(checkpoint_wide ? pend_lo120 : pend_lo96);
+    wire next_skip=remaining>1 && (pending<3 || wb_skip_ok) && checkpoint_full_valid && !epoch_mirror &&
                    !seam_unsafe && !unsafe_result;
     always @(posedge i_clk) begin
         if (i_rst || i_start) begin
@@ -342,7 +355,16 @@ module sce255_raw_full_scan (
             retry_drain<=0;
             seam_unsafe<=0;
             map_seed_ready<=0;
+            wb_salvage<=0; pend_lo96<=0; pend_lo120<=0;
         end else begin
+            if (epoch_wb_retire) begin
+                pend_lo96<=0; pend_lo120<=0;
+            end else begin
+                if (retired_bounds.below_96_halo) pend_lo96<=1;
+                if (retired_bounds.below_120_halo) pend_lo120<=1;
+            end
+            if (salvage_begin) wb_salvage<=1;
+            if (salvage_end) wb_salvage<=0;
             if (state==G4_START) begin
                 seam_unsafe<=0;
                 seam_below_wide<=0;
@@ -768,10 +790,10 @@ module sce255_raw_full_scan (
                         state<=DP_ROW;
                     end
                 end else if (fetch_done) begin
-                    rd_issue<=4'(fused_wb && ((wb_ahead_read && read_accepted) ||
+                    rd_issue<=(fused_wb ? first_read_word : 4'd0)+4'(fused_wb && ((wb_ahead_read && read_accepted) ||
                                             int'(rd_issue)>word_count));
-                    rd_take<=0;
-                    column<=(wb_seed_done || wb_seed_fire) ? 8'(DP_LANES) : 8'd0;
+                    rd_take<=fused_wb ? first_read_word : 4'd0;
+                    column<=(wb_seed_done || wb_seed_fire) ? first_dp_x+8'(DP_LANES) : first_dp_x;
                     if (!(wb_seed_done || wb_seed_fire)) old_left<=0;
                     wb_seed_done<=0;
                     case (job)
@@ -833,6 +855,7 @@ module sce255_raw_full_scan (
                 end
                 G4_WAIT: if (cut_retire) begin
                     rd_issue<=next_skip ? checkpoint_word : bt_next_word;
+                    rd_take<=next_skip && pending==3 ? checkpoint_word : 4'd0;
                     forward_read_row<=bt_next_row;
                     row<=0;
                     selected_row<=0;
@@ -871,7 +894,8 @@ module sce255_raw_full_scan (
                 wb_seed_done<=wb_seed_fire && !fetch_done;
                 if (row==127) begin
                     column<=0;
-                    if (fused_wb && state==WRITE_ROW) begin
+                    if (wb_salvage) state<=READ_ROW; // committed; salvage_end restarts next edge
+                    else if (fused_wb && state==WRITE_ROW) begin
                         // The last DP group has already updated compact63 history.
                         anchors[8]<=best_x;
                         anchors[7]<=map_bottom;
@@ -883,14 +907,14 @@ module sce255_raw_full_scan (
                 end else begin
                     row<=row+1'b1;
                     selected_row<=!selected_row;
-                    column<=wb_seed_fire ? 8'(DP_LANES) : first_dp_x;
+                    column<=wb_seed_fire ? first_dp_x+8'(DP_LANES) : first_dp_x;
                     if (!wb_seed_fire) old_left<=0;
                     if (width==188)
                         state<=load_last ? DP_ROW : INGRESS_ROW;
                     else if (stream_forward) state<=DP_ROW;
                     else if (fused_wb && fetch_done) begin
-                        rd_issue<=0;
-                        rd_take<=0;
+                        rd_issue<=first_read_word;
+                        rd_take<=first_read_word;
                         state<=DP_ROW;
                     end else state<=READ_ROW;
                 end
