@@ -154,9 +154,10 @@ package sce255_g4_geometry;
     endfunction
 endpackage
 
-// Each band has an independent row-commit port. Endpoints are registered
-// only after disclosure; a terminal row may bypass into same-edge issue.
-// The two issue units return at L2 and L3.
+// SCE322 timing: the chunk recurrence is pos -> window -> lookahead -> pos
+// over two stages (W, L). Row fetch and full-row decode depend only on the
+// band and chunk index (depth is K-4c), so they run ahead in P1..P5 and a
+// band may reissue every second cycle. Results retire at O (issue+8).
 module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
     input  logic         i_clk, i_rst, i_cancel,
     input  logic         i_begin,
@@ -197,6 +198,44 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
         logic [7:0]  prior_x;
     } result_t;
 
+    // pipeline stage records (per unit)
+    typedef struct packed { logic v; logic [2:0] b; logic [1:0] c; } q1_t;
+    typedef struct packed {
+        logic v; logic [2:0] b; logic [1:0] c;
+        logic [7:0] anc; logic signed [6:0] pos0; logic signed [8:0] delta;
+        logic [135:0] raw;
+    } q2_t;
+    typedef struct packed {
+        logic v; logic [2:0] b; logic [1:0] c;
+        logic [7:0] anc; logic signed [6:0] pos0; logic signed [8:0] delta;
+        logic [135:0] raw; logic [239:0] keys;
+    } q3_t;
+    typedef struct packed {
+        logic v; logic [2:0] b; logic [1:0] c;
+        logic [7:0] anc; logic signed [6:0] pos0; logic signed [8:0] delta;
+        logic [239:0] keys; logic [119:0] ranks;
+    } q4_t;
+    typedef struct packed {
+        logic v; logic [2:0] b; logic [1:0] c;
+        logic [7:0] anc; logic signed [6:0] pos0; logic signed [8:0] delta;
+        logic [159:0] dec;
+    } q5_t;
+    typedef struct packed {
+        logic v; logic [2:0] b; logic [1:0] c;
+        logic [7:0] anc; logic signed [6:0] pos0;
+        logic [263:0] al;
+    } q6_t;
+    typedef struct packed {
+        logic v; logic [2:0] b; logic [1:0] c;
+        logic [7:0] anc; logic signed [6:0] pos;
+        logic [31:0] win;
+    } q7_t;
+    typedef struct packed {
+        logic v; logic [2:0] b; logic [1:0] c;
+        logic [7:0] anc; logic signed [6:0] pos, pos_next;
+        logic [7:0] steps; logic signed [3:0] disp;
+    } q8_t;
+
     logic active;
     logic [7:0] width;
     logic [7:0] anchor [0:8];
@@ -207,8 +246,9 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
         else if (n<161) assign o_collar_live[8*n+:8]=plane16[n/23][8*(n%23)+:8];
         else assign o_collar_live[8*n+:8]=plane15[8*(n-161)+:8];
     end
-    logic [4:0] last_row [0:7], next_depth [0:7];
+    logic [4:0] last_row [0:7];
     logic [7:0] next_x [0:7];
+    logic signed [6:0] next_pos [0:7];
     logic [2:0] left [0:7];
     logic [27:0] term_before, ready_before;
     wire [27:0] next_term_before, next_ready_before;
@@ -216,26 +256,22 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
     wire [7:0] ready_update;
     logic [7:0] described, terminal, busy, done_mask;
     logic [7:0] ready_band, eff_done;
-    logic [7:0] eff_x [0:7];
-    logic [4:0] eff_depth [0:7];
     logic [7:0] row_fire, terminal_fire, row_legal;
     logic [33:0] encoded [0:7];
     int row_base [0:7], capacity [0:7];
     int choice [0:1];
-    logic [31:0] windows [0:1];
+    q1_t q1 [0:1], n1 [0:1];
+    q2_t q2 [0:1], n2 [0:1];
+    q3_t q3 [0:1], n3 [0:1];
+    q4_t q4 [0:1], n4 [0:1];
+    q5_t q5 [0:1], n5 [0:1];
+    q6_t q6 [0:1], n6 [0:1];
+    q7_t q7 [0:1], n7 [0:1];
+    q8_t q8 [0:1], n8 [0:1];
+    result_t feedback [0:1], n_fb [0:1];
     logic [7:0] steps [0:1];
     logic signed [3:0] displacement [0:1];
-    result_t new_result [0:1], feedback [0:1];
-    result_t l2_0, l2_1;
-    result_t l3_0, l3_1, l3_2;
 
-    // Both units register the complete next chunk coordinate in stage one.
-    // Bypass it only to the scheduler. Seam outputs still retire at L2/L3.
-    wire result_t next_chunk [0:1];
-    assign next_chunk[0]=l2_0;
-    assign next_chunk[1]=l3_0;
-    assign feedback[0]=l2_1;
-    assign feedback[1]=l3_2;
     assign o_prepared=described;
     assign o_done=&eff_done && active && !i_rst && !i_cancel;
 
@@ -258,23 +294,10 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
         end
     end
 
-    function automatic logic [33:0] row_at(input int band, depth);
-        int row_base_at;
-        logic [189:0] plane;
-        row_base_at=row_offset(band_depth(band),depth);
-        plane=band==7 ? 190'(plane15) : plane16[band];
-        if (row_fire[band] && int'(i_row_depth[5*band+:5])==depth) return encoded[band];
-        if (depth<1) return '0;
-        return 34'(plane>>row_base_at);
-    endfunction
-
-    // For each pair, keep the winner when both remaining chunk counts tie.
-    // A single new event is younger. Simultaneous ready events use the
-    // terminal order, with the smaller band winning simultaneous terminals.
+    // Age order among ready events (unchanged rule): a band whose chunk
+    // returns (busy expires) or that turns terminal becomes youngest.
     for (genvar hi=0;hi<8;hi++) begin : AGE
-        assign ready_update[hi]=terminal_fire[hi] ||
-               (next_chunk[0].valid && next_chunk[0].band==3'(hi)) ||
-               (next_chunk[1].valid && next_chunk[1].band==3'(hi));
+        assign ready_update[hi]=terminal_fire[hi] || busy[hi];
         assign ready_preference[hi][hi]=1'b0;
         for (genvar lo=0;lo<hi;lo++) begin : PAIR
             localparam int P=hi*(hi-1)/2+lo;
@@ -283,89 +306,176 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
             assign next_ready_before[P]=ready_update[hi] && ready_update[lo] ? next_term_before[P] :
                                         ready_update[hi] ? 1'b1 :
                                         ready_update[lo] ? 1'b0 : ready_before[P];
-            assign ready_preference[lo][hi]=next_ready_before[P];
-            assign ready_preference[hi][lo]=!next_ready_before[P];
+            assign ready_preference[lo][hi]=ready_before[P];
+            assign ready_preference[hi][lo]=!ready_before[P];
         end
     end
 
+    // Choose from registered state only. Candidates form a total order
+    // (left, then age), so unit 0 takes the maximum and unit 1 the band
+    // beaten by exactly one candidate. Priority encoders keep one-hot.
     always_comb begin : choose
-        int b, best;
+        logic [7:0] cand, w0, w1;
+        logic [7:0] beats [0:7];
+        int nb;
         eff_done=done_mask;
-        for (int j=0;j<8;j++) begin
-            ready_band[j]=terminal[j] && !busy[j] && left[j]!=0;
-            eff_x[j]=next_x[j];
-            eff_depth[j]=next_depth[j];
-            if (terminal_fire[j]) ready_band[j]=1;
-        end
-        for (int u=0;u<2;u++) begin
-            if (next_chunk[u].valid) begin
-                b=int'(next_chunk[u].band);
-                eff_depth[b]=next_chunk[u].depth - 5'(next_chunk[u].count);
-                eff_x[b]=next_chunk[u].prior_x;
-                ready_band[b]=left[b]!=0;
-            end
+        for (int u=0;u<2;u++)
             if (feedback[u].valid && feedback[u].depth==5'(feedback[u].count))
                 eff_done[feedback[u].band]=1;
+        for (int j=0;j<8;j++) begin
+            ready_band[j]=terminal[j] && !busy[j] && left[j]!=0;
+            cand[j]=active && !i_rst && !i_cancel && i_trace_permit[j] && ready_band[j];
         end
-        for (int u=0;u<2;u++) begin
-            best=-1;
-            for (int j=0;j<8;j++) begin
-                if (active && !i_rst && !i_cancel && i_trace_permit[j] &&
-                    ready_band[j] && (u==0 || choice[0]!=j)) begin
-                    if (best<0 || left[j]>left[best] ||
-                        (left[j]==left[best] && ready_preference[j][best])) best=j;
-                end
-            end
-            choice[u]=best;
+        for (int j=0;j<8;j++)
+            for (int i=0;i<8;i++)
+                beats[j][i]=i!=j && (left[j]>left[i] || (left[j]==left[i] && ready_preference[j][i]));
+        w0=0; w1=0;
+        for (int j=0;j<8;j++) begin
+            nb=0;
+            for (int i=0;i<8;i++) if (i!=j && cand[i] && !beats[j][i]) nb++;
+            w0[j]=cand[j] && nb==0;
+            w1[j]=cand[j] && nb==1;
         end
+        choice[0]=-1; choice[1]=-1;
+        for (int j=7;j>=0;j--) if (w0[j]) choice[0]=j;
+        for (int j=7;j>=0;j--) if (w1[j] && j!=choice[0]) choice[1]=j;
     end
 
+    function automatic logic [33:0] plane_row(input int band, depth);
+        logic [189:0] plane;
+        plane=band==7 ? 190'(plane15) : plane16[band];
+        if (depth<1) return '0;
+        return 34'(plane>>row_offset(band_depth(band),depth));
+    endfunction
+
     for (genvar u=0;u<2;u++) begin : UNIT
-        always_comb begin : gather
-            int b, k, delta, dep, pos;
-            logic [33:0] row_data;
-            windows[u]='0;
-            b=choice[u];
-            if (b>=0) begin
-                k=band_depth(b);
-                delta=int'(anchor[b+1])-int'(anchor[b]);
-                dep=int'(eff_depth[b]);
-                pos=int'(eff_x[b])-int'(anchor[b]);
-                for (int s=0;s<4;s++) begin
-                    row_data=row_at(b,dep-s);
-                    for (int d=-3;d<=3;d++)
-                        if (d>=-s && d<=s)
-                            windows[u][2*(s*s+s+d)+:2]=decode_cell(row_data,k,delta,dep-s,pos+d);
+        // P1: fetch the chunk's four rows (constant offsets per band/chunk)
+        always_comb begin : p1
+            int b, c, k;
+            n2[u]='0;
+            n2[u].v=q1[u].v; n2[u].b=q1[u].b; n2[u].c=q1[u].c;
+            b=int'(q1[u].b); c=int'(q1[u].c);
+            for (int bb=0;bb<8;bb++) if (bb==b) begin
+                n2[u].anc=anchor[bb];
+                n2[u].delta=9'(int'(anchor[bb+1])-int'(anchor[bb]));
+                n2[u].pos0=7'(int'(next_x[bb])-int'(anchor[bb]));
+                for (int cc=0;cc<4;cc++) if (cc==c)
+                    for (int s=0;s<4;s++)
+                        n2[u].raw[34*s+:34]=plane_row(bb,band_depth(bb)-4*cc-s);
+            end
+        end
+        // P2: group keys from geometry
+        always_comb begin : p2
+            int k, dep;
+            n3[u]='0;
+            {n3[u].v,n3[u].b,n3[u].c,n3[u].anc,n3[u].pos0,n3[u].delta,n3[u].raw}=
+                {q2[u].v,q2[u].b,q2[u].c,q2[u].anc,q2[u].pos0,q2[u].delta,q2[u].raw};
+            k=band_depth(int'(q2[u].b));
+            for (int s=0;s<4;s++) begin
+                dep=k-4*int'(q2[u].c)-s;
+                for (int g=0;g<5;g++)
+                    n3[u].keys[12*(5*s+g)+:12]=dep<1 ? 12'd0 : group_key(k,int'(q2[u].delta),dep,g);
+            end
+        end
+        // P3: code sizes, bit offsets and ranks
+        always_comb begin : p3
+            int at_bit, n;
+            logic [518:0] bk;
+            n4[u]='0;
+            {n4[u].v,n4[u].b,n4[u].c,n4[u].anc,n4[u].pos0,n4[u].delta,n4[u].keys}=
+                {q3[u].v,q3[u].b,q3[u].c,q3[u].anc,q3[u].pos0,q3[u].delta,q3[u].keys};
+            for (int s=0;s<4;s++) begin
+                at_bit=0;
+                for (int g=0;g<5;g++) begin
+                    bk=book(q3[u].keys[12*(5*s+g)+:12]);
+                    n=code_size(int'(bk[518:512]));
+                    n4[u].ranks[6*(5*s+g)+:6]=6'((int'(q3[u].raw[34*s+:34]>>at_bit))&((1<<n)-1));
+                    at_bit+=n;
                 end
             end
         end
-        sce255_g4_lookahead core(.rows(windows[u]),.choices(steps[u]),
-                                  .displacement(displacement[u]));
-        always_comb begin : result_words
-            int b, x, current, count;
-            b=choice[u];
-            new_result[u]='0;
-            o_issue[u]=b>=0;
-            o_issue_band[3*u+:3]=0;
-            o_issue_chunk[4*u+:4]=0;
-            if (b>=0) begin
-                x=int'(eff_x[b]);
-                count=int'(eff_depth[b])<4 ? int'(eff_depth[b]) : 4;
-                current=x;
-                new_result[u].valid=1;
-                new_result[u].band=3'(b);
-                new_result[u].depth=eff_depth[b];
-                new_result[u].count=3'(count);
-                for (int j=0;j<4;j++) begin
-                    if (j<count) begin
-                        new_result[u].coords[8*j+:8]=8'(current);
-                        current+=offset(steps[u][2*j+:2]);
-                    end
+        // P4: codebook words -> cells (row order lo..lo+19)
+        always_comb begin : p4
+            logic [518:0] bk;
+            logic [7:0] word;
+            n5[u]='0;
+            {n5[u].v,n5[u].b,n5[u].c,n5[u].anc,n5[u].pos0,n5[u].delta}=
+                {q4[u].v,q4[u].b,q4[u].c,q4[u].anc,q4[u].pos0,q4[u].delta};
+            for (int s=0;s<4;s++)
+                for (int g=0;g<5;g++) begin
+                    bk=book(q4[u].keys[12*(5*s+g)+:12]);
+                    word=bk[8*int'(q4[u].ranks[6*(5*s+g)+:6])+:8];
+                    n5[u].dec[40*s+8*g+:8]=word;
                 end
-                new_result[u].prior_x=count==4 ? 8'(x+int'(displacement[u])) : 8'(current);
-                o_issue_band[3*u+:3]=3'(b);
-                o_issue_chunk[4*u+:4]=4'(4-int'(left[b]));
+        end
+        // P5: align each row on pos (index pos+16), zero outside [lo,hi]
+        always_comb begin : p5
+            int k, dep, lo, hi;
+            n6[u]='0;
+            {n6[u].v,n6[u].b,n6[u].c,n6[u].anc,n6[u].pos0}=
+                {q5[u].v,q5[u].b,q5[u].c,q5[u].anc,q5[u].pos0};
+            k=band_depth(int'(q5[u].b));
+            for (int s=0;s<4;s++) begin
+                dep=k-4*int'(q5[u].c)-s;
+                lo=lower(k,int'(q5[u].delta),dep);
+                hi=upper(k,int'(q5[u].delta),dep);
+                for (int p=-16;p<=16;p++)
+                    if (dep>=1 && p>=lo && p<=hi && p-lo<20)
+                        n6[u].al[66*s+2*(p+16)+:2]=q5[u].dec[40*s+2*(p-lo)+:2];
             end
+        end
+        // W: position (forwarded from the band's previous chunk) -> window
+        always_comb begin : pw
+            logic signed [6:0] pos;
+            int b;
+            n7[u]='0;
+            {n7[u].v,n7[u].b,n7[u].c,n7[u].anc}={q6[u].v,q6[u].b,q6[u].c,q6[u].anc};
+            b=int'(q6[u].b);
+            pos=next_pos[b];
+            if (q8[1].v && q8[1].b==q6[u].b) pos=q8[1].pos_next;
+            if (q8[0].v && q8[0].b==q6[u].b) pos=q8[0].pos_next;
+            if (q6[u].c==0) pos=q6[u].pos0;
+            n7[u].pos=pos;
+            for (int s=0;s<4;s++)
+                for (int d=-3;d<=3;d++)
+                    if (d>=-s && d<=s)
+                        n7[u].win[2*(s*s+s+d)+:2]=(int'(pos)+d>=-16 && int'(pos)+d<=16) ?
+                            q6[u].al[66*s+2*(int'(pos)+d+16)+:2] : 2'd0;
+        end
+        // L: lookahead and the next chunk position
+        sce255_g4_lookahead core(.rows(q7[u].win),.choices(steps[u]),.displacement(displacement[u]));
+        always_comb begin : pl
+            n8[u]='0;
+            {n8[u].v,n8[u].b,n8[u].c,n8[u].anc,n8[u].pos}={q7[u].v,q7[u].b,q7[u].c,q7[u].anc,q7[u].pos};
+            n8[u].steps=steps[u];
+            n8[u].disp=displacement[u];
+            n8[u].pos_next=q7[u].pos+7'(displacement[u]);
+        end
+        // O: result packet
+        always_comb begin : po
+            int x, current, count, dep;
+            n_fb[u]='0;
+            if (q8[u].v) begin
+                dep=band_depth(int'(q8[u].b))-4*int'(q8[u].c);
+                count=dep<4 ? dep : 4;
+                x=int'(q8[u].anc)+int'(q8[u].pos);
+                current=x;
+                n_fb[u].valid=1;
+                n_fb[u].band=q8[u].b;
+                n_fb[u].depth=5'(dep);
+                n_fb[u].count=3'(count);
+                for (int j=0;j<4;j++)
+                    if (j<count) begin
+                        n_fb[u].coords[8*j+:8]=8'(current);
+                        current+=offset(q8[u].steps[2*j+:2]);
+                    end
+                n_fb[u].prior_x=count==4 ? 8'(x+int'(q8[u].disp)) : 8'(current);
+            end
+        end
+        always_comb begin : outputs
+            o_issue[u]=q1[u].v;
+            o_issue_band[3*u+:3]=q1[u].b;
+            o_issue_chunk[4*u+:4]=4'(q1[u].c);
             o_result_valid[u]=feedback[u].valid && !i_rst && !i_cancel;
             o_result_band[3*u+:3]=feedback[u].band;
             o_result_y[7*u+:7]={feedback[u].band,4'b0}+7'(feedback[u].depth);
@@ -375,8 +485,6 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
         end
     end
 
-    // The final bottom-band packet covers rows 115..113. Its actual
-    // predecessor is row 112, ready at the same feedback edge.
     wire [1:0] y112_result;
     for (genvar u=0;u<2;u++) begin : BOTTOM_RESULT
         assign y112_result[u]=o_result_valid[u] && feedback[u].band==7 &&
@@ -393,8 +501,6 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
                 if (i_collar_write[n]) plane15[8*(n-161)+:8]<=i_collar_data[8*n+:8];
         end
         if (i_rst || i_cancel || i_begin || i_rewind) begin
-            // Rewind samples alongside the real bottom retirement. Outputs for
-            // that edge still come from its feedback packet.
             active<=(i_begin || i_rewind) && !i_rst && !i_cancel;
             width<=i_width;
             term_before<='1;
@@ -405,11 +511,10 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
             terminal<=0;
             busy<=0;
             done_mask<=i_rewind && !i_begin && !i_rst && !i_cancel ? 8'h80 : 8'b0;
-            l2_0<='0;
-            l2_1<='0;
-            l3_0<='0;
-            l3_1<='0;
-            l3_2<='0;
+            for (int u=0;u<2;u++) begin
+                q1[u]<='0; q2[u]<='0; q3[u]<='0; q4[u]<='0;
+                q5[u]<='0; q6[u]<='0; q7[u]<='0; q8[u]<='0; feedback[u]<='0;
+            end
             if (i_begin) begin
                 for (int j=0;j<9;j++) begin
                     if ((j<8 && i_band_valid[j]) || (j>0 && i_band_valid[j-1]))
@@ -421,7 +526,6 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
                     if (i_begin || j!=7) begin
                         last_row[j]<=0;
                         if (i_begin && i_band_valid[j]) next_x[j]<=i_anchors[8*(j+1)+:8];
-                        next_depth[j]<=5'(band_depth(j));
                         left[j]<=3'd4;
                     end
                 end
@@ -429,17 +533,20 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
         end else if (active) begin
             term_before<=next_term_before;
             ready_before<=next_ready_before;
-            l2_0<=new_result[0];
-            l2_1<=l2_0;
-            l3_0<=new_result[1];
-            l3_1<=l3_0;
-            l3_2<=l3_1;
+            for (int u=0;u<2;u++) begin
+                q1[u].v<=choice[u]>=0;
+                q1[u].b<=3'(choice[u]);
+                q1[u].c<=2'(4-int'(left[choice[u]<0 ? 0 : choice[u]]));
+                q2[u]<=n2[u]; q3[u]<=n3[u]; q4[u]<=n4[u]; q5[u]<=n5[u];
+                q6[u]<=n6[u]; q7[u]<=n7[u]; q8[u]<=n8[u]; feedback[u]<=n_fb[u];
+            end
             done_mask<=eff_done;
             described<=described|i_band_valid;
             for (int j=0;j<9;j++) begin
                 if ((j<8 && i_band_valid[j]) || (j>0 && i_band_valid[j-1]))
                     anchor[j]<=i_anchors[8*j+:8];
             end
+            busy<=0;
             for (int b=0;b<8;b++) begin
                 if (i_band_valid[b] && !described[b]) next_x[b]<=i_anchors[8*(b+1)+:8];
                 if (row_fire[b]) begin
@@ -453,13 +560,8 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
                 end
                 if (terminal_fire[b]) terminal[b]<=1;
             end
-            for (int u=0;u<2;u++) begin
-                if (next_chunk[u].valid) begin
-                    busy[next_chunk[u].band]<=0;
-                    next_x[next_chunk[u].band]<=next_chunk[u].prior_x;
-                    next_depth[next_chunk[u].band]<=next_chunk[u].depth-5'(next_chunk[u].count);
-                end
-            end
+            for (int u=0;u<2;u++)
+                if (q8[u].v) next_pos[q8[u].b]<=q8[u].pos_next;
             for (int u=0;u<2;u++) begin
                 if (choice[u]>=0) begin
                     busy[choice[u]]<=1;
