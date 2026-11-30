@@ -761,7 +761,10 @@ module sce255_raw_full_scan (
         assign map_q_valid[b]=cone_phase && !bt_prefetch_q && i_bank_rsp_valid[b] && hole;
         assign cone_q_valid[b]=cone_phase && !bt_prefetch_q && i_bank_rsp_valid[b] && !hole;
         wire [8:0] reply_slot={i_bank_rsp_tag[10*b+4+:6],3'(b%4+(b>=20 ? 4 : 0))};
-        assign map_query_data[8*b+:8]=checkpoint_mirror ?
+        // SCE319: compact63_query reads i_q_data only at its hole banks 8..11 and 20..23
+        // (lane_bank); the other 16 patch lanes are dead.
+        if (!((b>=8 && b<=11) || b>=20)) assign map_query_data[8*b+:8]=8'd0;
+        else assign map_query_data[8*b+:8]=checkpoint_mirror ?
                                               mirror_patch(i_bank_rsp_data[8*b+:8],int'(reply_slot)-63*int'(read_band),read_band) :
                                               checkpoint_patch(i_bank_rsp_data[8*b+:8],
                                               int'(reply_slot)-63*int'(read_band),read_band);
