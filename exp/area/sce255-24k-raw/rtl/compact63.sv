@@ -72,6 +72,7 @@ module sce255_compact63_write #(
     output logic                o_s3_ready,
     input  logic [6:0]          i_s3_row,
     input  logic [7:0]          i_s3_x, i_width,
+    input  logic [2:0]          i_s3_word,     // SCE318 B: (i_s3_x - mk')/24, from raw's column
     input  logic [2*LANES-1:0]  i_s3_dirs,
     input  logic                i_skip,
     input  logic [7:0]          i_left_seed,
@@ -506,7 +507,6 @@ module sce255_compact63_write #(
             s_v<=f_v;
         end
         if (fire) begin
-            logic [7:0] xb;
             f_term<=in_term;
             f_first<=in_first;
             f_row<=i_s3_row;
@@ -523,9 +523,7 @@ module sce255_compact63_write #(
             f_mk<=i_mk[4:0];
             f_mesel<=i_mesel;
             f_f<=mirror ? i_mk[1:0] : 2'd0;
-            xb=i_s3_x-(mirror ? i_mk : 8'd0);
-            f_word<='0;
-            for (int t=1;t<8;t++) if (xb>=8'(24*t)) f_word<=3'(t);
+            f_word<=i_s3_word;
         end
         if (f_v && f_row!=0) begin
             old_left<=8'(f_x+8'(left_pick)+8'(win[left_pick]));
@@ -646,6 +644,8 @@ module sce255_compact63_write #(
                 $fatal(1,"compact63 SCE318 window: x=%0d mk=%0d mirror=%0d",i_s3_x,i_mk,mirror);
             if (i_s3_x>=i_width)
                 $fatal(1,"compact63 SCE318 window: x=%0d >= width=%0d",i_s3_x,i_width);
+            if (24*int'(i_s3_word)!=int'(i_s3_x)-(mirror ? int'(i_mk) : 0))
+                $fatal(1,"compact63 SCE318 B: i_s3_word=%0d for x=%0d mk=%0d",i_s3_word,i_s3_x,i_mk);
         end
     end
     // W stage: each live lane's tag within +-16 of its column (checked on every group, cancel or not).
