@@ -231,9 +231,14 @@ module sce255_raw_full_scan (
     // whole seed window (width, pending, cuts, row; fetch_row = row or row+1). Precompute both
     // candidates one cycle ahead; the sim check below proves the registered value is current.
     logic [7:0] wb_wrap_q [0:1];
+    // An untagged fetch already looks up row+prefetch (fetch_cuts); one more lookup covers the
+    // other entry. While tagged, entry [prefetch] is not refreshed (wb_wrap_upd_q tracks it).
+    wire [31:0] wb_wrap_alt_cuts=row_cuts_of(cuts,prefetch ? row : 7'(row+1'b1));
+    logic [1:0] wb_wrap_upd_q;
     always_ff @(posedge i_clk) begin
-        wb_wrap_q[0]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,row),pending));
-        wb_wrap_q[1]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,7'(row+1'b1)),pending));
+        if (!tagged_raw_q) wb_wrap_q[prefetch]<=8'(stored_column(int'(width)-1,fetch_cuts,pending));
+        wb_wrap_q[!prefetch]<=8'(stored_column(int'(width)-1,wb_wrap_alt_cuts,pending));
+        wb_wrap_upd_q<={!(tagged_raw_q && prefetch),!(tagged_raw_q && !prefetch)};
     end
     logic [7:0] wb_wrap_width_q; logic [2:0] wb_wrap_pend_q; logic [6:0] wb_wrap_row_q;
     // Right after row advances by one, last cycle's row+1 entry is this row's value.
@@ -255,7 +260,8 @@ module sce255_raw_full_scan (
         wb_wrap_hist_q<={wb_wrap_hist_q[0],wb_wrap_hist_ev};
     end
     wire wb_wrap_fresh=wb_wrap_width_q==width && wb_wrap_pend_q==pending && wb_wrap_hist_q==2'b00 &&
-                       (wb_wrap_row_q==row || (wb_wrap_stepped && !prefetch));
+                       (wb_wrap_row_q==row || (wb_wrap_stepped && !prefetch)) &&
+                       wb_wrap_upd_q[wb_wrap_stepped ? 1'b1 : prefetch];
 `ifndef SYNTHESIS
     always_ff @(posedge i_clk)
         // used exactly when wb_seed_valid's last term is evaluated (non-skip seed window)
