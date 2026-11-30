@@ -488,7 +488,7 @@ module sce255_cap128_cone #(
                     pixel=int'(pipe[2][j].pixel);
                     if (!i_q_valid[j] || !active[c] || !sent[c][wr][pixel] ||
                         !reads[c][wr][pixel].valid || int'(reads[c][wr][pixel].bank)!=j ||
-                        i_q_addr[10*j+:10]!=={7'(16*int'(band[c])+d),reads[c][wr][pixel].word_addr})
+                        ((j%12>=8) && i_q_addr[10*j+:10]!=={7'(16*int'(band[c])+d),reads[c][wr][pixel].word_addr}))
                         $fatal(1,"cone missing or stale Q ctx=%0d depth=%0d bank=%0d",c,d,j);
                 end
             end

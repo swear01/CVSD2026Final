@@ -3,7 +3,9 @@
 // Every caller tags a request with its own address, so the launch stage
 // keeps one copy: the returned tag is the launched address.
 module sce255_banks #(
-    parameter integer TAG_W = 1
+    parameter integer TAG_W = 1,
+    // SCE327: only the compact63 hole banks (8..11, 20..23) return a tag; raw rebuilds its own.
+    parameter [23:0] TAG_MASK = 24'hf00f00
 ) (
     input  wire                      i_clk,
     input  wire                      i_rst,
@@ -16,7 +18,7 @@ module sce255_banks #(
     input  wire [24*TAG_W-1:0]       i_req_tag,
     output reg  [23:0]               o_rsp_valid,
     output reg  [24*8-1:0]           o_rsp_data,
-    output reg  [24*TAG_W-1:0]       o_rsp_tag
+    output wire [24*TAG_W-1:0]       o_rsp_tag
 );
     assign o_req_ready = ~i_hold & {24{!i_rst}};
 
@@ -57,12 +59,20 @@ module sce255_banks #(
                     launch_addr <= i_req_addr[bank*10 +: 10];
                     launch_data <= i_req_data[bank*8 +: 8];
                 end
-                if (!i_rst && launch_valid && !launch_write)
-                    read_tag <= TAG_W'(launch_addr);
-                if (!i_rst && read_wait) begin
+                if (!i_rst && read_wait)
                     o_rsp_data[bank*8 +: 8] <= macro_q;
-                    o_rsp_tag[bank*TAG_W +: TAG_W] <= read_tag;
+            end
+            if (TAG_MASK[bank]) begin : G_TAG
+                reg [TAG_W-1:0] rsp_tag;
+                always @(posedge i_clk) begin
+                    if (!i_rst && launch_valid && !launch_write)
+                        read_tag <= TAG_W'(launch_addr);
+                    if (!i_rst && read_wait)
+                        rsp_tag <= read_tag;
                 end
+                assign o_rsp_tag[bank*TAG_W +: TAG_W] = rsp_tag;
+            end else begin : G_NOTAG
+                assign o_rsp_tag[bank*TAG_W +: TAG_W] = {TAG_W{1'b0}};
             end
 `ifndef SYNTHESIS
             always @(posedge i_clk)

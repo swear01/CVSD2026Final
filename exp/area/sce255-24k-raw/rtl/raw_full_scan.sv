@@ -105,7 +105,11 @@ module sce255_raw_full_scan (
     logic fused_wb, wb_active, wb_row_done, dp_row_done, row_retire;
     logic [7:0] store_width;
     wire epoch_wb_retire=row_retire && fused_wb && row==127;
-    wire cut_retire=state==G4_WAIT && g4_done && cone_done;
+    // SCE327: the history registers its write decode, so the last G4 row lands one edge after
+    // g4_done. Retire one edge later so the next pass never reads a stale row.
+    logic retire_due;
+    wire cut_retire=state==G4_WAIT && retire_due;
+    always_ff @(posedge i_clk) retire_due<=!i_rst && state==G4_WAIT && g4_done && cone_done && !retire_due;
 
     logic [3:0] rd_issue, rd_take;
     logic [3:0] wb_word [0:23];
@@ -635,6 +639,20 @@ module sce255_raw_full_scan (
         else bt_prefetch_flight<={bt_prefetch_flight[1:0],bt_prefetch_fire};
     end
 
+    // SCE327: raw read descriptor, aligned with the banks' fixed 3-edge read latency. Only the
+    // hole banks return a tag, so raw rebuilds the {row,word} of its own lanes from this pipe.
+    typedef struct packed { logic [6:0] row; logic [2:0] word, alt; logic [4:0] split; logic merge; } rdesc_t;
+    rdesc_t rdesc_now, rdesc [0:2];
+    always_comb begin
+        rdesc_now.row=bt_prefetch_fire ? forward_read_row[6:0] : read_row;
+        rdesc_now.word=bt_prefetch_fire ? rd_issue[2:0] : read_word;
+        rdesc_now.alt=3'(write_words-1);
+        rdesc_now.split=mirror_split;
+        rdesc_now.merge=!bt_prefetch_fire && merge_issue;
+    end
+    always_ff @(posedge i_clk) begin
+        rdesc[0]<=rdesc_now; rdesc[1]<=rdesc[0]; rdesc[2]<=rdesc[1];
+    end
     for (genvar b=0;b<24;b++) begin : G_BANK_ROUTE
         localparam int PEER=(b+12)%24;
         assign bt_prefetch_mask[b]=bt_prefetch_fire &&
@@ -670,7 +688,7 @@ module sce255_raw_full_scan (
         assign o_bank_data[8*b+:8]=raw_p_valid[b] ? raw_p_data[8*b+:8] : map_w_data[8*b+:8];
         assign o_bank_tag[10*b+:10]=o_bank_addr[10*b+:10];
 
-        wire choose_peer=i_bank_rsp_valid[PEER] && i_bank_rsp_tag[10*PEER+3];
+        wire choose_peer=i_bank_rsp_valid[PEER] && rdesc[2].row[0];
         wire hole=(&i_bank_rsp_tag[10*b+:3]) &&
                   (i_bank_rsp_tag[10*b+3] ? b>=8 && b<=11 : b>=20 && b<=23);
         assign map_q_valid[b]=cone_phase && !bt_prefetch_q && i_bank_rsp_valid[b] && hole;
@@ -681,9 +699,9 @@ module sce255_raw_full_scan (
                                               checkpoint_patch(i_bank_rsp_data[8*b+:8],
                                               int'(reply_slot)-63*int'(read_band),read_band);
         assign raw_q_valid[b]=(!cone_phase || bt_prefetch_q) &&
-                         ((i_bank_rsp_valid[b] && !i_bank_rsp_tag[10*b+3]) || choose_peer);
+                         ((i_bank_rsp_valid[b] && !rdesc[2].row[0]) || choose_peer);
         assign raw_q_data[8*b+:8]=choose_peer ? i_bank_rsp_data[8*PEER+:8] : i_bank_rsp_data[8*b+:8];
-        assign raw_q_tag[10*b+:10]=choose_peer ? i_bank_rsp_tag[10*PEER+:10] : i_bank_rsp_tag[10*b+:10];
+        assign raw_q_tag[10*b+:10]={rdesc[2].row,rdesc[2].merge && b>=int'(rdesc[2].split) ? rdesc[2].alt : rdesc[2].word};
     end
 
     sce255_compact63_write #(.LANES(DP_LANES)) map_write (
