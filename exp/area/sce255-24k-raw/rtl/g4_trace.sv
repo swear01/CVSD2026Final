@@ -49,6 +49,19 @@ package sce255_g4_geometry;
         for (int t=1;t<=16;t++) if (t<depth) amount+=row_size(k,t);
         return amount;
     endfunction
+    // SCE322 uncoded plane: row y holds its dirs as stored by the cone
+    // (cell lo+i at bits 2i+:2) in a fixed slot of the widest row over all
+    // deltas, min(2y+1, 2(k-y)+1) cells. Plane is 288 (k=16) / 254 (k=15) bits.
+    function automatic int slot_cells(input int k, depth);
+        if (depth<1 || depth>k) return 0;
+        return 2*depth+1 < 2*(k-depth)+1 ? 2*depth+1 : 2*(k-depth)+1;
+    endfunction
+    function automatic int slot_offset(input int k, depth);
+        int amount;
+        amount=0;
+        for (int t=1;t<=16;t++) if (t<depth) amount+=2*slot_cells(k,t);
+        return amount;
+    endfunction
 
     // Rank one four-trit combination in U/L/R lexicographic order. For
     // each suffix, predecessor R forbids an immediately following L.
@@ -156,8 +169,10 @@ endpackage
 
 // SCE322 timing: the chunk recurrence is pos -> window -> lookahead -> pos
 // over two stages (W, L). Row fetch and full-row decode depend only on the
-// band and chunk index (depth is K-4c), so they run ahead in P1..P5 and a
-// band may reissue every second cycle. Results retire at O (issue+8).
+// band and chunk index (depth is K-4c), so they run ahead in P1/P5 and a
+// band may reissue every second cycle. Results retire at O (issue+5).
+// SCE322 unc: the plane stores the cone dirs uncoded, so no encoder and no
+// key/rank/codebook decode remain.
 module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
     input  logic         i_clk, i_rst, i_cancel,
     input  logic         i_begin,
@@ -207,21 +222,6 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
     } q2_t;
     typedef struct packed {
         logic v; logic [2:0] b; logic [1:0] c;
-        logic [7:0] anc; logic signed [6:0] pos0; logic signed [8:0] delta;
-        logic [135:0] raw; logic [239:0] keys;
-    } q3_t;
-    typedef struct packed {
-        logic v; logic [2:0] b; logic [1:0] c;
-        logic [7:0] anc; logic signed [6:0] pos0; logic signed [8:0] delta;
-        logic [239:0] keys; logic [119:0] ranks;
-    } q4_t;
-    typedef struct packed {
-        logic v; logic [2:0] b; logic [1:0] c;
-        logic [7:0] anc; logic signed [6:0] pos0; logic signed [8:0] delta;
-        logic [159:0] dec;
-    } q5_t;
-    typedef struct packed {
-        logic v; logic [2:0] b; logic [1:0] c;
         logic [7:0] anc; logic signed [6:0] pos0;
         logic [263:0] al;
     } q6_t;
@@ -239,8 +239,8 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
     logic active;
     logic [7:0] width;
     logic [7:0] anchor [0:8];
-    logic [189:0] plane16 [0:6];
-    logic [166:0] plane15;
+    logic [287:0] plane16 [0:6];
+    logic [253:0] plane15;
     for (genvar n=0;n<181;n++) begin : G_COLLAR_READ
         if (!SHARE_COLLAR) assign o_collar_live[8*n+:8]=0;
         else if (n<161) assign o_collar_live[8*n+:8]=plane16[n/23][8*(n%23)+:8];
@@ -256,15 +256,10 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
     wire [7:0] ready_update;
     logic [7:0] described, terminal, busy, done_mask;
     logic [7:0] ready_band, eff_done;
-    logic [7:0] row_fire, terminal_fire, row_legal;
-    logic [33:0] encoded [0:7];
-    int row_base [0:7], capacity [0:7];
+    logic [7:0] row_fire, terminal_fire;
     int choice [0:1];
     q1_t q1 [0:1], n1 [0:1];
     q2_t q2 [0:1], n2 [0:1];
-    q3_t q3 [0:1], n3 [0:1];
-    q4_t q4 [0:1], n4 [0:1];
-    q5_t q5 [0:1], n5 [0:1];
     q6_t q6 [0:1], n6 [0:1];
     q7_t q7 [0:1], n7 [0:1];
     q8_t q8 [0:1], n8 [0:1];
@@ -282,16 +277,15 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
                               depth==last_row[b]+5'd1 && depth<=5'(K);
         assign row_fire[b]=i_row_valid[b] && o_row_ready[b];
         assign terminal_fire[b]=row_fire[b] && depth==5'(K);
-        always_comb begin : encoder
-            int delta, y;
-            delta=int'(anchor[b+1])-int'(anchor[b]);
-            y=int'(depth);
-            row_base[b]=row_offset(K,y);
-            capacity[b]=row_size(K,y);
-            {row_legal[b],encoded[b]}=row_fire[b]
-                ? encode_row(K,delta,y,int'(anchor[b]),int'(width),i_row_dirs[34*b+:34])
-                : 35'b0;
-        end
+`ifndef SYNTHESIS
+        // Reference legality (the coded plane's "direction code absent").
+        logic [34:0] ref_code;
+        always_comb ref_code=row_fire[b]
+            ? encode_row(K,int'(anchor[b+1])-int'(anchor[b]),int'(depth),int'(anchor[b]),int'(width),i_row_dirs[34*b+:34])
+            : {1'b1,34'b0};
+        always @(posedge i_clk)
+            if (!i_rst && row_fire[b] && !ref_code[34]) $fatal(1,"G4 direction code absent");
+`endif
     end
 
     // Age order among ready events (unchanged rule): a band whose chunk
@@ -342,10 +336,15 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
     end
 
     function automatic logic [33:0] plane_row(input int band, depth);
-        logic [189:0] plane;
-        plane=band==7 ? 190'(plane15) : plane16[band];
-        if (depth<1) return '0;
-        return 34'(plane>>row_offset(band_depth(band),depth));
+        logic [287:0] plane;
+        logic [33:0] row;
+        int k;
+        k=band_depth(band);
+        plane=band==7 ? 288'(plane15) : plane16[band];
+        row='0;
+        for (int i=0;i<34;i++)
+            if (i<2*slot_cells(k,depth)) row[i]=plane[slot_offset(k,depth)+i];
+        return row;
     endfunction
 
     for (genvar u=0;u<2;u++) begin : UNIT
@@ -364,64 +363,21 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
                         n2[u].raw[34*s+:34]=plane_row(bb,band_depth(bb)-4*cc-s);
             end
         end
-        // P2: group keys from geometry
-        always_comb begin : p2
-            int k, dep;
-            n3[u]='0;
-            {n3[u].v,n3[u].b,n3[u].c,n3[u].anc,n3[u].pos0,n3[u].delta,n3[u].raw}=
-                {q2[u].v,q2[u].b,q2[u].c,q2[u].anc,q2[u].pos0,q2[u].delta,q2[u].raw};
-            k=band_depth(int'(q2[u].b));
-            for (int s=0;s<4;s++) begin
-                dep=k-4*int'(q2[u].c)-s;
-                for (int g=0;g<5;g++)
-                    n3[u].keys[12*(5*s+g)+:12]=dep<1 ? 12'd0 : group_key(k,int'(q2[u].delta),dep,g);
-            end
-        end
-        // P3: code sizes, bit offsets and ranks
-        always_comb begin : p3
-            int at_bit, n;
-            logic [518:0] bk;
-            n4[u]='0;
-            {n4[u].v,n4[u].b,n4[u].c,n4[u].anc,n4[u].pos0,n4[u].delta,n4[u].keys}=
-                {q3[u].v,q3[u].b,q3[u].c,q3[u].anc,q3[u].pos0,q3[u].delta,q3[u].keys};
-            for (int s=0;s<4;s++) begin
-                at_bit=0;
-                for (int g=0;g<5;g++) begin
-                    bk=book(q3[u].keys[12*(5*s+g)+:12]);
-                    n=code_size(int'(bk[518:512]));
-                    n4[u].ranks[6*(5*s+g)+:6]=6'((int'(q3[u].raw[34*s+:34]>>at_bit))&((1<<n)-1));
-                    at_bit+=n;
-                end
-            end
-        end
-        // P4: codebook words -> cells (row order lo..lo+19)
-        always_comb begin : p4
-            logic [518:0] bk;
-            logic [7:0] word;
-            n5[u]='0;
-            {n5[u].v,n5[u].b,n5[u].c,n5[u].anc,n5[u].pos0,n5[u].delta}=
-                {q4[u].v,q4[u].b,q4[u].c,q4[u].anc,q4[u].pos0,q4[u].delta};
-            for (int s=0;s<4;s++)
-                for (int g=0;g<5;g++) begin
-                    bk=book(q4[u].keys[12*(5*s+g)+:12]);
-                    word=bk[8*int'(q4[u].ranks[6*(5*s+g)+:6])+:8];
-                    n5[u].dec[40*s+8*g+:8]=word;
-                end
-        end
-        // P5: align each row on pos (index pos+16), zero outside [lo,hi]
+        // P5 (SCE322 uncoded): align each fetched row on pos (index pos+16),
+        // zero outside [lo,hi]. Cell lo+i is raw bits 2i+:2 (at most 17 cells).
         always_comb begin : p5
             int k, dep, lo, hi;
             n6[u]='0;
             {n6[u].v,n6[u].b,n6[u].c,n6[u].anc,n6[u].pos0}=
-                {q5[u].v,q5[u].b,q5[u].c,q5[u].anc,q5[u].pos0};
-            k=band_depth(int'(q5[u].b));
+                {q2[u].v,q2[u].b,q2[u].c,q2[u].anc,q2[u].pos0};
+            k=band_depth(int'(q2[u].b));
             for (int s=0;s<4;s++) begin
-                dep=k-4*int'(q5[u].c)-s;
-                lo=lower(k,int'(q5[u].delta),dep);
-                hi=upper(k,int'(q5[u].delta),dep);
+                dep=k-4*int'(q2[u].c)-s;
+                lo=lower(k,int'(q2[u].delta),dep);
+                hi=upper(k,int'(q2[u].delta),dep);
                 for (int p=-16;p<=16;p++)
-                    if (dep>=1 && p>=lo && p<=hi && p-lo<20)
-                        n6[u].al[66*s+2*(p+16)+:2]=q5[u].dec[40*s+2*(p-lo)+:2];
+                    if (dep>=1 && p>=lo && p<=hi && p-lo<17)
+                        n6[u].al[66*s+2*(p+16)+:2]=q2[u].raw[34*s+2*(p-lo)+:2];
             end
         end
         // W: position (forwarded from the band's previous chunk) -> window
@@ -512,8 +468,7 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
             busy<=0;
             done_mask<=i_rewind && !i_begin && !i_rst && !i_cancel ? 8'h80 : 8'b0;
             for (int u=0;u<2;u++) begin
-                q1[u]<='0; q2[u]<='0; q3[u]<='0; q4[u]<='0;
-                q5[u]<='0; q6[u]<='0; q7[u]<='0; q8[u]<='0; feedback[u]<='0;
+                q1[u]<='0; q2[u]<='0; q6[u]<='0; q7[u]<='0; q8[u]<='0; feedback[u]<='0;
             end
             if (i_begin) begin
                 for (int j=0;j<9;j++) begin
@@ -537,8 +492,7 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
                 q1[u].v<=choice[u]>=0;
                 q1[u].b<=3'(choice[u]);
                 q1[u].c<=2'(4-int'(left[choice[u]<0 ? 0 : choice[u]]));
-                q2[u]<=n2[u]; q3[u]<=n3[u]; q4[u]<=n4[u]; q5[u]<=n5[u];
-                q6[u]<=n6[u]; q7[u]<=n7[u]; q8[u]<=n8[u]; feedback[u]<=n_fb[u];
+                q2[u]<=n2[u]; q6[u]<=n6[u]; q7[u]<=n7[u]; q8[u]<=n8[u]; feedback[u]<=n_fb[u];
             end
             done_mask<=eff_done;
             described<=described|i_band_valid;
@@ -551,12 +505,14 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
                 if (i_band_valid[b] && !described[b]) next_x[b]<=i_anchors[8*(b+1)+:8];
                 if (row_fire[b]) begin
                     last_row[b]<=i_row_depth[5*b+:5];
-                    for (int g=0;g<34;g++) begin
-                        if (g<capacity[b]) begin
-                            if (b==7) plane15[row_base[b]+g]<=encoded[b][g];
-                            else plane16[b][row_base[b]+g]<=encoded[b][g];
-                        end
-                    end
+                    // Fixed slot per depth: every plane bit has one source bit.
+                    for (int y=1;y<=16;y++)
+                        if (int'(i_row_depth[5*b+:5])==y)
+                            for (int g=0;g<34;g++) begin
+                                if (b==7) begin
+                                    if (y<=15 && g<2*slot_cells(15,y)) plane15[slot_offset(15,y)+g]<=i_row_dirs[34*b+g];
+                                end else if (g<2*slot_cells(16,y)) plane16[b][slot_offset(16,y)+g]<=i_row_dirs[34*b+g];
+                            end
                 end
                 if (terminal_fire[b]) terminal[b]<=1;
             end
@@ -574,9 +530,28 @@ module sce255_g4_trace #(parameter bit SHARE_COLLAR=0) (
 
 `ifndef SYNTHESIS
     always @(posedge i_clk) begin
-        if (!i_rst && |(row_fire & ~row_legal)) $fatal(1,"G4 direction code absent");
         if (!i_rst && active && !i_begin && !i_cancel && !i_rewind && |(described & i_band_valid))
             $fatal(1,"G4 band described twice in a pass");
+        // SCE322 uncoded plane: unobserved cells (outside the image or [lo,hi])
+        // are stored raw, not canonicalized. That is exact iff no trace step
+        // ever reads one, so every visited cell must be observed.
+        if (!i_rst && active && !i_begin && !i_cancel && !i_rewind) for (int u=0;u<2;u++) begin
+            if (q8[u].v) begin
+                int k, dep, x, p, cnt;
+                k=band_depth(int'(q8[u].b));
+                dep=k-4*int'(q8[u].c);
+                cnt=dep<4 ? dep : 4;
+                x=int'(q8[u].anc)+int'(q8[u].pos);
+                for (int j=0;j<4;j++) if (j<cnt) begin
+                    p=x-int'(q8[u].anc);
+                    if (x<0 || x>=int'(width) ||
+                        p<lower(k,int'(anchor[int'(q8[u].b)+1])-int'(anchor[q8[u].b]),dep-j) ||
+                        p>upper(k,int'(anchor[int'(q8[u].b)+1])-int'(anchor[q8[u].b]),dep-j))
+                        $fatal(1,"G4 trace visits an unobserved cell band=%0d depth=%0d x=%0d",q8[u].b,dep-j,x);
+                    x+=offset(q8[u].steps[2*j+:2]);
+                end
+            end
+        end
         if (!i_rst) for (int u=0;u<2;u++) begin
             if (o_result_valid[u] && feedback[u].depth==5'(feedback[u].count) &&
                 feedback[u].prior_x!=anchor[feedback[u].band])
