@@ -1,0 +1,1 @@
+    always @(posedge i_clk) if (p == `TRP0 && ((si >= 8'd43 && si <= 8'd47))) $display("TL si=%0d t=%0d rd=%0d rdk=%0d rotR=%0d ar=%0d th0=%0d st=%0d wrp=%0d dpwr=%0d", si, t, img_rd, rd_k, rotR[0], ar, th[0], st, wrp, dp_wr);
