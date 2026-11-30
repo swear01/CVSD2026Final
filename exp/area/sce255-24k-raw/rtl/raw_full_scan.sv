@@ -268,6 +268,56 @@ module sce255_raw_full_scan (
         assign q_shift[lane]=stored[2:0]-visible_lane[lane][2:0]; // stored-visible <= 4
         assign q_hit[lane]=raw_q_valid[lane] && visible_lane[lane]!=8'hff;
     end
+    // SCE319 (i): lane-aligned Q ingress. Output lane l takes lane b=(l+d)%24 whose shift is d,
+    // landing in word q_word[b]-(l+d>=24). Within one returned word d is monotone in the lane,
+    // so each l has at most one match; a merged return holds two words, so keep the lowest-d
+    // (1) and highest-d (2) matches. Each pixel then selects among 2 sources instead of 5.
+    logic [23:0] ing_v1, ing_v2;
+    logic [2:0] ing_w1 [0:23], ing_w2 [0:23];
+    logic [7:0] ing_d1 [0:23], ing_d2 [0:23];
+    always_comb begin
+        for (int l=0;l<24;l++) begin
+            ing_v1[l]=0; ing_w1[l]=0; ing_d1[l]=0;
+            ing_v2[l]=0; ing_w2[l]=0; ing_d2[l]=0;
+            for (int d=4;d>=0;d--)
+                if (q_hit[(l+d)%24] && int'(q_shift[(l+d)%24])==d) begin
+                    ing_v1[l]=1;
+                    ing_w1[l]=3'(int'(q_word[(l+d)%24])-(l+d>=24 ? 1 : 0));
+                    ing_d1[l]=raw_q_data[8*((l+d)%24)+:8];
+                end
+            for (int d=0;d<=4;d++)
+                if (q_hit[(l+d)%24] && int'(q_shift[(l+d)%24])==d) begin
+                    ing_v2[l]=1;
+                    ing_w2[l]=3'(int'(q_word[(l+d)%24])-(l+d>=24 ? 1 : 0));
+                    ing_d2[l]=raw_q_data[8*((l+d)%24)+:8];
+                end
+        end
+    end
+`ifndef SYNTHESIS
+    // Equivalence with the per-pixel form: every pixel gets the same single source.
+    always_ff @(posedge i_clk) if (!i_rst && (|raw_q_valid) && retry_drain==0) begin
+        for (int x=0;x<188;x++) begin
+            int n; logic [7:0] v; logic hn; logic [7:0] vn;
+            n=0; v=0;
+            for (int b=0;b<24;b++)
+                if ((b-x%24+24)%24<=4 && q_hit[b] && int'(q_shift[b])==(b-x%24+24)%24 &&
+                    int'(q_word[b])==x/24+(x%24+(b-x%24+24)%24>=24 ? 1 : 0)) begin
+                    n++; v=raw_q_data[8*b+:8];
+                end
+            hn=0; vn=0;
+            if (ing_v1[x%24] && int'(ing_w1[x%24])==x/24) begin hn=1; vn=ing_d1[x%24]; end
+            if (ing_v2[x%24] && int'(ing_w2[x%24])==x/24) begin hn=1; vn=ing_d2[x%24]; end
+            if (n>1 || hn!=(n==1) || (hn && vn!=v))
+                $fatal(1,"SCE319 lane-aligned ingress differs at x=%0d n=%0d",x,n);
+        end
+        for (int l=0;l<24;l++) begin
+            int m; m=0;
+            for (int d=0;d<=4;d++) if (q_hit[(l+d)%24] && int'(q_shift[(l+d)%24])==d) m++;
+            if (m>2 || (m==2 && ing_w1[l]==ing_w2[l]))
+                $fatal(1,"SCE319 ingress lane %0d has %0d matches",l,m);
+        end
+    end
+`endif
     for (genvar lane=0;lane<24;lane++)
         assign visible_lane[lane]=visible_column(24*int'(tagged_raw_q ?
                    raw_q_tag[10*lane+:3] : pixel_word)+lane,pixel_cuts,
@@ -899,14 +949,10 @@ module sce255_raw_full_scan (
             end
             if ((|raw_q_valid) && retry_drain==0) begin
                 // Lane b lands at x = stored - d, d in 0..4: x's sources are lanes x%24+d.
+                // SCE319 (i): the lane-aligned select (ing_*) picks them once per lane l = x%24.
                 for (int x=0;x<188;x++) begin
-                    for (int b=0;b<24;b++) begin
-                        if ((b-x%24+24)%24<=4) begin
-                            if (q_hit[b] && int'(q_shift[b])==(b-x%24+24)%24 &&
-                                int'(q_word[b])==x/24+(x%24+(b-x%24+24)%24>=24 ? 1 : 0))
-                                pixels[pixel_slot][x]<=raw_q_data[8*b+:8];
-                        end
-                    end
+                    if (ing_v1[x%24] && int'(ing_w1[x%24])==x/24) pixels[pixel_slot][x]<=ing_d1[x%24];
+                    if (ing_v2[x%24] && int'(ing_w2[x%24])==x/24) pixels[pixel_slot][x]<=ing_d2[x%24];
                 end
                 if (!tagged_raw_q) rd_take<=rd_take+1'b1;
             end
