@@ -156,7 +156,9 @@ module sce255_compact63_write #(
     logic [NP-1:0]   f_pl0;           // lane 0 (position f)
     logic [NP-1:0]   f_pms;           // the mirror seed lane x+l = E-1
     logic signed [8:0] f_mdel;        // mseed-(E-1)
-    logic [4:0] f_lpos;               // old-left position min(W-1,x+23)-x+f
+    logic [NP-1:0] f_lph;             // one-hot old-left position min(W-1,x+23)-x+f
+    logic [7:0] f_wh;                 // one-hot f_word
+    logic       f_row1;               // f_row[3:0]==1
     logic [7:0] f_lbase;              // min(W-1, x+23)
     logic [7:0] anc_x_r;
     logic signed [5:0] anc_d;
@@ -229,7 +231,7 @@ module sce255_compact63_write #(
         win_m=f_word;
         for (int j=0;j<28;j++) begin
             word_win[j]='0;
-            for (int t=0;t<8;t++) if (win_m==3'(t) && 24*t+j<188) word_win[j]=hist_d[24*t+j];
+            for (int t=0;t<8;t++) if (f_wh[t] && 24*t+j<188) word_win[j]|=hist_d[24*t+j];
         end
         abs_left=f_first ? f_left : old_left;
         dl=9'(abs_left)-9'(f_x);
@@ -238,7 +240,7 @@ module sce255_compact63_write #(
             dir=f_pdir[2*i+:2];
             d_pos[i]='0;
             if (f_pok[i]) begin
-                if (f_row[3:0]==1)
+                if (f_row1)
                     d_pos[i]=dir==1 ? -6'sd1 : dir==2 ? 6'sd1 : 6'sd0;
                 else if (dir==1)
                     d_pos[i]=f_pl0[i] ? 6'(dl) : (i>0 ? word_win[i>0 ? i-1 : 0]-6'sd1 : 6'sd0);
@@ -568,33 +570,43 @@ module sce255_compact63_write #(
             begin
                 logic [1:0] f;
                 logic [7:0] dw;
+                logic signed [8:0] dm;
                 logic [4:0] lp;
                 f=mirror ? i_mk[1:0] : 2'd0;
+                // lane l: x+l < W iff l <= dw;  x+l < E iff l <= dm;  x+l == E-1 iff l == dm
+                dw=i_width-8'd1-i_s3_x;
+                dm=9'(i_me)-9'sd1-9'(i_s3_x);
+                lp=dw>=8'(LANES-1) ? 5'(LANES-1) : dw[4:0];
                 for (int i=0;i<NP;i++) begin
                     f_pok[i]<=1'b0; f_pdir[2*i+:2]<=2'd0; f_pl0[i]<=1'b0; f_pms[i]<=1'b0;
                     for (int ff=0;ff<4;ff++)
                         if (f==2'(ff) && i-ff>=0 && i-ff<LANES) begin
-                            f_pok[i]<=int'(i_s3_x)+i-ff<int'(i_width) && (!mirror || int'(i_s3_x)+i-ff<int'(i_me));
+                            f_pok[i]<=8'(i-ff)<=dw && (!mirror || 9'sd0+9'(i-ff)<=dm);
                             f_pdir[2*i+:2]<=i_s3_dirs[2*(i-ff)+:2];
                             f_pl0[i]<=i==ff;
-                            f_pms[i]<=mirror && int'(i_s3_x)+i-ff==int'(i_me)-1;
+                            f_pms[i]<=mirror && 9'(i-ff)==dm;
                         end
                 end
                 f_mdel<=9'(i_mseed)-9'(i_me)+9'sd1;
                 // old-left pick min(W-1,x+23)-x (an accepted group has x<W)
-                dw=i_width-8'd1-i_s3_x;
-                lp=dw>=8'(LANES-1) ? 5'(LANES-1) : dw[4:0];
-                f_lpos<=lp+5'(f);
+                for (int i=0;i<NP;i++) f_lph[i]<=5'(i)==lp+5'(f);
+                for (int w=0;w<8;w++) f_wh[w]<=i_s3_word==3'(w);
+                f_row1<=i_s3_row[3:0]==4'd1;
                 f_lbase<=dw>=8'(LANES-1) ? i_s3_x+8'(LANES-1) : i_width-8'd1;
             end
         end
         if (f_v && f_row!=0) begin
             // old left: the pre-edge tag of the group's last column
-            old_left<=8'(f_lbase+8'(word_win[f_lpos]));
+            begin
+                logic [5:0] ol;
+                ol='0;
+                for (int i=0;i<NP;i++) if (f_lph[i]) ol|=word_win[i];
+                old_left<=8'(f_lbase+8'(signed'(ol)));
+            end
             // Entry 24w+i takes position i of a group in word w (i<27).
             for (int w=0;w<8;w++)
                 for (int i=0;i<NP;i++)
-                    if (24*w+i<188 && win_m==3'(w) && f_pok[i])
+                    if (24*w+i<188 && f_wh[w] && f_pok[i])
                         hist_d[24*w+i]<=d_pos[i];
         end
         // W -> S (tags, live window): every accepted group
