@@ -367,22 +367,21 @@ module sce255_compact63_write #(
     logic [36:0] prev_hi;
     logic [2:0]  prev_m;
     // P2a: running chunk sums of the fresh bits (registered in pb_part); PB: select + add.
-    logic [4:0] p2_part [1:6];
-    logic [4:0] pb_part [0:6];
-    always_comb begin : prefix_part
-        logic [4:0] chunk [0:5];
-        for (int i=0;i<6;i++) chunk[i]=5'($countones(p2_fine[16*i+:16]));   // masked at S
-        p2_part[1]=chunk[0];
-        for (int i=1;i<6;i++) p2_part[i+1]=p2_part[i]+chunk[i];
-    end
-    assign pb_part[0]='0;
+    logic [4:0] p2_chunk [0:5];
+    logic [4:0] pb_chunk [0:5];
+    always_comb
+        for (int i=0;i<6;i++) p2_chunk[i]=5'($countones(p2_fine[16*i+:16]));   // masked at S
+    // page pg counts chunk i (pages 3m-1+i) iff 3m-1+i < pg
     always_comb begin : prefix_delta
         for (int pg=1;pg<24;pg++) begin
-            logic [4:0] add;
-            add='0;
-            for (int t=0;t<8;t++)
-                if (pb_m==3'(t)) add=pg-(3*t-1)<=0 ? 5'd0 : pg-(3*t-1)>=6 ? pb_part[6] : pb_part[pg-(3*t-1)>=0 ? pg-(3*t-1) : 0];
-            pre_wg[pg]=(pb_meta.first ? pfx_c0(pg,pb_meta) : pre_reg[pg])+add;
+            logic [4:0] c [0:5];
+            for (int i=0;i<6;i++) begin
+                logic inc;
+                inc=1'b0;
+                for (int t=0;t<8;t++) if (pb_m==3'(t) && 3*t-1+i<pg) inc=1'b1;
+                c[i]=inc ? pb_chunk[i] : 5'd0;
+            end
+            pre_wg[pg]=(pb_meta.first ? pfx_c0(pg,pb_meta) : pre_reg[pg])+c[0]+c[1]+c[2]+c[3]+c[4]+c[5];
         end
     end
 
@@ -430,9 +429,14 @@ module sce255_compact63_write #(
     logic       grp_v_n [0:7];
     logic [2:0] grp_j_n [0:7];
     logic [7:0] grp_d_n [0:7];
-    logic [23:0]  w_valid_r, w_valid_n;
-    logic [239:0] w_addr_r, w_addr_n;
-    logic [191:0] w_data_r, w_data_n;
+    // Per key group registered request (word address, byte); zero when the group has no champion.
+    // The band rotation onto banks follows the registers (band is registered with them).
+    logic [5:0] grp_a_n [0:7];
+    logic [5:0] grp_a_r [0:7];
+    logic [7:0] grp_d_r [0:7];
+    logic [23:0]  w_valid_r;
+    logic [239:0] w_addr_r;
+    logic [191:0] w_data_r;
     logic [7:0] width_n, disc_n;
     logic [2:0] band_n;
     logic       skip_n, wide_n, open_n, load, load_first;
@@ -509,21 +513,26 @@ module sce255_compact63_write #(
         end
         // pipe_busy after this edge: F <- fire&&terminal, S <- F, P2 <- S, PB <- P2, P3 <- PB.
         o_busy_next=!i_rst && !i_cancel && (open_n || todo_next!='0 || (fire && in_term) || (f_v && f_term) || s_tv || p2_v || pb_v);
-        w_valid_n='0;
-        w_addr_n='0;
-        w_data_n='0;
+        // word of slot 63*band+g+8j, one candidate per j (from band only), picked by the one-hot champion
+        for (int g=0;g<8;g++) begin
+            grp_a_n[g]='0;
+            for (int j=0;j<8;j++)
+                if (8*j+g<63 && grp_sel_n[g][j]) grp_a_n[g]|=6'((63*int'(band_n)+g+8*j)>>3);
+        end
+    end
+    always_comb begin : write_ports
+        w_valid_r='0;
+        w_addr_r='0;
+        w_data_r='0;
         for (int r=0;r<8;r++) begin
             logic [2:0] bg;
-            bg=3'(r)+band_n;
+            int wsel;
+            bg=3'(r)+band;
             wsel=r<4 ? 8+r : 16+r;
-            // word of slot 63*band+bg+8j, one candidate per j (from band only), picked by the one-hot champion
-            w_addr_n[10*wsel+:4]=r<4 ? 4'd15 : 4'd7;
-            for (int j=0;j<8;j++)
-                if (grp_sel_n[bg][j]) w_addr_n[10*wsel+4+:6]|=6'((63*int'(band_n)+int'(bg)+8*j)>>3);
-            if (grp_v_n[bg]) begin
-                w_valid_n[wsel]=1'b1;
-                w_data_n[8*wsel+:8]=grp_d_n[bg];
-            end
+            w_addr_r[10*wsel+:4]=r<4 ? 4'd15 : 4'd7;
+            w_addr_r[10*wsel+4+:6]=grp_a_r[bg];
+            w_valid_r[wsel]=grp_v_r[bg];
+            w_data_r[8*wsel+:8]=grp_d_r[bg];
         end
     end
 
@@ -628,7 +637,6 @@ module sce255_compact63_write #(
             p2_v<=1'b0;
             pb_v<=1'b0;
             p3_v<=1'b0;
-            w_valid_r<='0;
             for (int g=0;g<8;g++) grp_v_r[g]<=1'b0;
         end else begin
             // W -> S (table pipeline): terminal captures
@@ -648,7 +656,7 @@ module sce255_compact63_write #(
             if (p2_v) begin
                 pb_meta<=p2_meta;
                 pb_m<=p2_m;
-                for (int i=1;i<=6;i++) pb_part[i]<=p2_part[i];
+                for (int i=0;i<6;i++) pb_chunk[i]<=p2_chunk[i];
             end
             // PB -> P3
             p3_v<=pb_v;
@@ -669,14 +677,12 @@ module sce255_compact63_write #(
             wgl_r<=wgl_n;
             open<=open_n;
             for (int g=0;g<8;g++) grp_v_r[g]<=grp_v_n[g];
-            w_valid_r<=w_valid_n;
         end
     end
     // request payloads need no reset (qualified by w_valid_r / grp_v_r)
     always_ff @(posedge i_clk) begin
         for (int g=0;g<8;g++) grp_j_r[g]<=grp_j_n[g];
-        w_addr_r<=w_addr_n;
-        w_data_r<=w_data_n;
+        for (int g=0;g<8;g++) begin grp_a_r[g]<=grp_a_n[g]; grp_d_r[g]<=grp_d_n[g]; end
     end
 
 `ifndef SYNTHESIS
