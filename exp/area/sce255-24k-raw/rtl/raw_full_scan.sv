@@ -236,10 +236,23 @@ module sce255_raw_full_scan (
         wb_wrap_q[1]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,7'(row+1'b1)),pending));
     end
     assign wb_wrap_stored=wb_wrap_q[prefetch];
+    // The precompute is current unless width, pending, row or the seam history moved in the last
+    // two edges (a history result lands one edge after g4_result_valid). A seed in that window
+    // waits; this is rare (a seam retiring while a fused WB pass is already reading).
+    logic [7:0] wb_wrap_width_q; logic [2:0] wb_wrap_pend_q; logic [6:0] wb_wrap_row_q;
+    logic [1:0] wb_wrap_hist_q;
+    wire wb_wrap_hist_ev=i_start || cut_retire || epoch_wb_retire || (|g4_result_valid) ||
+                         (state==MAP_WAIT && map_result && map_index==0);
+    always_ff @(posedge i_clk) begin
+        wb_wrap_width_q<=width; wb_wrap_pend_q<=pending; wb_wrap_row_q<=row;
+        wb_wrap_hist_q<={wb_wrap_hist_q[0],wb_wrap_hist_ev};
+    end
+    wire wb_wrap_fresh=wb_wrap_width_q==width && wb_wrap_pend_q==pending && wb_wrap_row_q==row &&
+                       wb_wrap_hist_q==2'b00;
 `ifndef SYNTHESIS
     always_ff @(posedge i_clk)
         // used exactly when wb_seed_valid's last term is evaluated (non-skip seed window)
-        if (!i_rst && fused_wb && !wb_seed_done && !checkpoint_skip && rd_take>=first_read_word+4'd2 &&
+        if (!i_rst && wb_wrap_fresh && fused_wb && !wb_seed_done && !checkpoint_skip && rd_take>=first_read_word+4'd2 &&
             ((state==READ_ROW && row!=0) || (state==WRITE_ROW && row!=127 && wb_row_done_wr)) &&
             (wb_wrap_stored!=8'(stored_column(int'(width)-1,fetch_cuts,pending)) || fetch_row!=7'(row+prefetch)))
             $fatal(1,"SCE319 precomputed wb_wrap is stale: q=%0d comb=%0d",wb_wrap_stored,
@@ -252,7 +265,7 @@ module sce255_raw_full_scan (
     // SCE307: a WB-skip seed starts at x=B (words B/24, B/24+1); its wrap is the collar.
     assign wb_seed_valid=fused_wb && !wb_seed_done && rd_take>=first_read_word+4'd2 &&
         ((state==READ_ROW && row!=0) || (state==WRITE_ROW && row!=127 && wb_row_done_wr)) &&
-        (checkpoint_skip || rd_take>4'(wb_wrap_word) || wb_wrap_return);
+        (checkpoint_skip || (wb_wrap_fresh && (rd_take>4'(wb_wrap_word) || wb_wrap_return)));
     assign wb_seed_fire=wb_seed_valid && map_writer_ready;
     assign dp_row=wb_seed_valid ? fetch_row : row;
     assign dp_column=wb_seed_valid ? first_dp_x : column;
