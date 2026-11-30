@@ -76,16 +76,18 @@ module sce255_compact63_write #(
     input  logic                i_skip,
     input  logic [7:0]          i_left_seed,
     input  logic [7:0]          i_anchor_x,
-    output logic [7:0]          o_bottom_ancestor,
+    output logic [7:0]          o_bottom_ancestor,  // SCE318 B: registered; current when o_bottom_valid
+    output logic                o_bottom_valid,
     output logic [23:0]         o_w_valid,
     output logic [239:0]        o_w_addr,
     output logic [191:0]        o_w_data,
     input  logic [23:0]         i_w_grant,
     output logic                o_quiescent,
-    output logic                o_busy_next,   // SCE321: open || todo!=0 after this edge
+    output logic                o_busy_next,   // SCE321: the next edge blocks a terminal first group (busy after this edge)
     output logic                o_table_done,
     output logic [2:0]          o_done_band,
-    output wire [8*LANES-1:0]   o_s3_tags,
+    output wire [8*LANES-1:0]   o_s3_tags,     // SCE318 B: tags of the group accepted two edges earlier
+    output logic                o_s3_tags_valid,
     output wire [7:0]           o_prev_f96,
     input  wire                 i_wide_boundary,
     // Mirror pass (SCE302): every x, tag and table width is in the epoch's
@@ -132,17 +134,62 @@ module sce255_compact63_write #(
     assign o_mhist=i_mesel==2'd0 ? 8'(8'd23+8'(hist_d[23])) : i_mesel==2'd1 ? 8'(8'd47+8'(hist_d[47])) :
                                     8'(8'd71+8'(hist_d[71]));
     logic [7:0] old_left;
+
+    // SCE318 B: an accepted group's inputs are registered at fire (F); the group
+    // reads and writes history in the next cycle (W). Its tags and live window
+    // come one cycle later (S), from the W-stage registers.
+    logic       f_v, f_term, f_first;
+    logic [6:0] f_row;
+    logic [7:0] f_x, f_width, f_left, f_mseed, f_me;
+    logic [2*LANES-1:0] f_dirs;
+    logic       f_skip, f_wide, f_mir, f_last;
+    logic [4:0] f_mk;
+    logic [1:0] f_mesel, f_f;
+    logic [2:0] f_word;
+    logic       in_term, in_first, fire;
+    logic [7:0] anc_x_r;
+    logic       anc_hist_ok;
+    always_comb begin : fire_stage
+        in_term=i_s3_row!=0 && i_s3_row[3:0]==0;
+        in_first=int'(i_s3_x)==(i_skip ? (wide_boundary ? 120 : 96) : mirror ? int'(i_mk) : 0);
+    end
     logic [7:0] tag_next [0:LANES-1];
     logic signed [8:0] d_next [0:LANES-1];    // tag_next-(x+lane)
-    for (genvar lane=0;lane<LANES;lane++) assign o_s3_tags[8*lane+:8]=tag_next[lane];
-    logic [383:0] bitmap, bitmap_with_group;
+    // S stage: the W-stage registers of the group accepted two edges earlier.
+    logic       s_v, s_term, s_tv, s_first;
+    logic [7:0] s_x;
+    logic [1:0] s_f, s_mesel;
+    logic [2:0] s_m;
+    logic signed [5:0] s_d [0:LANES-1];
+    logic [LANES-1:0]  s_ok;
+    for (genvar lane=0;lane<LANES;lane++)
+        assign o_s3_tags[8*lane+:8]=s_ok[lane] ? 8'(s_x+8'(lane)+8'(s_d[lane])) : 8'd0;
+    assign o_s3_tags_valid=s_v;
+    logic [383:0] bitmap, bitmap_next;
     logic [114:0] prefix_bits;
-    logic [62:0] todo, work_todo, after_grants, granted;
+    logic [62:0] todo, todo_next, granted, init_todo;
     logic [7:0] table_width, disclosed;
-    logic [2:0] band, work_band;
+    logic [2:0] band;
     logic open, terminal_group, first_group, last_group, capture_group;
-    logic work_open, work_skip, skip_table, work_wide, table_wide;
-    int work_width, work_disclosed;
+    logic skip_table, table_wide;
+
+    // SCE318 (w6) capture pipeline. C0: an accepted group reads/writes history
+    // and emits its tags; a terminal capture enters P1 (scatter -> bitmap),
+    // P2 (prefix counts) and P3 (table load). The write ports are registered:
+    // each cycle computes the next cycle's champions from the next-state table.
+    typedef struct packed {
+        logic       first;
+        logic [7:0] disc, width;
+        logic [2:0] band;
+        logic       skip, wide, mir;
+        logic [7:0] me;
+        logic [4:0] mk;
+    } meta_t;
+    meta_t meta0, s_meta, p2_meta, p3_meta;
+    logic  p2_v, p3_v;
+    logic  [2:0] p2_m;
+    logic  pipe_busy;
+    assign pipe_busy=(f_v && f_term) || s_tv || p2_v || p3_v;
 
     // SCE318 window: an accepted group starts at x = 24*win_m + win_f with
     // win_f = mirror ? i_mk : 0 (mk <= 3). Every per-lane history access of
@@ -154,11 +201,8 @@ module sce255_compact63_write #(
     logic signed [5:0] win [0:24];
     logic       lane_ok [0:LANES-1];
     always_comb begin : window
-        logic [7:0] xb;
-        win_f=mirror ? i_mk[1:0] : 2'd0;
-        xb=i_s3_x-8'(win_f);
-        win_m='0;
-        for (int t=1;t<8;t++) if (xb>=8'(24*t)) win_m=3'(t);
+        win_f=f_f;
+        win_m=f_word;
         for (int j=0;j<28;j++) begin
             word_win[j]='0;
             for (int t=0;t<8;t++) if (win_m==3'(t) && 24*t+j<188) word_win[j]=hist_d[24*t+j];
@@ -167,37 +211,36 @@ module sce255_compact63_write #(
     end
 
     always_comb begin : group_inputs
-        terminal_group=i_s3_row!=0 && i_s3_row[3:0]==0;
-        first_group=int'(i_s3_x)==(i_skip ? (wide_boundary ? 120 : 96) : mirror ? int'(i_mk) : 0);
-        last_group=int'(i_s3_x)+LANES>=int'(i_width) || s3_last;
-        o_s3_ready=!i_rst && !i_cancel && !(terminal_group && first_group && (open || todo!='0));
-        capture_group=i_s3_valid && o_s3_ready && terminal_group;
-        o_bottom_ancestor=8'(i_anchor_x+8'(hist_d[i_anchor_x]));
+        terminal_group=f_term;
+        first_group=f_first;
+        o_s3_ready=!i_rst && !i_cancel && !(in_term && in_first && (open || todo!='0 || pipe_busy));
+        fire=i_s3_valid && o_s3_ready;
+        capture_group=f_v && f_term;
         for (int lane=0;lane<LANES;lane++) begin
             int x;
             logic [1:0] direction;
-            x=int'(i_s3_x)+lane;
-            direction=i_s3_dirs[2*lane+:2];
+            x=int'(f_x)+lane;
+            direction=f_dirs[2*lane+:2];
             tag_next[lane]='0;
             d_next[lane]='0;
-            lane_ok[lane]=x<int'(i_width) && (!mirror || x<int'(i_me));
+            lane_ok[lane]=x<int'(f_width) && (!f_mir || x<int'(f_me));
             if (lane_ok[lane]) begin
                 logic is_abs;
                 logic [7:0] abs_tag;
                 is_abs=1'b0;
                 abs_tag='0;
-                if (i_s3_row[3:0]==1)
+                if (f_row[3:0]==1)
                     d_next[lane]=direction==1 ? -9'sd1 : direction==2 ? 9'sd1 : 9'sd0;
                 else if (direction==1) begin
                     if (lane==0) begin
                         is_abs=1'b1;
-                        abs_tag=first_group ? i_left_seed : old_left;
+                        abs_tag=f_first ? f_left : old_left;
                     end else
                         d_next[lane]=9'(win[lane==0 ? 0 : lane-1])-9'sd1;
                 end else if (direction==2) begin
-                    if (mirror && x==int'(i_me)-1) begin
+                    if (f_mir && x==int'(f_me)-1) begin
                         is_abs=1'b1;
-                        abs_tag=i_mseed;
+                        abs_tag=f_mseed;
                     end else
                         d_next[lane]=9'(win[lane+1])+9'sd1;
                 end else
@@ -206,31 +249,55 @@ module sce255_compact63_write #(
                 tag_next[lane]=is_abs ? abs_tag : 8'(x)+8'(d_next[lane]);
             end
         end
+        meta0.first=f_first;
+        meta0.disc=8'(f_last ? int'(f_width)-1 : min_value(int'(f_width)-1,int'(f_x)+LANES-1));
+        meta0.width=f_width;
+        meta0.band=f_row[6:4]-3'd1;
+        meta0.skip=f_skip;
+        meta0.wide=f_wide;
+        meta0.mir=f_mir;
+        meta0.me=f_me;
+        meta0.mk=f_mk;
     end
 
-    // SCE318 window scatter: lane l of a group at x sets bit x+l+tag = 2x+2l+d,
-    // d=tag-(x+l) in [TAG_LO,TAG_HI]. The OR of the lanes is a window that lands
-    // at 2x+TAG_LO = 48*win_m + 2*win_f + TAG_LO.
     localparam int TAG_LO=-16, TAG_HI=16;
     localparam int GW=2*(LANES-1)+TAG_HI-TAG_LO+1;
+
+    // SCE318 live window o_live32 = map bits [2E-16, 2E+16), read when the group
+    // at column E (word e=E/24) fires. Only words e-1 and e reach it, so the
+    // capture cycle keeps their 32-bit contribution in live_reg (a table's
+    // groups share one E).
+
+    // C0 scatter (placed into the map at P1): lane l of a group at x sets bit x+l+tag = 2x+2l+d,
+    // d=tag-(x+l) in [TAG_LO,TAG_HI]. The OR of the lanes is a window that lands
+    // at 2x+TAG_LO = 48*m + 2*f + TAG_LO.
     logic [GW-1:0] group_win;
     logic [GW+5:0] group_fine;
     logic [383:0]  group_bits;
+    logic [31:0]   live_reg, live_now;
+    logic [2:0]    e_live;
     always_comb begin : scatter
         logic [8:0] d;
         group_win='0;
         for (int lane=0;lane<LANES;lane++) begin
             logic [TAG_HI-TAG_LO:0] hot;
-            d=9'(d_next[lane])-9'(TAG_LO);
-            hot=lane_ok[lane] && d<=9'(TAG_HI-TAG_LO) ? (TAG_HI-TAG_LO+1)'(1)<<d[5:0] : '0;
+            d=9'(s_d[lane])-9'(TAG_LO);
+            hot=s_ok[lane] && d<=9'(TAG_HI-TAG_LO) ? (TAG_HI-TAG_LO+1)'(1)<<d[5:0] : '0;
             group_win[2*lane+:TAG_HI-TAG_LO+1]|=hot;
         end
-        group_fine=(GW+6)'(group_win)<<(2*win_f);
+        group_fine=(GW+6)'(group_win)<<(2*s_f);
+        // live window bits of this group (group_fine bit 0 = map bit 48m-16): word e from bit 0, word e-1 from bit 48
+        e_live=s_mesel==2'd0 ? 3'd1 : s_mesel==2'd1 ? 3'd2 : 3'd3;
+        live_now=s_m==e_live ? group_fine[0+:32] : s_m==e_live-3'd1 ? group_fine[48+:32] : 32'd0;
         group_bits='0;
         for (int b=0;b<384;b++)
             for (int t=0;t<8;t++)
-                if (b-48*t-TAG_LO>=0 && b-48*t-TAG_LO<GW+6 && win_m==3'(t)) group_bits[b]=group_fine[b-48*t-TAG_LO];
+                if (b-48*t-TAG_LO>=0 && b-48*t-TAG_LO<GW+6 && s_m==3'(t)) group_bits[b]=group_fine[b-48*t-TAG_LO];
+        bitmap_next=(s_meta.first ? '0 : bitmap) | group_bits;
     end
+    // A table's terminal groups share one E; live_reg keeps their words e-1, e
+    // (not cleared by a cancel: a group accepted before it still reports).
+    assign o_live32=(s_first ? 32'd0 : live_reg) | live_now;
 
     // in_width(k,w) is monotone in w: it holds iff w >= width_floor(k).
     function automatic int width_floor(input int k);
@@ -239,10 +306,17 @@ module sce255_compact63_write #(
         return k<48 ? 4*k+1 : t48[k-48];
     endfunction
 
-    // SCE318 incremental prefix counts: pre_reg[p] = popcount(bitmap[0 +: 16p]) mod 32.
+    // Page p's prefix field is its count plus a per-table offset (counted from
+    // the table's base column, minus min(8p,W), plus 8); a first group seeds it.
+    function automatic logic [4:0] pfx_c0(input int p, input meta_t m);
+        return (m.skip ? (m.wide ? 5'(120) : 5'(96)) : m.mir ? m.mk : 5'd0)-5'(min_value(p*8,int'(m.width)))+5'd8;
+    endfunction
+
+    // P2 incremental prefix counts: pre_reg[p] = pfx_c0(p) + popcount(bitmap[0 +: 16p]) mod 32.
     // A captured group adds only its new bits. Its window starts at page 3m-1
     // (group_fine bit 0), spans six pages, and can overlap only the previous
     // group's window (37 bits, kept in prev_hi) within the same terminal row.
+    logic [84:0] p2_fine;
     logic [4:0]  pre_reg [1:23];
     logic [4:0]  pre_wg [1:23];
     logic [36:0] prev_hi;
@@ -251,154 +325,156 @@ module sce255_compact63_write #(
         logic [84:0] fresh;
         logic [4:0] chunk [0:5];
         logic [4:0] part [0:6];
-        fresh=group_fine;
-        if (!first_group && prev_m+3'd1==win_m) fresh[36:0]=group_fine[36:0] & ~prev_hi;
+        fresh=p2_fine;
+        if (!p2_meta.first && prev_m+3'd1==p2_m) fresh[36:0]=p2_fine[36:0] & ~prev_hi;
         for (int i=0;i<6;i++) chunk[i]=5'($countones(fresh[16*i+:16]));
         part[0]='0;
         for (int i=0;i<6;i++) part[i+1]=part[i]+chunk[i];
         for (int pg=1;pg<24;pg++) begin
-            pre_wg[pg]=pre_reg[pg];
-            if (capture_group) begin
-                logic [4:0] add;
-                add='0;
-                for (int t=0;t<8;t++)
-                    if (win_m==3'(t)) add=pg-(3*t-1)<=0 ? 5'd0 : pg-(3*t-1)>=6 ? part[6] : part[pg-(3*t-1)>=0 ? pg-(3*t-1) : 0];
-                pre_wg[pg]=(first_group ? 5'd0 : pre_reg[pg])+add;
-            end
+            logic [4:0] add;
+            add='0;
+            for (int t=0;t<8;t++)
+                if (p2_m==3'(t)) add=pg-(3*t-1)<=0 ? 5'd0 : pg-(3*t-1)>=6 ? part[6] : part[pg-(3*t-1)>=0 ? pg-(3*t-1) : 0];
+            pre_wg[pg]=(p2_meta.first ? pfx_c0(pg,p2_meta) : pre_reg[pg])+add;
         end
     end
 
-    always_comb begin : table_data
-        int max_disc;
-        bitmap_with_group=bitmap;
-        work_todo=todo;
-        work_width=int'(table_width);
-        work_band=band;
-        work_disclosed=int'(disclosed);
-        work_skip=skip_table;
-        work_wide=table_wide;
-        work_open=open;
-        if (capture_group) begin
-            max_disc=s3_last ? int'(i_width)-1 : min_value(int'(i_width)-1,int'(i_s3_x)+LANES-1);
-            work_disclosed=max_disc;
-            if (first_group) begin
-                bitmap_with_group='0;
-                work_width=int'(i_width);
-                work_band=i_s3_row[6:4]-3'd1;
-                work_skip=i_skip;
-                work_wide=wide_boundary;
-                work_open=1'b1;
-                for (int k=0;k<63;k++)
-                    work_todo[k]=work_width>=width_floor(k) && (mirror ?
-                                 (k<int'(i_me)/4-2 || (k>=48 && k<=48+(5*(int'(i_me)/8-1)+4)/8)) :
-                                 (!i_skip || (k>=(work_wide ? 32 : 26) && k<48) || k>=(work_wide ? 58 : 56)));
-            end
-            bitmap_with_group|=group_bits;
-        end
-    end
-
-    // SCE318 (A): the table is written from registered state only; a capture's
-    // keys are requested from the next cycle. Prefix counts come from pre_reg.
-    always_comb begin : table_prefix
-        logic [4:0] cnt;
-        prefix_bits='0;
-        for (int p=1;p<24;p++) begin
-            cnt=(skip_table ? (table_wide ? 5'(120) : 5'(96)) : mirror ? 5'(i_mk) : 5'd0)+pre_reg[p];
-            begin
-                // Mirror: page E/8 also counts the epoch's right bits below 2E;
-                // page E/8+1 equals the epoch's own field (m2), shared bytes keep it.
-                if (mirror && (p==4 || p==7 || p==10) && p==int'(i_me)/8+1)
-                    prefix_bits[5*(p-1)+:5]=i_mcount[10*int'(band)+5+:5];
-                else
-                    prefix_bits[5*(p-1)+:5]=cnt-5'(min_value(p*8,int'(table_width)))+5'd8+
-                        (mirror && (p==3 || p==6 || p==9) && p==int'(i_me)/8 ? i_mcount[10*int'(band)+:5] : 5'd0);
-            end
-        end
-    end
-
-    assign o_live32=i_mesel==2'd0 ? bitmap_with_group[32+:32] : i_mesel==2'd1 ? bitmap_with_group[80+:32] :
-                                     bitmap_with_group[128+:32];
-
-    // SCE318: slot 63*band+k sits in bank residue r=(k-band)&7, so each key
-    // group g=k%8 owns one bank per band. Each group picks its own champion
-    // with the original (floor(deadline/LANES), k) priority, then the band
-    // rotates the eight champions onto banks 8..11/20..23.
     function automatic int key_cut(input int k);
         int cutoff;
         cutoff = k<48 ? 8*(k+1) : 16*(min_value(22,(8*(k-48)+7)/5)+1);
         return (cutoff+16)/2;
     endfunction
 
-    logic       grp_valid [0:7];
-    logic [2:0] grp_j [0:7];
-    logic [7:0] grp_data [0:7];
-    logic [2:0] bank_g [0:7], grp_r [0:7];
-    logic       grp_grant [0:7];
+    // P2 -> P3 precomputes from a capture's width/disclosure (one width per table):
+    // key k is due iff min(W-1, C[k]) <= disclosed; a prefix key k>=48 can beat
+    // a bitmap key only if floor(C[k]/LANES) < floor((W-1)/LANES).
+    function automatic logic [62:0] due_of(input meta_t m);
+        logic [62:0] d;
+        for (int k=0;k<63;k++) d[k]=int'(m.width)-1<=int'(m.disc) || key_cut(k)<=int'(m.disc);
+        return d;
+    endfunction
+    function automatic logic [14:0] wgl_of(input meta_t m);
+        logic [14:0] l;
+        int wg;
+        wg=0;
+        for (int t=1;t<=255/LANES;t++) if (int'(m.width)-1>=LANES*t) wg=t;
+        for (int k=48;k<63;k++) l[k-48]=key_cut(k)/LANES<wg;
+        return l;
+    endfunction
+    logic [62:0] p3_due, due_r, due_n;
+    logic [14:0] p3_wgl, wgl_r, wgl_n;
 
-    always_comb begin : write_ports
-        int width_group, wsel;
-        logic width_due;
+    // P3 table load: a first group's initial key set.
+    always_comb begin : table_init
+        for (int k=0;k<63;k++)
+            init_todo[k]=int'(p3_meta.width)>=width_floor(k) && (p3_meta.mir ?
+                         (k<int'(p3_meta.me)/4-2 || (k>=48 && k<=48+(5*(int'(p3_meta.me)/8-1)+4)/8)) :
+                         (!p3_meta.skip || (k>=(p3_meta.wide ? 32 : 26) && k<48) || k>=(p3_meta.wide ? 58 : 56)));
+    end
+
+    // SCE318: slot 63*band+k sits in bank residue r=(k-band)&7, so each key
+    // group g=k%8 owns one bank per band. Each group picks its own champion
+    // with the original (floor(deadline/LANES), k) priority, then the band
+    // rotates the eight champions onto banks 8..11/20..23.
+
+    // registered champions (this cycle's requests) and the next cycle's
+    logic       grp_v_r [0:7];
+    logic [2:0] grp_j_r [0:7];
+    logic       grp_v_n [0:7];
+    logic [2:0] grp_j_n [0:7];
+    logic [7:0] grp_d_n [0:7];
+    logic [23:0]  w_valid_r, w_valid_n;
+    logic [239:0] w_addr_r, w_addr_n;
+    logic [191:0] w_data_r, w_data_n;
+    logic [7:0] width_n, disc_n;
+    logic [2:0] band_n;
+    logic       skip_n, wide_n, open_n, load, load_first;
+    assign o_w_valid=w_valid_r & {24{!i_rst && !i_cancel}};
+    assign o_w_addr=w_addr_r;
+    assign o_w_data=w_data_r;
+
+    always_comb begin : write_next
+        logic [2:0] r_g;
+        int wsel;
         logic [8:0] slot;
-        // deadline = min(w-1, C[k]); deadline<=disclosed iff either term is,
-        // and floor(min(w-1,C)/LANES) = min(floor((w-1)/LANES), floor(C/LANES)).
-        width_due=int'(table_width)-1<=int'(disclosed);
-        width_group=0;
-        for (int t=1;t<=255/LANES;t++)
-            if (int'(table_width)-1>=LANES*t) width_group=t;
-        o_w_valid='0;
-        o_w_addr='0;
-        o_w_data='0;
-        after_grants=work_todo;
+        // grants of this cycle's requests (group g faces bank residue (g-band)&7)
         granted='0;
+        for (int g=0;g<8;g++) begin
+            r_g=3'(g)-band;
+            for (int j=0;j<8;j++)
+                if (8*j+g<63 && grp_v_r[g] && grp_j_r[g]==3'(j) && i_w_grant[r_g<4 ? 8+r_g : 16+r_g]) granted[8*j+g]=1'b1;
+        end
+        o_table_done=open && int'(disclosed)==int'(table_width)-1 && (todo & ~granted)=='0 && !i_cancel;
+        o_done_band=band;
+        o_quiescent=!open && todo=='0 && !pipe_busy;
+
+        load=p3_v;
+        load_first=p3_v && p3_meta.first;
+        todo_next=(load_first ? init_todo : todo) & ~granted;
+        width_n=load_first ? p3_meta.width : table_width;
+        band_n=load_first ? p3_meta.band : band;
+        skip_n=load_first ? p3_meta.skip : skip_table;
+        wide_n=load_first ? p3_meta.wide : table_wide;
+        disc_n=load ? p3_meta.disc : disclosed;
+        open_n=(load_first || open) && !o_table_done;
+        due_n=load ? p3_due : due_r;
+        wgl_n=load_first ? p3_wgl : wgl_r;
+        // Prefix fields of the next cycle's table (pages final once disclosed).
+        for (int p=1;p<24;p++) begin
+            // Mirror: page E/8 also counts the epoch's right bits below 2E;
+            // page E/8+1 equals the epoch's own field (m2), shared bytes keep it.
+            if (mirror && (p==4 || p==7 || p==10) && p==int'(i_me)/8+1)
+                prefix_bits[5*(p-1)+:5]=i_mcount[10*int'(band_n)+5+:5];
+            else
+                prefix_bits[5*(p-1)+:5]=pre_reg[p]+
+                    (mirror && (p==3 || p==6 || p==9) && p==int'(i_me)/8 ? i_mcount[10*int'(band_n)+:5] : 5'd0);
+        end
         // Within group g, C[k] rises along the bitmap keys (j<6) and along the
         // prefix keys (j>=6), so each run's first eligible key holds that run's
         // lowest score with the lowest k; the prefix run's champion takes the
         // group only with a strictly lower score min(width_group,C/LANES).
         for (int g=0;g<8;g++) begin
-            logic va, vb;
-            logic [2:0] ja, jb;
-            logic [3:0] ca, cb;
-            va=1'b0; vb=1'b0; ja='0; jb='0; ca='0; cb='0;
-            for (int j=7;j>=0;j--) begin
-                if (8*j+g<63 && !i_rst && !i_cancel && todo[8*j+g] &&
-                    (width_due || key_cut(8*j+g)<=int'(disclosed))) begin
-                    if (8*j+g<48) begin
-                        va=1'b1; ja=3'(j); ca=4'(key_cut(8*j+g)/LANES);
-                    end else begin
-                        vb=1'b1; jb=3'(j); cb=4'(key_cut(8*j+g)/LANES);
-                    end
+            logic va, vb, bwin;
+            logic [7:0] el, fa, fb;
+            el='0;
+            for (int j=0;j<8;j++) if (8*j+g<63) el[j]=todo_next[8*j+g] && due_n[8*j+g];
+            fa='0; fb='0; va=1'b0; vb=1'b0;
+            for (int j=0;j<8;j++)
+                if (el[j]) begin
+                    if (8*j+g<48) begin if (!va) fa[j]=1'b1; va=1'b1; end
+                    else begin if (!vb) fb[j]=1'b1; vb=1'b1; end
                 end
-            end
-            grp_valid[g]=va || vb;
-            grp_j[g]=vb && (!va || (cb<ca && int'(cb)<width_group)) ? jb : ja;
-            grp_data[g]='0;
+            bwin=1'b0;
+            for (int ja=0;ja<8;ja++)
+                for (int jb=0;jb<8;jb++)
+                    if (8*ja+g<48 && 8*jb+g>=48 && 8*jb+g<63 && key_cut(8*jb+g)/LANES<key_cut(8*ja+g)/LANES)
+                        if (fa[ja] && fb[jb] && wgl_n[8*jb+g-48]) bwin=1'b1;
+            grp_v_n[g]=va || vb;
+            grp_j_n[g]='0;
+            grp_d_n[g]='0;
             for (int j=0;j<8;j++)
-                if (8*j+g<63 && grp_j[g]==3'(j))
-                    grp_data[g]=8*j+g<48 ? bitmap[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
+                if (8*j+g<63 && ((vb && (!va || bwin)) ? fb[j] : fa[j])) begin
+                    grp_j_n[g]=3'(j);
+                    // Eligible keys' bytes are final, so the current bitmap/pre_reg hold them.
+                    grp_d_n[g]=8*j+g<48 ? bitmap[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
+                end
         end
+        // pipe_busy after this edge: F <- fire&&terminal, S <- F, P2 <- S, P3 <- P2.
+        o_busy_next=!i_rst && !i_cancel && (open_n || todo_next!='0 || (fire && in_term) || (f_v && f_term) || s_tv || p2_v);
+        w_valid_n='0;
+        w_addr_n='0;
+        w_data_n='0;
         for (int r=0;r<8;r++) begin
-            bank_g[r]=3'(r)+band;
+            logic [2:0] bg;
+            bg=3'(r)+band_n;
             wsel=r<4 ? 8+r : 16+r;
-            slot=9'(63*int'(band))+9'(bank_g[r])+9'(8*int'(grp_j[bank_g[r]]));
-            if (grp_valid[bank_g[r]]) begin
-                o_w_valid[wsel]=1'b1;
-                o_w_addr[10*wsel+:10]={slot[8:3],r<4 ? 4'd15 : 4'd7};
-                o_w_data[8*wsel+:8]=grp_data[bank_g[r]];
+            slot=9'(63*int'(band_n))+9'(bg)+9'(8*int'(grp_j_n[bg]));
+            if (grp_v_n[bg]) begin
+                w_valid_n[wsel]=1'b1;
+                w_addr_n[10*wsel+:10]={slot[8:3],r<4 ? 4'd15 : 4'd7};
+                w_data_n[8*wsel+:8]=grp_d_n[bg];
             end
         end
-        // Inverse rotation: group g faces bank residue (g-band)&7.
-        for (int g=0;g<8;g++) begin
-            grp_r[g]=3'(g)-band;
-            grp_grant[g]=grp_valid[g] && i_w_grant[grp_r[g]<4 ? 8+grp_r[g] : 16+grp_r[g]];
-            for (int j=0;j<8;j++)
-                if (8*j+g<63 && grp_grant[g] && grp_j[g]==3'(j)) granted[8*j+g]=1'b1;
-        end
-        after_grants=work_todo & ~granted;
-        o_quiescent=!open && todo=='0;
-        o_done_band=band;
-        o_table_done=open && int'(disclosed)==int'(table_width)-1 && (todo & ~granted)=='0 && !i_cancel;
-        // SCE321 (merged by SCE328 onto SCE318 A): next edge's open || todo!=0, i.e. open<=work_open && !o_table_done, todo<=after_grants.
-        o_busy_next=!i_rst && !i_cancel && ((work_open && !o_table_done) || after_grants!='0);
     end
 
     // Lanes rotated by win_f onto word positions, and the old-left pick
@@ -417,48 +493,133 @@ module sce255_compact63_write #(
                 end
         end
         left_pick=5'(LANES-1);
-        for (int l=0;l<LANES-1;l++) if (int'(i_width)-1==int'(i_s3_x)+l) left_pick=5'(l);
+        for (int l=0;l<LANES-1;l++) if (int'(f_width)-1==int'(f_x)+l) left_pick=5'(l);
     end
+
+    // F and history: not cleared by a cancel (a group accepted before it completes as today).
+    always_ff @(posedge i_clk) begin
+        if (i_rst) begin
+            f_v<=1'b0;
+            s_v<=1'b0;
+        end else begin
+            f_v<=fire;
+            s_v<=f_v;
+        end
+        if (fire) begin
+            logic [7:0] xb;
+            f_term<=in_term;
+            f_first<=in_first;
+            f_row<=i_s3_row;
+            f_x<=i_s3_x;
+            f_width<=i_width;
+            f_dirs<=i_s3_dirs;
+            f_left<=i_left_seed;
+            f_mseed<=i_mseed;
+            f_me<=i_me;
+            f_skip<=i_skip;
+            f_wide<=wide_boundary;
+            f_mir<=mirror;
+            f_last<=s3_last;
+            f_mk<=i_mk[4:0];
+            f_mesel<=i_mesel;
+            f_f<=mirror ? i_mk[1:0] : 2'd0;
+            xb=i_s3_x-(mirror ? i_mk : 8'd0);
+            f_word<='0;
+            for (int t=1;t<8;t++) if (xb>=8'(24*t)) f_word<=3'(t);
+        end
+        if (f_v && f_row!=0) begin
+            old_left<=8'(f_x+8'(left_pick)+8'(win[left_pick]));
+            // Entry 24w+j takes lane j-win_f of a group in word w, or (j<3)
+            // lane j+24-win_f of a group in word w-1.
+            for (int w=0;w<8;w++)
+                for (int j=0;j<24;j++)
+                    if (24*w+j<188) begin
+                        if (win_m==3'(w) && rot_ok[j])
+                            hist_d[24*w+j]<=rot_d[j];
+                        else if (j<3 && w>0 && win_m==3'(w-1) && rot_ok[24+j])
+                            hist_d[24*w+j]<=rot_d[24+j];
+                    end
+        end
+        // W -> S (tags, live window): every accepted group
+        if (f_v) begin
+            s_term<=f_term;
+            s_first<=f_first;
+            s_x<=f_x;
+            s_f<=f_f;
+            s_m<=f_word;
+            s_mesel<=f_mesel;
+            s_meta<=meta0;
+            for (int lane=0;lane<LANES;lane++) begin
+                s_d[lane]<=6'(d_next[lane]);
+                s_ok[lane]<=lane_ok[lane];
+            end
+        end
+        if (s_v && s_term) live_reg<=o_live32;
+        // Bottom ancestor: a registered history read. It is current when the anchor
+        // has not changed and no history write landed at the edge that registered it.
+        o_bottom_ancestor<=8'(i_anchor_x+8'(hist_d[i_anchor_x]));
+        anc_x_r<=i_anchor_x;
+        anc_hist_ok<=!(f_v && f_row!=0);
+    end
+    assign o_bottom_valid=anc_hist_ok && anc_x_r==i_anchor_x;
 
     always_ff @(posedge i_clk) begin
         if (i_rst || i_cancel) begin
             bitmap<='0;
             for (int pg=1;pg<24;pg++) pre_reg[pg]<='0;
             todo<='0;
+            due_r<='0;
             open<=1'b0;
             band<=0;
             table_width<=0;
             disclosed<=0;
             skip_table<=1'b0;
             table_wide<=1'b0;
+            s_tv<=1'b0;
+            p2_v<=1'b0;
+            p3_v<=1'b0;
+            w_valid_r<='0;
+            for (int g=0;g<8;g++) grp_v_r[g]<=1'b0;
         end else begin
-            todo<=after_grants;
-            if (i_s3_valid && o_s3_ready && i_s3_row!=0) begin
-                old_left<=8'(i_s3_x+8'(left_pick)+8'(win[left_pick]));
-                // Entry 24w+j takes lane j-win_f of a group in word w, or (j<3)
-                // lane j+24-win_f of a group in word w-1.
-                for (int w=0;w<8;w++)
-                    for (int j=0;j<24;j++)
-                        if (24*w+j<188) begin
-                            if (win_m==3'(w) && rot_ok[j])
-                                hist_d[24*w+j]<=rot_d[j];
-                            else if (j<3 && w>0 && win_m==3'(w-1) && rot_ok[24+j])
-                                hist_d[24*w+j]<=rot_d[24+j];
-                        end
+            // W -> S (table pipeline): terminal captures
+            s_tv<=capture_group;
+            // S -> P2
+            p2_v<=s_tv;
+            if (s_tv) begin
+                p2_meta<=s_meta;
+                p2_m<=s_m;
+                p2_fine<=group_fine;
+                bitmap<=bitmap_next;
             end
-            if (capture_group) begin
-                table_width<=8'(work_width);
-                disclosed<=8'(work_disclosed);
-                band<=work_band;
-                skip_table<=work_skip;
-                table_wide<=work_wide;
-                bitmap<=bitmap_with_group;
+            // P2 -> P3
+            p3_v<=p2_v;
+            if (p2_v) begin
+                p3_meta<=p2_meta;
+                p3_due<=due_of(p2_meta);
+                p3_wgl<=wgl_of(p2_meta);
                 for (int pg=1;pg<24;pg++) pre_reg[pg]<=pre_wg[pg];
-                prev_hi<=group_fine[48+:37];
-                prev_m<=win_m;
+                prev_hi<=p2_fine[48+:37];
+                prev_m<=p2_m;
             end
-            open<=work_open && !o_table_done;
+            // P3: table state and the next cycle's requests
+            todo<=todo_next;
+            table_width<=width_n;
+            band<=band_n;
+            skip_table<=skip_n;
+            table_wide<=wide_n;
+            disclosed<=disc_n;
+            due_r<=due_n;
+            wgl_r<=wgl_n;
+            open<=open_n;
+            for (int g=0;g<8;g++) grp_v_r[g]<=grp_v_n[g];
+            w_valid_r<=w_valid_n;
         end
+    end
+    // request payloads need no reset (qualified by w_valid_r / grp_v_r)
+    always_ff @(posedge i_clk) begin
+        for (int g=0;g<8;g++) grp_j_r[g]<=grp_j_n[g];
+        w_addr_r<=w_addr_n;
+        w_data_r<=w_data_n;
     end
 
 `ifndef SYNTHESIS
@@ -485,19 +646,46 @@ module sce255_compact63_write #(
                 $fatal(1,"compact63 SCE318 window: x=%0d mk=%0d mirror=%0d",i_s3_x,i_mk,mirror);
             if (i_s3_x>=i_width)
                 $fatal(1,"compact63 SCE318 window: x=%0d >= width=%0d",i_s3_x,i_width);
-            for (int lane=0;lane<LANES;lane++)
-                if (lane_ok[lane] && (int'(tag_next[lane])-(int'(i_s3_x)+lane)<TAG_LO ||
-                                      int'(tag_next[lane])-(int'(i_s3_x)+lane)>TAG_HI ||
-                                      int'(i_s3_x)+lane+int'(tag_next[lane])>383))
-                    $fatal(1,"compact63 SCE318 window: x=%0d lane=%0d tag=%0d",i_s3_x,lane,tag_next[lane]);
         end
     end
-    // SCE318 incremental prefix: each running count equals a direct popcount.
+    // W stage: each live lane's tag within +-16 of its column (checked on every group, cancel or not).
     always @(posedge i_clk)
-        if (!i_rst && !i_cancel)
+        if (!i_rst && f_v)
+            for (int lane=0;lane<LANES;lane++)
+                if (lane_ok[lane] && (int'(tag_next[lane])-(int'(f_x)+lane)<TAG_LO ||
+                                      int'(tag_next[lane])-(int'(f_x)+lane)>TAG_HI ||
+                                      int'(f_x)+lane+int'(tag_next[lane])>383))
+                    $fatal(1,"compact63 SCE318 window: x=%0d lane=%0d tag=%0d",f_x,lane,tag_next[lane]);
+    // B: the S-stage tag rebuild x+lane+d equals the W-stage tag.
+    logic [8*LANES-1:0] sce318_wtags;
+    always @(posedge i_clk) begin
+        if (f_v) for (int lane=0;lane<LANES;lane++) sce318_wtags[8*lane+:8]<=tag_next[lane];
+        if (!i_rst && s_v && o_s3_tags!==sce318_wtags)
+            $fatal(1,"compact63 SCE318 B: S-stage tags differ from W-stage tags");
+    end
+    // SCE318 incremental prefix: at P2 the bitmap holds exactly the groups up to
+    // P2's, so each running count equals a direct popcount.
+    meta_t sce318_tm;
+    always @(posedge i_clk)
+        if (!i_rst && !i_cancel && p2_v) begin
+            meta_t m;
+            m=p2_meta.first ? p2_meta : sce318_tm;
+            if (p2_meta.first) sce318_tm<=p2_meta;
+            else if (p2_meta.width!==sce318_tm.width || p2_meta.mir!==sce318_tm.mir ||
+                     (p2_meta.mir && p2_meta.mk!==sce318_tm.mk))
+                $fatal(1,"compact63 SCE318: width/mirror/mk changed within a table");
             for (int pg=1;pg<24;pg++)
-                if (pre_wg[pg]!==5'($countones(bitmap_with_group & ((384'(1)<<(16*pg))-384'(1)))))
+                if (pre_wg[pg]-pfx_c0(pg,m)!==5'($countones(bitmap & ((384'(1)<<(16*pg))-384'(1)))))
                     $fatal(1,"compact63 SCE318 prefix: page %0d count %0d",pg,pre_wg[pg]);
+        end
+    // SCE318 live window: a table's captures share one epoch E (live_reg keeps words e-1, e).
+    logic [1:0] sce318_mesel;
+    always @(posedge i_clk)
+        if (!i_rst && capture_group) begin
+            if (!first_group && f_mir && f_mesel!==sce318_mesel)
+                $fatal(1,"compact63 SCE318 live window: mesel %0d changed within a table (was %0d)",f_mesel,sce318_mesel);
+            sce318_mesel<=f_mesel;
+        end
 `endif
 endmodule
 // A query is created only by the pre-grant guard's accepted request. The
