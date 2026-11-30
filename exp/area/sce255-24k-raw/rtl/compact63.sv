@@ -136,7 +136,7 @@ module sce255_compact63_write #(
     for (genvar lane=0;lane<LANES;lane++) assign o_s3_tags[8*lane+:8]=tag_next[lane];
     logic [383:0] bitmap, bitmap_with_group;
     logic [114:0] prefix_bits;
-    logic [62:0] todo, work_todo, after_grants;
+    logic [62:0] todo, work_todo, after_grants, granted;
     logic [7:0] table_width, disclosed;
     logic [2:0] band, work_band;
     logic open, terminal_group, first_group, last_group, capture_group;
@@ -269,7 +269,6 @@ module sce255_compact63_write #(
 
     always_comb begin : table_data
         int max_disc;
-        logic [4:0] cnt;
         bitmap_with_group=bitmap;
         work_todo=todo;
         work_width=int'(table_width);
@@ -295,19 +294,23 @@ module sce255_compact63_write #(
             end
             bitmap_with_group|=group_bits;
         end
-        // Only the low five bits of each prefix count are kept, so the running
-        // count is carried modulo 32.
+    end
+
+    // SCE318 (A): the table is written from registered state only; a capture's
+    // keys are requested from the next cycle. Prefix counts come from pre_reg.
+    always_comb begin : table_prefix
+        logic [4:0] cnt;
         prefix_bits='0;
         for (int p=1;p<24;p++) begin
-            cnt=(work_skip ? (work_wide ? 5'(120) : 5'(96)) : mirror ? 5'(i_mk) : 5'd0)+pre_wg[p];
+            cnt=(skip_table ? (table_wide ? 5'(120) : 5'(96)) : mirror ? 5'(i_mk) : 5'd0)+pre_reg[p];
             begin
                 // Mirror: page E/8 also counts the epoch's right bits below 2E;
                 // page E/8+1 equals the epoch's own field (m2), shared bytes keep it.
                 if (mirror && (p==4 || p==7 || p==10) && p==int'(i_me)/8+1)
-                    prefix_bits[5*(p-1)+:5]=i_mcount[10*int'(work_band)+5+:5];
+                    prefix_bits[5*(p-1)+:5]=i_mcount[10*int'(band)+5+:5];
                 else
-                    prefix_bits[5*(p-1)+:5]=cnt-5'(min_value(p*8,work_width))+5'd8+
-                        (mirror && (p==3 || p==6 || p==9) && p==int'(i_me)/8 ? i_mcount[10*int'(work_band)+:5] : 5'd0);
+                    prefix_bits[5*(p-1)+:5]=cnt-5'(min_value(p*8,int'(table_width)))+5'd8+
+                        (mirror && (p==3 || p==6 || p==9) && p==int'(i_me)/8 ? i_mcount[10*int'(band)+:5] : 5'd0);
             end
         end
     end
@@ -337,14 +340,15 @@ module sce255_compact63_write #(
         logic [8:0] slot;
         // deadline = min(w-1, C[k]); deadline<=disclosed iff either term is,
         // and floor(min(w-1,C)/LANES) = min(floor((w-1)/LANES), floor(C/LANES)).
-        width_due=work_width-1<=work_disclosed;
+        width_due=int'(table_width)-1<=int'(disclosed);
         width_group=0;
         for (int t=1;t<=255/LANES;t++)
-            if (work_width-1>=LANES*t) width_group=t;
+            if (int'(table_width)-1>=LANES*t) width_group=t;
         o_w_valid='0;
         o_w_addr='0;
         o_w_data='0;
         after_grants=work_todo;
+        granted='0;
         // Within group g, C[k] rises along the bitmap keys (j<6) and along the
         // prefix keys (j>=6), so each run's first eligible key holds that run's
         // lowest score with the lowest k; the prefix run's champion takes the
@@ -355,8 +359,8 @@ module sce255_compact63_write #(
             logic [3:0] ca, cb;
             va=1'b0; vb=1'b0; ja='0; jb='0; ca='0; cb='0;
             for (int j=7;j>=0;j--) begin
-                if (8*j+g<63 && !i_rst && !i_cancel && work_todo[8*j+g] &&
-                    (width_due || key_cut(8*j+g)<=work_disclosed)) begin
+                if (8*j+g<63 && !i_rst && !i_cancel && todo[8*j+g] &&
+                    (width_due || key_cut(8*j+g)<=int'(disclosed))) begin
                     if (8*j+g<48) begin
                         va=1'b1; ja=3'(j); ca=4'(key_cut(8*j+g)/LANES);
                     end else begin
@@ -369,12 +373,12 @@ module sce255_compact63_write #(
             grp_data[g]='0;
             for (int j=0;j<8;j++)
                 if (8*j+g<63 && grp_j[g]==3'(j))
-                    grp_data[g]=8*j+g<48 ? bitmap_with_group[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
+                    grp_data[g]=8*j+g<48 ? bitmap[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
         end
         for (int r=0;r<8;r++) begin
-            bank_g[r]=3'(r)+work_band;
+            bank_g[r]=3'(r)+band;
             wsel=r<4 ? 8+r : 16+r;
-            slot=9'(63*int'(work_band))+9'(bank_g[r])+9'(8*int'(grp_j[bank_g[r]]));
+            slot=9'(63*int'(band))+9'(bank_g[r])+9'(8*int'(grp_j[bank_g[r]]));
             if (grp_valid[bank_g[r]]) begin
                 o_w_valid[wsel]=1'b1;
                 o_w_addr[10*wsel+:10]={slot[8:3],r<4 ? 4'd15 : 4'd7};
@@ -383,15 +387,15 @@ module sce255_compact63_write #(
         end
         // Inverse rotation: group g faces bank residue (g-band)&7.
         for (int g=0;g<8;g++) begin
-            grp_r[g]=3'(g)-work_band;
+            grp_r[g]=3'(g)-band;
             grp_grant[g]=grp_valid[g] && i_w_grant[grp_r[g]<4 ? 8+grp_r[g] : 16+grp_r[g]];
             for (int j=0;j<8;j++)
-                if (8*j+g<63 && grp_grant[g] && grp_j[g]==3'(j)) after_grants[8*j+g]=1'b0;
+                if (8*j+g<63 && grp_grant[g] && grp_j[g]==3'(j)) granted[8*j+g]=1'b1;
         end
+        after_grants=work_todo & ~granted;
         o_quiescent=!open && todo=='0;
-        o_done_band=work_band;
-        o_table_done=work_open && (capture_group ? last_group :
-                     int'(disclosed)==int'(table_width)-1) && after_grants=='0 && !i_cancel;
+        o_done_band=band;
+        o_table_done=open && int'(disclosed)==int'(table_width)-1 && (todo & ~granted)=='0 && !i_cancel;
     end
 
     // Lanes rotated by win_f onto word positions, and the old-left pick
