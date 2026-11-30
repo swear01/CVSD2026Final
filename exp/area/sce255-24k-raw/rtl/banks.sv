@@ -18,7 +18,7 @@ module sce255_banks #(
     input  wire [24*TAG_W-1:0]       i_req_tag,
     output reg  [23:0]               o_rsp_valid,
     output reg  [24*8-1:0]           o_rsp_data,
-    output reg  [24*TAG_W-1:0]       o_rsp_tag
+    output wire [24*TAG_W-1:0]       o_rsp_tag
 );
     assign o_req_ready = ~i_hold & {24{!i_rst}};
 
@@ -63,14 +63,16 @@ module sce255_banks #(
                     o_rsp_data[bank*8 +: 8] <= macro_q;
             end
             if (TAG_MASK[bank]) begin : G_TAG
+                reg [TAG_W-1:0] rsp_tag;
                 always @(posedge i_clk) begin
                     if (!i_rst && launch_valid && !launch_write)
                         read_tag <= TAG_W'(launch_addr);
                     if (!i_rst && read_wait)
-                        o_rsp_tag[bank*TAG_W +: TAG_W] <= read_tag;
+                        rsp_tag <= read_tag;
                 end
+                assign o_rsp_tag[bank*TAG_W +: TAG_W] = rsp_tag;
             end else begin : G_NOTAG
-                always @* o_rsp_tag[bank*TAG_W +: TAG_W] = '0;
+                assign o_rsp_tag[bank*TAG_W +: TAG_W] = {TAG_W{1'b0}};
             end
 `ifndef SYNTHESIS
             always @(posedge i_clk)
