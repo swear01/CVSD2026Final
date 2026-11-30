@@ -148,6 +148,9 @@ module sce255_compact63_write #(
     logic [1:0] f_mesel, f_f;
     logic [2:0] f_word;
     logic       in_term, in_first, fire;
+    logic [LANES-1:0] f_ok;           // lane l lies in the table: x+l < W (and < E in a mirror pass)
+    logic [4:0] f_lpick;              // old-left pick min(W-1,x+23)-x
+    logic [7:0] f_lbase;              // x + f_lpick
     logic [7:0] anc_x_r;
     logic       anc_hist_ok;
     always_comb begin : fire_stage
@@ -224,7 +227,7 @@ module sce255_compact63_write #(
             direction=f_dirs[2*lane+:2];
             tag_next[lane]='0;
             d_next[lane]='0;
-            lane_ok[lane]=x<int'(f_width) && (!f_mir || x<int'(f_me));
+            lane_ok[lane]=f_ok[lane];
             if (lane_ok[lane]) begin
                 logic is_abs;
                 logic [7:0] abs_tag;
@@ -326,8 +329,7 @@ module sce255_compact63_write #(
         logic [84:0] fresh;
         logic [4:0] chunk [0:5];
         logic [4:0] part [0:6];
-        fresh=p2_fine;
-        if (!p2_meta.first && prev_m+3'd1==p2_m) fresh[36:0]=p2_fine[36:0] & ~prev_hi;
+        fresh=p2_fine;                  // already masked against the previous group at S
         for (int i=0;i<6;i++) chunk[i]=5'($countones(fresh[16*i+:16]));
         part[0]='0;
         for (int i=0;i<6;i++) part[i+1]=part[i]+chunk[i];
@@ -397,7 +399,7 @@ module sce255_compact63_write #(
     always_comb begin : write_next
         logic [2:0] r_g;
         int wsel;
-        logic [8:0] slot;
+        logic [7:0] grp_sel_n [0:7];
         // grants of this cycle's requests (group g faces bank residue (g-band)&7)
         granted='0;
         for (int g=0;g<8;g++) begin
@@ -453,8 +455,9 @@ module sce255_compact63_write #(
             grp_v_n[g]=va || vb;
             grp_j_n[g]='0;
             grp_d_n[g]='0;
+            grp_sel_n[g]=(vb && (!va || bwin)) ? fb : fa;
             for (int j=0;j<8;j++)
-                if (8*j+g<63 && ((vb && (!va || bwin)) ? fb[j] : fa[j])) begin
+                if (8*j+g<63 && grp_sel_n[g][j]) begin
                     grp_j_n[g]=3'(j);
                     // Eligible keys' bytes are final, so the current bitmap/pre_reg hold them.
                     grp_d_n[g]=8*j+g<48 ? bitmap[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
@@ -469,10 +472,12 @@ module sce255_compact63_write #(
             logic [2:0] bg;
             bg=3'(r)+band_n;
             wsel=r<4 ? 8+r : 16+r;
-            slot=9'(63*int'(band_n))+9'(bg)+9'(8*int'(grp_j_n[bg]));
+            // word of slot 63*band+bg+8j, one candidate per j (from band only), picked by the one-hot champion
+            w_addr_n[10*wsel+:4]=r<4 ? 4'd15 : 4'd7;
+            for (int j=0;j<8;j++)
+                if (grp_sel_n[bg][j]) w_addr_n[10*wsel+4+:6]|=6'((63*int'(band_n)+int'(bg)+8*j)>>3);
             if (grp_v_n[bg]) begin
                 w_valid_n[wsel]=1'b1;
-                w_addr_n[10*wsel+:10]={slot[8:3],r<4 ? 4'd15 : 4'd7};
                 w_data_n[8*wsel+:8]=grp_d_n[bg];
             end
         end
@@ -493,8 +498,7 @@ module sce255_compact63_write #(
                     rot_ok[i]=lane_ok[i-f];
                 end
         end
-        left_pick=5'(LANES-1);
-        for (int l=0;l<LANES-1;l++) if (int'(f_width)-1==int'(f_x)+l) left_pick=5'(l);
+        left_pick=f_lpick;
     end
 
     // F and history: not cleared by a cancel (a group accepted before it completes as today).
@@ -524,9 +528,18 @@ module sce255_compact63_write #(
             f_mesel<=i_mesel;
             f_f<=mirror ? i_mk[1:0] : 2'd0;
             f_word<=i_s3_word;
+            for (int lane=0;lane<LANES;lane++)
+                f_ok[lane]<=int'(i_s3_x)+lane<int'(i_width) && (!mirror || int'(i_s3_x)+lane<int'(i_me));
+            begin
+                logic [4:0] lp;
+                lp=5'(LANES-1);
+                for (int l=0;l<LANES-1;l++) if (int'(i_width)-1==int'(i_s3_x)+l) lp=5'(l);
+                f_lpick<=lp;
+                f_lbase<=8'(i_s3_x+8'(lp));
+            end
         end
         if (f_v && f_row!=0) begin
-            old_left<=8'(f_x+8'(left_pick)+8'(win[left_pick]));
+            old_left<=8'(f_lbase+8'(win[left_pick]));
             // Entry 24w+j takes lane j-win_f of a group in word w, or (j<3)
             // lane j+24-win_f of a group in word w-1.
             for (int w=0;w<8;w++)
@@ -557,7 +570,8 @@ module sce255_compact63_write #(
         // has not changed and no history write landed at the edge that registered it.
         o_bottom_ancestor<=8'(i_anchor_x+8'(hist_d[i_anchor_x]));
         anc_x_r<=i_anchor_x;
-        anc_hist_ok<=!(f_v && f_row!=0);
+        // stale only if this edge's history write covers the anchor column (lanes x..x+23)
+        anc_hist_ok<=!(f_v && f_row!=0 && i_anchor_x>=f_x && int'(i_anchor_x)<int'(f_x)+LANES);
     end
     assign o_bottom_valid=anc_hist_ok && anc_x_r==i_anchor_x;
 
@@ -586,7 +600,9 @@ module sce255_compact63_write #(
             if (s_tv) begin
                 p2_meta<=s_meta;
                 p2_m<=s_m;
-                p2_fine<=group_fine;
+                p2_fine<=group_fine & ~(85'(!s_meta.first && prev_m+3'd1==s_m ? prev_hi : 37'd0));
+                prev_hi<=group_fine[48+:37];
+                prev_m<=s_m;
                 bitmap<=bitmap_next;
             end
             // P2 -> P3
@@ -596,8 +612,6 @@ module sce255_compact63_write #(
                 p3_due<=due_of(p2_meta);
                 p3_wgl<=wgl_of(p2_meta);
                 for (int pg=1;pg<24;pg++) pre_reg[pg]<=pre_wg[pg];
-                prev_hi<=p2_fine[48+:37];
-                prev_m<=p2_m;
             end
             // P3: table state and the next cycle's requests
             todo<=todo_next;
