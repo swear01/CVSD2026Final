@@ -213,7 +213,10 @@ module sce255_raw_full_scan (
     assign prefetch=state==OUTPUT_ROW || (fused_wb && (state==DP_ROW || state==WRITE_ROW));
     assign fetch_row=prefetch ? row+1'b1 : row;
     assign fetch_slot=prefetch ? !selected_row : selected_row;
-    assign fetch_cuts=row_cuts_of(cuts,pixel_row);
+    // SCE319: one row and one row+1 cut lookup feed fetch_cuts and the wb_wrap entries
+    // (pixel_row is always row or row+1; checked at the end of the module).
+    wire [31:0] cuts_r=row_cuts_of(cuts,row), cuts_r1=row_cuts_of(cuts,7'(row+1'b1));
+    assign fetch_cuts=pixel_row==row ? cuts_r : cuts_r1;
     assign free_upper_end=int'(column)+(dp_step ? DP_LANES : 0);
     // SCE319 loop cut: in DP_ROW the WB seed is idle (it needs READ_ROW/WRITE_ROW), so the
     // DP_ROW-only read admission uses the DP_ROW form of dp_step, which has no seed term.
@@ -232,8 +235,8 @@ module sce255_raw_full_scan (
     // candidates one cycle ahead; the sim check below proves the registered value is current.
     logic [7:0] wb_wrap_q [0:1];
     always_ff @(posedge i_clk) begin
-        wb_wrap_q[0]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,row),pending));
-        wb_wrap_q[1]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,7'(row+1'b1)),pending));
+        wb_wrap_q[0]<=8'(stored_column(int'(width)-1,cuts_r,pending));
+        wb_wrap_q[1]<=8'(stored_column(int'(width)-1,cuts_r1,pending));
     end
     logic [7:0] wb_wrap_width_q; logic [2:0] wb_wrap_pend_q; logic [6:0] wb_wrap_row_q;
     // Right after row advances by one, last cycle's row+1 entry is this row's value.
@@ -1376,5 +1379,10 @@ module sce255_raw_full_scan (
             !(wb_seed_valid && wb_wrap_return) && 24'(dp_live)!=0 &&
             wrap_px[dp_slot]!==pixels[dp_slot][wrap_x])
             $fatal(1,"SCE319 wrap register %0d differs from pixels[%0d][%0d]=%0d",wrap_px[dp_slot],dp_slot,wrap_x,pixels[dp_slot][wrap_x]);
+`endif
+`ifndef SYNTHESIS
+    always_ff @(posedge i_clk)
+        if (!i_rst && (|raw_q_valid) && fetch_cuts!==row_cuts_of(cuts,pixel_row))
+            $fatal(1,"SCE319 shared cut lookup: pixel_row=%0d row=%0d",pixel_row,row);
 `endif
 endmodule
