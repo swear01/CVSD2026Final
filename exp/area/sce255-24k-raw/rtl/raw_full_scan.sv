@@ -227,7 +227,24 @@ module sce255_raw_full_scan (
     // The first 48 stored bytes contain at least 44 survivors. That
     // covers x0..24. The only other tap of the first DP group is wrap L.
     // Use the registered Q byte directly if its real row/word owns wrap.
-    assign wb_wrap_stored=8'(stored_column(int'(width)-1,fetch_cuts,pending));
+    // SCE319 (ii): the WB seed's wrap column depends only on registers that are stable for the
+    // whole seed window (width, pending, cuts, row; fetch_row = row or row+1). Precompute both
+    // candidates one cycle ahead; the sim check below proves the registered value is current.
+    logic [7:0] wb_wrap_q [0:1];
+    always_ff @(posedge i_clk) begin
+        wb_wrap_q[0]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,row),pending));
+        wb_wrap_q[1]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,7'(row+1'b1)),pending));
+    end
+    assign wb_wrap_stored=wb_wrap_q[prefetch];
+`ifndef SYNTHESIS
+    always_ff @(posedge i_clk)
+        // used exactly when wb_seed_valid's last term is evaluated (non-skip seed window)
+        if (!i_rst && fused_wb && !wb_seed_done && !checkpoint_skip && rd_take>=first_read_word+4'd2 &&
+            ((state==READ_ROW && row!=0) || (state==WRITE_ROW && row!=127 && wb_row_done_wr)) &&
+            (wb_wrap_stored!=8'(stored_column(int'(width)-1,fetch_cuts,pending)) || fetch_row!=7'(row+prefetch)))
+            $fatal(1,"SCE319 precomputed wb_wrap is stale: q=%0d comb=%0d",wb_wrap_stored,
+                   8'(stored_column(int'(width)-1,fetch_cuts,pending)));
+`endif
     assign wb_wrap_word=3'(div24({1'b0,wb_wrap_stored}));
     assign wb_wrap_lane=mod24({1'b0,wb_wrap_stored});
     assign wb_wrap_return=rd_take==4'(wb_wrap_word) && raw_q_valid[wb_wrap_lane] &&
