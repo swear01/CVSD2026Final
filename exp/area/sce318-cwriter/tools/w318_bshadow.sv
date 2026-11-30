@@ -10,7 +10,7 @@ module w318_bshadow;
   wire ra, qa, da, bna, tva, bva; wire [2:0] ba; wire [7:0] aa, fa, ha; wire [23:0] va; wire [239:0] wa; wire [191:0] xa, ta; wire [31:0] la;
   wire fire_a = `W.i_s3_valid === 1'b1 && `W.o_s3_ready === 1'b1;
   b318_compact63_write #(24) B(.i_clk(`W.i_clk), .i_rst(`W.i_rst), .i_cancel(`W.i_cancel), .i_s3_valid(fire_a), .o_s3_ready(ra),
-      .i_s3_row(`W.i_s3_row), .i_s3_x(`W.i_s3_x), .i_width(`W.i_width), .i_s3_dirs(`W.i_s3_dirs), .i_skip(`W.i_skip),
+      .i_s3_row(`W.i_s3_row), .i_s3_x(`W.i_s3_x), .i_s3_word(3'((int'(`W.i_s3_x)-(`W.i_mirror===1'b1 ? int'(`W.i_mk) : 0))/24)), .i_width(`W.i_width), .i_s3_dirs(`W.i_s3_dirs), .i_skip(`W.i_skip),
       .i_left_seed(`W.i_left_seed), .i_anchor_x(`W.i_anchor_x), .o_bottom_ancestor(aa), .o_bottom_valid(bva), .o_w_valid(va), .o_w_addr(wa), .o_w_data(xa),
       .i_w_grant(va), .o_quiescent(qa), .o_busy_next(bna), .o_table_done(da), .o_done_band(ba), .o_s3_tags(ta), .o_s3_tags_valid(tva),
       .o_prev_f96(fa), .i_wide_boundary(`W.i_wide_boundary), .i_mirror(`W.i_mirror), .i_mk(`W.i_mk), .i_mesel(`W.i_mesel),
