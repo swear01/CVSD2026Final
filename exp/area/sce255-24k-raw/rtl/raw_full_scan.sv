@@ -228,7 +228,44 @@ module sce255_raw_full_scan (
     // The first 48 stored bytes contain at least 44 survivors. That
     // covers x0..24. The only other tap of the first DP group is wrap L.
     // Use the registered Q byte directly if its real row/word owns wrap.
-    assign wb_wrap_stored=8'(stored_column(int'(width)-1,fetch_cuts,pending));
+    // SCE319 (ii): the WB seed's wrap column depends only on registers that are stable for the
+    // whole seed window (width, pending, cuts, row; fetch_row = row or row+1). Precompute both
+    // candidates one cycle ahead; the sim check below proves the registered value is current.
+    logic [7:0] wb_wrap_q [0:1];
+    always_ff @(posedge i_clk) begin
+        wb_wrap_q[0]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,row),pending));
+        wb_wrap_q[1]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,7'(row+1'b1)),pending));
+    end
+    logic [7:0] wb_wrap_width_q; logic [2:0] wb_wrap_pend_q; logic [6:0] wb_wrap_row_q;
+    // Right after row advances by one, last cycle's row+1 entry is this row's value.
+    wire wb_wrap_stepped=wb_wrap_row_q+1'b1==row;
+    assign wb_wrap_stored=wb_wrap_stepped ? wb_wrap_q[1] : wb_wrap_q[prefetch];
+    // The precompute is current unless width, pending, row or the seam history moved in the last
+    // two edges (a history result lands one edge after g4_result_valid). A seed in that window
+    // waits; this is rare (a seam retiring while a fused WB pass is already reading).
+    logic [1:0] wb_wrap_hist_q;
+    // Only a G4 result in the band of row or row+1 can move those rows' cuts.
+    wire [6:0] wb_wrap_rm1=row-1'b1;
+    wire [2:0] wb_wrap_b0=wb_wrap_rm1[6:4], wb_wrap_b1=row[6:4];
+    wire wb_wrap_g4_ev=(g4_result_valid[0] && (g4_result_band[2:0]==wb_wrap_b0 || g4_result_band[2:0]==wb_wrap_b1)) ||
+                       (g4_result_valid[1] && (g4_result_band[5:3]==wb_wrap_b0 || g4_result_band[5:3]==wb_wrap_b1));
+    wire wb_wrap_hist_ev=i_start || cut_retire || epoch_wb_retire || wb_wrap_g4_ev ||
+                         (state==MAP_WAIT && map_result && map_index==0);
+    always_ff @(posedge i_clk) begin
+        wb_wrap_width_q<=width; wb_wrap_pend_q<=pending; wb_wrap_row_q<=row;
+        wb_wrap_hist_q<={wb_wrap_hist_q[0],wb_wrap_hist_ev};
+    end
+    wire wb_wrap_fresh=wb_wrap_width_q==width && wb_wrap_pend_q==pending && wb_wrap_hist_q==2'b00 &&
+                       (wb_wrap_row_q==row || (wb_wrap_stepped && !prefetch));
+`ifndef SYNTHESIS
+    always_ff @(posedge i_clk)
+        // used exactly when wb_seed_valid's last term is evaluated (non-skip seed window)
+        if (!i_rst && wb_wrap_fresh && fused_wb && !wb_seed_done && !checkpoint_skip && rd_take>=first_read_word+4'd2 &&
+            ((state==READ_ROW && row!=0) || (state==WRITE_ROW && row!=127 && wb_row_done_wr)) &&
+            (wb_wrap_stored!=8'(stored_column(int'(width)-1,fetch_cuts,pending)) || fetch_row!=7'(row+prefetch)))
+            $fatal(1,"SCE319 precomputed wb_wrap is stale: q=%0d comb=%0d",wb_wrap_stored,
+                   8'(stored_column(int'(width)-1,fetch_cuts,pending)));
+`endif
     assign wb_wrap_word=3'(div24({1'b0,wb_wrap_stored}));
     assign wb_wrap_lane=mod24({1'b0,wb_wrap_stored});
     assign wb_wrap_return=rd_take==4'(wb_wrap_word) && raw_q_valid[wb_wrap_lane] &&
@@ -236,7 +273,7 @@ module sce255_raw_full_scan (
     // SCE307: a WB-skip seed starts at x=B (words B/24, B/24+1); its wrap is the collar.
     assign wb_seed_valid=fused_wb && !wb_seed_done && rd_take>=first_read_word+4'd2 &&
         ((state==READ_ROW && row!=0) || (state==WRITE_ROW && row!=127 && wb_row_done_wr)) &&
-        (checkpoint_skip || rd_take>4'(wb_wrap_word) || wb_wrap_return);
+        (checkpoint_skip || (wb_wrap_fresh && (rd_take>4'(wb_wrap_word) || wb_wrap_return)));
     assign wb_seed_fire=wb_seed_valid && map_writer_ready;
     assign dp_row=wb_seed_valid ? fetch_row : row;
     assign dp_column=wb_seed_valid ? first_dp_x : column;
