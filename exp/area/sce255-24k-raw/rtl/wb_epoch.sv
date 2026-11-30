@@ -25,49 +25,44 @@ package sce280_wb_layout;
         return rank;
     endfunction
 
-    // Compact seam history. Each of the four slots keeps 32 groups. Group q
-    // holds the cut of row 4q+1 (base) and the 2-bit moves of rows 4q+1,
-    // 4q+2 and 4q+3 (00 stay, 01 right, 11 left; the move of row r is
-    // x(r)-x(r-1)). A seam moves at most one column per row, so row 4q+p is
-    // the base minus move 1 (p=0), the base (p=1), plus move 2 (p=2), or
-    // plus moves 2 and 3 (p=3). The group is selected by y[6:2] directly.
-    localparam int HIST_G=14, HIST_W=4*32*HIST_G, HIST_BAND=5*HIST_G;
+    // Compact seam history. Each of the four slots keeps 16 groups of eight rows
+    // (00 stay, 01 right, 11 left for a step).
+    // SCE327 8-row groups: group q (rows 8q..8q+7) keeps the cut of row 8q+3 (base) and the
+    // 2-bit steps s(r)=x(r)-x(r-1) of rows 8q+1..8q+7. Row 8q+p is the base minus steps
+    // p+1..3 (p<3) or plus steps 4..p (p>3). The group is selected by y[6:3].
+    localparam int HIST_G=22, HIST_Q=16, HIST_W=4*HIST_Q*HIST_G, HIST_BAND=3*HIST_G;
 
-    function automatic logic [7:0] group_cut(input logic [HIST_G-1:0] g, input logic [1:0] p);
-        logic [7:0] m1, m2, m3;
-        m1={{6{g[9]}},g[9:8]};
-        m2={{6{g[11]}},g[11:10]};
-        m3={{6{g[13]}},g[13:12]};
-        case (p)
-            2'd0: return g[7:0]-m1;
-            2'd1: return g[7:0];
-            2'd2: return g[7:0]+m2;
-            default: return g[7:0]+(m2+m3);
-        endcase
+    function automatic logic [7:0] group_cut(input logic [HIST_G-1:0] g, input logic [2:0] p);
+        logic [7:0] s [1:7];
+        logic [7:0] lo, hi;
+        for (int r=1;r<=7;r++) s[r]={{6{g[8+2*(r-1)+1]}},g[8+2*(r-1)+:2]};
+        lo=p==3'd0 ? s[1]+s[2]+s[3] : p==3'd1 ? s[2]+s[3] : p==3'd2 ? s[3] : 8'd0;
+        hi=(p>=3'd4 ? s[4] : 8'd0)+(p>=3'd5 ? s[5] : 8'd0)+(p>=3'd6 ? s[6] : 8'd0)+(p==3'd7 ? s[7] : 8'd0);
+        return g[7:0]-lo+hi;
     endfunction
 
     function automatic logic [31:0] row_cuts_of(input logic [HIST_W-1:0] hist, input logic [6:0] y);
         logic [31:0] cuts;
-        for (int s=0;s<4;s++) cuts[8*s+:8]=group_cut(hist[HIST_G*(32*s+int'(y[6:2]))+:HIST_G],y[1:0]);
+        for (int s=0;s<4;s++) cuts[8*s+:8]=group_cut(hist[HIST_G*(HIST_Q*s+int'(y[6:3]))+:HIST_G],y[2:0]);
         return cuts;
     endfunction
 
-    // Groups 4b..4b+4 cover rows 16b..16b+16 of band b in each slot.
+    // Groups 2b..2b+2 cover rows 16b..16b+16 of band b in each slot.
     function automatic logic [4*HIST_BAND-1:0] band_history(
         input logic [HIST_W-1:0] hist, input int band
     );
         logic [4*HIST_BAND-1:0] out;
         out='0;
         for (int s=0;s<4;s++)
-            for (int n=0;n<5;n++)
-                if (4*band+n<32)
-                    out[HIST_G*(5*s+n)+:HIST_G]=hist[HIST_G*(32*s+4*band+n)+:HIST_G];
+            for (int n=0;n<3;n++)
+                if (2*band+n<HIST_Q)
+                    out[HIST_G*(3*s+n)+:HIST_G]=hist[HIST_G*(HIST_Q*s+2*band+n)+:HIST_G];
         return out;
     endfunction
 
     function automatic logic [31:0] band_cuts(input logic [4*HIST_BAND-1:0] bh, input int depth);
         logic [31:0] cuts;
-        for (int s=0;s<4;s++) cuts[8*s+:8]=group_cut(bh[HIST_G*(5*s+depth/4)+:HIST_G],2'(depth));
+        for (int s=0;s<4;s++) cuts[8*s+:8]=group_cut(bh[HIST_G*(3*s+depth/8)+:HIST_G],3'(depth));
         return cuts;
     endfunction
 
@@ -96,13 +91,13 @@ module sce280_wb_epoch (
     output wire [sce280_wb_layout::HIST_W-1:0] o_cuts
 );
     import sce280_wb_layout::*;
-    logic [7:0] base [0:3][0:31];
-    logic [1:0] move [0:3][0:31][1:3];
+    logic [7:0] base [0:3][0:HIST_Q-1];
+    logic [1:0] move [0:3][0:HIST_Q-1][1:7];
     for (genvar s=0;s<4;s++) begin : G_SLOT
-        for (genvar q=0;q<32;q++) begin : G_GROUP
-            assign o_cuts[HIST_G*(32*s+q)+:8]=base[s][q];
-            for (genvar i=1;i<=3;i++) begin : G_MOVE
-                assign o_cuts[HIST_G*(32*s+q)+8+2*(i-1)+:2]=move[s][q][i];
+        for (genvar q=0;q<HIST_Q;q++) begin : G_GROUP
+            assign o_cuts[HIST_G*(HIST_Q*s+q)+:8]=base[s][q];
+            for (genvar i=1;i<=7;i++) begin : G_MOVE
+                assign o_cuts[HIST_G*(HIST_Q*s+q)+8+2*(i-1)+:2]=move[s][q][i];
             end
         end
     end
@@ -121,30 +116,47 @@ module sce280_wb_epoch (
                            i_result_x[32*u+8*(j+1)+:2] : i_result_prior[8*u+:2]);
         end
     end
+    // SCE327: register the per-row write decode one edge ahead of the history flops
+    // (row-of-band hit mask per unit, its step and cut), so their D path is a 2:1 select.
+    // Factored decode: band one-hot x depth match (K=16 for bands 0..6, K=15 for band 7).
+    logic [7:0]  w_band [0:1];
+    logic [16:0] w_d16 [0:1], w_d15 [0:1];
+    logic [1:0]  w_step [0:1][0:3];
+    logic [7:0]  w_x [0:1][0:3];
+    logic [1:0]  w_slot;
+    always_ff @(posedge i_clk) begin
+        w_slot<=o_pending[1:0];
+        for (int u=0;u<2;u++) begin
+            for (int j=0;j<4;j++) begin w_step[u][j]<=step[u][j]; w_x[u][j]<=i_result_x[32*u+8*j+:8]; end
+            for (int b=0;b<8;b++) w_band[u][b]<=!(i_rst || i_begin) && i_result_valid[u] && int'(i_result_band[3*u+:3])==b;
+            for (int d=0;d<=16;d++) begin
+                int l16, l15;
+                l16=(16-d)%4; l15=(15-d+4)%4;
+                w_d16[u][d]<=d>=1 && int'(packet_depth[u])==d+l16 && l16<int'(i_result_count[3*u+:3]);
+                w_d15[u][d]<=d>=1 && d<16 && int'(packet_depth[u])==d+l15 && l15<int'(i_result_count[3*u+:3]);
+            end
+        end
+    end
 
     always_ff @(posedge i_clk) begin
         if (i_rst || i_begin || i_commit_wb) o_pending<=0;
-        else begin
-            if (i_commit_seam) o_pending<=o_pending+1'b1;
-            // Row 0 is group 0's base minus its first move; the
-            // MAP top result needs no separate copy.
+        else if (i_commit_seam) o_pending<=o_pending+1'b1;
+        if (!i_rst)
             for (int u=0;u<2;u++)
                 for (int b=0;b<8;b++)
                     for (int d=1;d<=16;d++) begin
                         int lane;
                         lane=((b==7 ? 15 : 16)-d)%4;
-                        if ((b<7 || d<16) && i_result_valid[u] && int'(i_result_band[3*u+:3])==b &&
-                            int'(packet_depth[u])==d+lane && lane<int'(i_result_count[3*u+:3])) begin
-                            if (d%4!=0) move[o_pending[1:0]][4*b+d/4][d%4]<=step[u][lane];
-                            if (d%4==1) base[o_pending[1:0]][4*b+d/4]<=i_result_x[32*u+8*lane+:8];
+                        if (w_band[u][b] && (b==7 ? w_d15[u][d] : w_d16[u][d])) begin
+                            if ((16*b+d)%8!=0) move[w_slot][(16*b+d)/8][(16*b+d)%8]<=w_step[u][lane];
+                            if ((16*b+d)%8==3) base[w_slot][(16*b+d)/8]<=w_x[u][lane];
                         end
                     end
-        end
     end
 `ifndef SYNTHESIS
     bit saw_reset;
     bit [127:0] coverage;
-    bit check_valid;
+    bit check_valid, check_arm;
     logic [1:0] check_slot;
     logic [7:0] shadow [0:127];
     always @(posedge i_clk) begin
@@ -154,13 +166,14 @@ module sce280_wb_epoch (
             coverage='0;
             check_valid=0;
         end else if (saw_reset) begin
-            // One edge after a seam retires, every decoded row of its slot
+            // Two edges after a seam retires (writes land one edge late), every decoded row of its slot
             // equals the seam cut, including row 0 against the MAP top result.
-            if (check_valid)
+            if (check_arm)
                 for (int r=0;r<128;r++)
                     if (row_cuts_of(o_cuts,7'(r))[8*check_slot+:8]!==shadow[r])
                         $fatal(1,"compact history row %0d decodes %0d, seam has %0d",r,
                                row_cuts_of(o_cuts,7'(r))[8*check_slot+:8],shadow[r]);
+            check_arm=check_valid;
             check_valid=0;
             if (i_top_valid) shadow[0]=i_top_x;
             for (int u=0;u<2;u++)
