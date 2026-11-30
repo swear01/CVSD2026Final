@@ -64,6 +64,7 @@ module sce255_raw_full_scan (
     logic [191:0] map_w_data;
     logic [7:0] map_bottom, map_answer;
     wire [7:0] map_bottom_primed, read_answer_primed;
+    wire map_bottom_valid; // SCE318 B: the registered o_bottom_ancestor is current
     wire [69:0] mirror_count;
     logic map_input_ready, map_idle, map_query_ready, map_result;
     logic [2:0] read_band;
@@ -578,6 +579,7 @@ module sce255_raw_full_scan (
     assign late_tags=shim_tags2;
     assign late_live32=shim_live2;
     assign late_tags_valid=pk2.fire;
+    assign map_bottom_valid=1'b1;
 `else
     assign late_tags=checkpoint_tags;
     assign late_live32=mirror_live32;
@@ -785,6 +787,7 @@ module sce255_raw_full_scan (
 `ifndef SCE319_B_SHIM
         .o_s3_tags_valid(late_tags_valid),
         .i_s3_word(dp_word),
+        .o_bottom_valid(map_bottom_valid),
 `endif
        
         .o_prev_f96(checkpoint_last_f96), .i_wide_boundary(checkpoint_wide),
@@ -1068,7 +1071,9 @@ module sce255_raw_full_scan (
                     column<=checkpoint_mirror && column==mirror_e ? 8'(24*(word_count-1)) : column+8'(DP_LANES);
                     if (dp_row_done && !row_retire) state<=WRITE_ROW;
                 end
-                BOTTOM, WB_BOTTOM: begin
+                // SCE318 B: o_bottom_ancestor is registered; G4_START latches anchors[7] into the
+                // bottom cone, so wait here until the writer reports it current.
+                BOTTOM, WB_BOTTOM: if (map_bottom_valid) begin
                     anchors[8]<=best_x;
                     anchors[7]<=map_bottom; // endpoint bound for the independent bottom G4 cone
                     map_index<=3'd6;
@@ -1149,7 +1154,7 @@ module sce255_raw_full_scan (
                 if (row==127) begin
                     column<=0;
                     if (wb_salvage) state<=READ_ROW; // committed; salvage_end restarts next edge
-                    else if (fused_wb && state==WRITE_ROW) begin
+                    else if (fused_wb && state==WRITE_ROW && map_bottom_valid) begin
                         // The last DP group has already updated compact63 history.
                         anchors[8]<=best_x;
                         anchors[7]<=map_bottom;
