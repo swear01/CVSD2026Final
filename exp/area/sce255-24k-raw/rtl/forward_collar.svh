@@ -24,8 +24,8 @@ always_comb begin
 end
 wire [9:0] mirror_mbits={mirror_m2_now,mirror_md_now};
 wire [22:0] mirror_rmin_old={collar_live[8*128+:7],collar_live[0+:8],collar_live[8*256+:8]};
-wire [23:0] mirror_rmin_new=(dp_column==mirror_e || min_tree[0]<{1'b0,mirror_rmin_old}) ?
-                            min_tree[0] : {1'b0,mirror_rmin_old};
+wire [23:0] mirror_rmin_new=(dp_column==mirror_e || min_tree0<{1'b0,mirror_rmin_old}) ?
+                            min_tree0 : {1'b0,mirror_rmin_old};
 for (genvar y=0;y<128;y++) begin : G_COLLAR_ROW
     localparam int SOURCE_ROW=y==0 ? 1 : y;
     wire source_slot=y==0 ? !dp_slot : dp_slot;

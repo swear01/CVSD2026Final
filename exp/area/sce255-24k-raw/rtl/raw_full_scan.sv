@@ -185,12 +185,12 @@ module sce255_raw_full_scan (
     logic [16:0] mirror_lpost [0:DP_LANES-1];
     logic [2*DP_LANES-1:0] dp_dirs;
     logic [15:0] left_next;
-    wire [23:0] min_tree [0:62];
+    wire [23:0] min_tree0;
     wire [23:0] mirror_right_min;
     wire [23:0] bottom_prior=dp_column!=first_dp_x ? {best_value,best_x} :
                          checkpoint_skip ? {costs[95],1'b0,bottom_left_x} :
                          checkpoint_mirror ? mirror_right_min : 24'hffffff;
-    wire [23:0] bottom_min_next=min_tree[0]<bottom_prior ? min_tree[0] : bottom_prior;
+    wire [23:0] bottom_min_next=min_tree0<bottom_prior ? min_tree0 : bottom_prior;
     logic [7:0] visible_lane [0:23];
 
     assign store_width=width+8'(pending);
@@ -590,15 +590,44 @@ module sce255_raw_full_scan (
 
     // Packed {cost, x} preserves the leftmost column on equal costs.
     // A skipped prefix supplies its retained left-side winner.
+    // x = dp_column+i: x<width is i < dp_rem; mirror x<L is i < dp_mrem, the E lane is i == dp_mrem.
+    wire signed [9:0] dp_rem=$signed({2'b0,width})-$signed({2'b0,dp_column});
+    wire signed [9:0] dp_mrem=$signed({2'b0,mirror_l})-$signed({2'b0,dp_column});
+    logic [23:0] dp_lmask, dp_mmask, dp_emask, dp_redge;
+    always_comb for (int i=0;i<24;i++) begin
+        dp_lmask[i]=10'sd0+i<dp_rem;
+        dp_mmask[i]=10'sd0+i<dp_mrem;
+        dp_emask[i]=10'sd0+i==dp_mrem;
+        dp_redge[i]=10'sd0+i+1>=dp_rem;   // no R: x+1 >= width
+    end
+    // Leftmost-wins min tree on the 16-bit cost, index built per level (valid costs < 2^15).
+    wire [15:0] mt_v [0:62];
+    wire [4:0] mt_i [0:62];
     for (genvar i=0;i<32;i++) begin : G_WB_MIN_LEAF
-        if (i<DP_LANES) begin
-            wire [7:0] x=dp_column+8'(i);
-            assign min_tree[31+i]=x<width && (!checkpoint_mirror || x<mirror_l) ? {dp_value[i],x} : 24'hffffff;
-        end else assign min_tree[31+i]=24'hffffff;
+        if (i<DP_LANES) assign mt_v[31+i]=dp_lmask[i] && (!checkpoint_mirror || dp_mmask[i]) ? dp_value[i] : 16'hffff;
+        else assign mt_v[31+i]=16'hffff;
+        assign mt_i[31+i]=5'(i);
     end
     for (genvar i=0;i<31;i++) begin : G_WB_MIN_NODE
-        assign min_tree[i]=min_tree[2*i+1]<min_tree[2*i+2] ? min_tree[2*i+1] : min_tree[2*i+2];
+        wire rgt=mt_v[2*i+2]<mt_v[2*i+1];
+        assign mt_v[i]=rgt ? mt_v[2*i+2] : mt_v[2*i+1];
+        assign mt_i[i]=rgt ? mt_i[2*i+2] : mt_i[2*i+1];
     end
+    assign min_tree0=mt_v[0]==16'hffff ? 24'hffffff : {mt_v[0],dp_column+{3'd0,mt_i[0]}};
+`ifndef SYNTHESIS
+    wire [23:0] ref_min_tree [0:62];
+    for (genvar i=0;i<32;i++) begin : G_REF_MIN_LEAF
+        if (i<DP_LANES) begin
+            wire [7:0] x=dp_column+8'(i);
+            assign ref_min_tree[31+i]=x<width && (!checkpoint_mirror || x<mirror_l) ? {dp_value[i],x} : 24'hffffff;
+        end else assign ref_min_tree[31+i]=24'hffffff;
+    end
+    for (genvar i=0;i<31;i++) begin : G_REF_MIN_NODE
+        assign ref_min_tree[i]=ref_min_tree[2*i+1]<ref_min_tree[2*i+2] ? ref_min_tree[2*i+1] : ref_min_tree[2*i+2];
+    end
+    always_ff @(posedge i_clk) if (!i_rst && dp_valid && min_tree0!==ref_min_tree[0])
+        $fatal(1,"SCE319 min tree differs %h vs %h",min_tree0,ref_min_tree[0]);
+`endif
 
     `include "forward_collar.svh"
 
@@ -624,24 +653,79 @@ module sce255_raw_full_scan (
         assign dp_c0[i]=cw[dp_word][i];
     end
 
+    // SCE319 R0 narrow DP (after Fable p9_dp_new): per-word lane masks instead of per-lane int
+    // compares, single-subtract abs, 16-bit sums, parallel L<U, R<U, R<L. M(y,x) <= 255*y < 2^15,
+    // so the original 65535 saturation is unreachable (checked against the reference in sim).
+    wire dp_at_zero=dp_column==8'd0;
+    wire dp_at_boundary=checkpoint_skip && dp_column==checkpoint_boundary;
+    wire [15:0] dp_left0=dp_at_boundary ? checkpoint_prev_cost95 : old_left;
+    wire [7:0] dp_left_pix0=dp_at_boundary ? collar_left :
+                            dp_at_zero && wb_seed_valid && wb_wrap_return ? raw_q_data[8*wb_wrap_lane+:8] :
+                            dp_at_zero ? dp_wrap_left : dp_lraw[0];
+    wire [7:0] dp_right_edge=checkpoint_skip ? collar_wrap : dp_pixel0;
+    function automatic logic [7:0] absd(input logic [7:0] a, b);
+        logic [8:0] d;
+        d={1'b0,a}-{1'b0,b};
+        return d[8] ? 8'(~d[7:0])+8'd1 : d[7:0];
+    endfunction
+    logic [23:0] dp_live, dp_elane;
+    logic [15:0] dp_old [0:23];
     always_comb begin : data_path
+        dp_dirs=0;
+        for (int i=0;i<DP_LANES;i++) begin
+            logic [7:0] u, l, r, a, bb, c;
+            logic [15:0] mu, ml, mr;
+            logic [16:0] sl, sr;
+            logic lw, ru, rl, rw, nol, nor_;
+            dp_live[i]=dp_valid && dp_lmask[i] && (!checkpoint_mirror || dp_mmask[i]);
+            dp_elane[i]=dp_valid && checkpoint_mirror && dp_emask[i];
+            dp_old[i]=dp_row==1 ? 16'd0 : dp_c0[i];
+            u=dp_up[i];
+            l=i==0 ? dp_left_pix0 : dp_lraw[i];
+            r=dp_lmask[i] && dp_redge[i] ? dp_right_edge : dp_rraw[i];
+            mu=dp_old[i];
+            ml=i==0 ? dp_left0 : (dp_row==1 ? 16'd0 : dp_c0[i-1]);
+            mr=dp_row==1 ? 16'd0 : dp_c1[i];
+            a=absd(u,l); bb=absd(u,r); c=absd(r,l);
+            sl={1'b0,ml}+{9'd0,a};
+            sr={1'b0,mr}+{9'd0,bb};
+            nol=i==0 && dp_at_zero;
+            nor_=dp_redge[i];
+            lw=!nol && sl<{1'b0,mu};
+            ru=!nor_ && sr<{1'b0,mu};
+            rl=!nor_ && sr<sl;
+            rw=lw ? rl : ru;
+            dp_value[i]=dp_live[i] ? 16'((rw ? sr : lw ? sl : {1'b0,mu})+{9'd0,c}) :
+                        dp_elane[i] ? {1'b0,mirror_ck_m} : 16'd0;
+            mirror_lpost[i]=dp_elane[i] ? 17'({1'b0,ml}+{9'd0,absd(u,dp_lraw[i])}+{9'd0,absd(dp_rraw[i],dp_lraw[i])}) : 17'd0;
+            if (dp_live[i]) dp_dirs[2*i+:2]=rw ? 2'd2 : lw ? 2'd1 : 2'd0;
+        end
+        left_next=dp_left0;
+        for (int i=0;i<DP_LANES;i++) if (dp_live[i]) left_next=dp_old[i];
+    end
+`ifndef SYNTHESIS
+    logic [15:0] ref_dp_value [0:DP_LANES-1];
+    logic [16:0] ref_mirror_lpost [0:DP_LANES-1];
+    logic [2*DP_LANES-1:0] ref_dp_dirs;
+    logic [15:0] ref_left_next;
+    always_comb begin : data_path_ref
         integer x, upper, right, left, old, side, best;
         logic [1:0] direction;
-        dp_dirs = 0;
-        left_next = checkpoint_skip && dp_column==checkpoint_boundary ? checkpoint_prev_cost95 : old_left;
+        ref_dp_dirs = 0;
+        ref_left_next = checkpoint_skip && dp_column==checkpoint_boundary ? checkpoint_prev_cost95 : old_left;
         for (integer i = 0; i < DP_LANES; i++) begin
             x = int'(dp_column) + i;
-            dp_value[i] = 0;
-            mirror_lpost[i] = 0;
+            ref_dp_value[i] = 0;
+            ref_mirror_lpost[i] = 0;
             if (dp_valid && checkpoint_mirror && x==int'(mirror_l)) begin
                 // Epoch column E: its own L candidate is the only input that changed.
                 // Keep M(y,E) in costs[L] as the next row's R neighbour of L-1.
                 upper = int'(dp_up[i]);
                 left = int'(dp_lraw[i]);
                 right = int'(dp_rraw[i]);
-                mirror_lpost[i] = 17'(int'(left_next) + int'(abs_diff(8'(upper), 8'(left))) +
+                ref_mirror_lpost[i] = 17'(int'(ref_left_next) + int'(abs_diff(8'(upper), 8'(left))) +
                                       int'(abs_diff(8'(right), 8'(left))));
-                dp_value[i] = {1'b0,mirror_ck_m};
+                ref_dp_value[i] = {1'b0,mirror_ck_m};
             end else if (dp_valid && x<int'(width) && (!checkpoint_mirror || x<int'(mirror_l))) begin
                 old = dp_row==1 ? 0 : int'(dp_c0[i]);
                 upper = int'(dp_up[i]);
@@ -654,7 +738,7 @@ module sce255_raw_full_scan (
                 best = old;
                 direction = 0;
                 if (x != 0) begin
-                    side = int'(left_next) + int'(abs_diff(8'(upper), 8'(left)));
+                    side = int'(ref_left_next) + int'(abs_diff(8'(upper), 8'(left)));
                     if (side < best) begin
                         best = side;
                         direction = 1;
@@ -668,12 +752,21 @@ module sce255_raw_full_scan (
                         direction = 2;
                     end
                 end
-                dp_value[i] = best>=65535 ? 16'hffff : 16'(best + int'(abs_diff(8'(right), 8'(left))));
-                dp_dirs[2*i+:2] = direction;
-                left_next=16'(old);
+                ref_dp_value[i] = best>=65535 ? 16'hffff : 16'(best + int'(abs_diff(8'(right), 8'(left))));
+                ref_dp_dirs[2*i+:2] = direction;
+                ref_left_next=16'(old);
             end
         end
     end
+
+    always_ff @(posedge i_clk) if (!i_rst) begin
+        if (dp_dirs!==ref_dp_dirs || left_next!==ref_left_next)
+            $fatal(1,"SCE319 narrow DP dirs/left differ");
+        for (int i=0;i<DP_LANES;i++)
+            if (dp_value[i]!==ref_dp_value[i] || mirror_lpost[i]!==ref_mirror_lpost[i])
+                $fatal(1,"SCE319 narrow DP lane %0d differs: %0d vs %0d",i,dp_value[i],ref_dp_value[i]);
+    end
+`endif
 
     // An atomic read vector has priority. Each write head walks the
     // suffix for its own lane on accepted edges, including mixed edges.
