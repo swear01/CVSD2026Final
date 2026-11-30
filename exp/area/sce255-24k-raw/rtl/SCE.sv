@@ -56,7 +56,8 @@ module SCE (
         assign req_valid[b]=ingest_req[b] || scan_req[b];
         assign req_write[b]=ingest_req[b] || scan_write[b];
         assign req_addr[10*b+:10]=ingest_req[b] ? {load_row,load_word} : scan_addr[10*b+:10];
-        assign req_tag[10*b+:10]=ingest_req[b] ? {load_row,load_word} : scan_tag[10*b+:10];
+        // SCE329: banks return the launched address as the tag (TAG_W=10), so the tag equals the address.
+        assign req_tag[10*b+:10]=req_addr[10*b+:10];
         assign req_data[8*b+:8]=ingest_req[b] ? i_in_data[31-8*(b%4)-:8] : scan_data[8*b+:8];
     end
 
