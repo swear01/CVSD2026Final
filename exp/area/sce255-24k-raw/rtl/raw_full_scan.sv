@@ -644,7 +644,21 @@ module sce255_raw_full_scan (
     wire [2:0] dp_word_lo=dp_word-3'd1, dp_word_hi=dp_word+3'd1;
     wire [7:0]  dp_up [0:23], dp_lraw [0:23], dp_rraw [0:23];
     wire [15:0] dp_c0 [0:23], dp_c1 [0:23];
-    wire [7:0]  dp_wrap_left=pixels[dp_slot][width-1'b1];
+    // SCE319 R0: the wrap pixel x=W-1 of each slot is captured as it lands (Q ingress or load)
+    // instead of a 376:1 read; the sim check below proves it equals the array on every use.
+    logic [7:0] wrap_px [0:1];
+    wire [7:0] wrap_x=width-1'b1;
+    wire [2:0] wrap_w=word_of(wrap_x);
+    wire [4:0] wrap_l=mod24({1'b0,wrap_x});
+    always_ff @(posedge i_clk) begin
+        if ((|raw_q_valid) && retry_drain==0) begin
+            if (ing_v1[wrap_l] && ing_w1[wrap_l]==wrap_w) wrap_px[pixel_slot]<=ing_d1[wrap_l];
+            if (ing_v2[wrap_l] && ing_w2[wrap_l]==wrap_w) wrap_px[pixel_slot]<=ing_d2[wrap_l];
+        end
+        if (i_load_valid && i_load_x[7:2]==wrap_x[7:2]) wrap_px[i_load_row[0]]<=i_load_data[31-8*wrap_x[1:0]-:8];
+    end
+    wire [7:0]  dp_wrap_left=wrap_px[dp_slot];
+
     wire [7:0]  dp_pixel0=dp_slot ? pixels[1][0] : pixels[0][0];
     for (genvar i=0;i<24;i++) begin : G_DP_TAP
         assign dp_up[i]=pw[!dp_slot][dp_word][i];
@@ -1355,5 +1369,12 @@ module sce255_raw_full_scan (
             $display("DPT B %0d %0d",dpt_cyc,state);
         if (!i_rst && checkpoint_restart) $display("DPT R %0d",dpt_cyc);
     end
+`endif
+`ifndef SYNTHESIS
+    always_ff @(posedge i_clk)
+        if (!i_rst && dp_valid && dp_at_zero &&
+            !(wb_seed_valid && wb_wrap_return) && 24'(dp_live)!=0 &&
+            wrap_px[dp_slot]!==pixels[dp_slot][wrap_x])
+            $fatal(1,"SCE319 wrap register %0d differs from pixels[%0d][%0d]=%0d",wrap_px[dp_slot],dp_slot,wrap_x,pixels[dp_slot][wrap_x]);
 `endif
 endmodule
