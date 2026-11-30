@@ -134,7 +134,9 @@ module sce255_compact63_write #(
     wire [7:0] i_me=i_mesel==2'd0 ? 8'd24 : i_mesel==2'd1 ? 8'd48 : 8'd72;
     assign o_mhist=i_mesel==2'd0 ? 8'(8'd23+8'(hist_d[23])) : i_mesel==2'd1 ? 8'(8'd47+8'(hist_d[47])) :
                                     8'(8'd71+8'(hist_d[71]));
-    logic [7:0] old_left;
+    logic [7:0] old_left;             // sim reference only
+    logic [5:0] old_d;                // pre-edge history value of the group's last column
+    logic signed [8:0] f_ldl;         // left seed - x (first group)
 
     // SCE318 B: an accepted group's inputs are registered at fire (F); the group
     // reads and writes history in the next cycle (W). Its tags and live window
@@ -156,7 +158,9 @@ module sce255_compact63_write #(
     logic [NP-1:0]   f_pl0;           // lane 0 (position f)
     logic [NP-1:0]   f_pms;           // the mirror seed lane x+l = E-1
     logic signed [8:0] f_mdel;        // mseed-(E-1)
-    logic [4:0] f_lpos;               // old-left position min(W-1,x+23)-x+f
+    logic [NP-1:0] f_lph;             // one-hot old-left position min(W-1,x+23)-x+f
+    logic [7:0] f_wh;                 // one-hot f_word
+    logic       f_row1;               // f_row[3:0]==1
     logic [7:0] f_lbase;              // min(W-1, x+23)
     logic [7:0] anc_x_r;
     logic signed [5:0] anc_d;
@@ -173,15 +177,13 @@ module sce255_compact63_write #(
     logic [2:0] s_m;
     logic signed [5:0] s_pd [0:LANES+2];
     logic [LANES+2:0]  s_pok;
-    // lane l sits at position l+f: tag = 24*m + (l+f) + d
+    // lane l sits at position l+f: tag = 24*m + (l+f) + d; base, ok and d are rotated to lanes at W
+    logic [7:0]        s_tb [0:LANES-1];
+    logic signed [5:0] s_ld [0:LANES-1];
+    logic [LANES-1:0]  s_lok;
+    logic              s_le0, s_le1;      // live window: word m is e, or e-1
     for (genvar lane=0;lane<LANES;lane++) begin : G_TAG
-        logic [7:0] t;
-        always_comb begin
-            t='0;
-            for (int f=0;f<4;f++)
-                if (s_f==2'(f) && s_pok[lane+f]) t=8'(24*int'(s_m)+lane+f)+8'(s_pd[lane+f]);
-        end
-        assign o_s3_tags[8*lane+:8]=t;
+        assign o_s3_tags[8*lane+:8]=s_lok[lane] ? s_tb[lane]+8'(s_ld[lane]) : 8'd0;
     end
     assign o_s3_tags_valid=s_v;
     logic [383:0] bitmap, bitmap_next;
@@ -223,22 +225,22 @@ module sce255_compact63_write #(
     logic       lane_ok [0:LANES-1];
     logic signed [5:0] d_pos [0:LANES+2];
     always_comb begin : window
-        logic [7:0] abs_left;
         logic signed [8:0] dl;
         win_f=f_f;
         win_m=f_word;
         for (int j=0;j<28;j++) begin
             word_win[j]='0;
-            for (int t=0;t<8;t++) if (win_m==3'(t) && 24*t+j<188) word_win[j]=hist_d[24*t+j];
+            for (int t=0;t<8;t++) if (f_wh[t] && 24*t+j<188) word_win[j]|=hist_d[24*t+j];
         end
-        abs_left=f_first ? f_left : old_left;
-        dl=9'(abs_left)-9'(f_x);
+        // a later group of the row starts at the previous group's last column + 1, so
+        // old_left - x = old_d - 1 (assertion below)
+        dl=f_first ? f_ldl : 9'(signed'(old_d))-9'sd1;
         for (int i=0;i<NP;i++) begin
             logic [1:0] dir;
             dir=f_pdir[2*i+:2];
             d_pos[i]='0;
             if (f_pok[i]) begin
-                if (f_row[3:0]==1)
+                if (f_row1)
                     d_pos[i]=dir==1 ? -6'sd1 : dir==2 ? 6'sd1 : 6'sd0;
                 else if (dir==1)
                     d_pos[i]=f_pl0[i] ? 6'(dl) : (i>0 ? word_win[i>0 ? i-1 : 0]-6'sd1 : 6'sd0);
@@ -332,8 +334,7 @@ module sce255_compact63_write #(
             group_fine[2*i+:TAG_HI-TAG_LO+1]|=hot;
         end
         // live window bits of this group (group_fine bit 0 = map bit 48m-16): word e from bit 0, word e-1 from bit 48
-        e_live=s_mesel==2'd0 ? 3'd1 : s_mesel==2'd1 ? 3'd2 : 3'd3;
-        live_now=s_m==e_live ? group_fine[0+:32] : s_m==e_live-3'd1 ? group_fine[48+:32] : 32'd0;
+        live_now=s_le0 ? group_fine[0+:32] : s_le1 ? group_fine[48+:32] : 32'd0;
         group_bits='0;
         for (int b=0;b<384;b++)
             for (int t=0;t<8;t++)
@@ -367,22 +368,25 @@ module sce255_compact63_write #(
     logic [36:0] prev_hi;
     logic [2:0]  prev_m;
     // P2a: running chunk sums of the fresh bits (registered in pb_part); PB: select + add.
-    logic [4:0] p2_part [1:6];
-    logic [4:0] pb_part [0:6];
-    always_comb begin : prefix_part
-        logic [4:0] chunk [0:5];
-        for (int i=0;i<6;i++) chunk[i]=5'($countones(p2_fine[16*i+:16]));   // masked at S
-        p2_part[1]=chunk[0];
-        for (int i=1;i<6;i++) p2_part[i+1]=p2_part[i]+chunk[i];
-    end
-    assign pb_part[0]='0;
+    // P2a registers chunks 0, 2, 4 and the pair sums; PB adds at most three of them.
+    logic [4:0] p2_chunk [0:5];
+    logic [4:0] pb_c [0:2];            // chunks 0, 2, 4
+    logic [4:0] pb_q [0:2];            // chunk pairs 0+1, 2+3, 4+5
+    always_comb
+        for (int i=0;i<6;i++) p2_chunk[i]=5'($countones(p2_fine[16*i+:16]));   // masked at S
+    // page pg counts chunks i < k = pg-(3m-1): pair h whole if 2h+2 <= k, its first chunk if k == 2h+1
     always_comb begin : prefix_delta
         for (int pg=1;pg<24;pg++) begin
-            logic [4:0] add;
-            add='0;
-            for (int t=0;t<8;t++)
-                if (pb_m==3'(t)) add=pg-(3*t-1)<=0 ? 5'd0 : pg-(3*t-1)>=6 ? pb_part[6] : pb_part[pg-(3*t-1)>=0 ? pg-(3*t-1) : 0];
-            pre_wg[pg]=(pb_meta.first ? pfx_c0(pg,pb_meta) : pre_reg[pg])+add;
+            logic [4:0] o [0:2];
+            for (int h=0;h<3;h++) begin
+                o[h]='0;
+                for (int t=0;t<8;t++)
+                    if (pb_m==3'(t)) begin
+                        if (pg-(3*t-1)>=2*h+2) o[h]=pb_q[h];
+                        else if (pg-(3*t-1)==2*h+1) o[h]=pb_c[h];
+                    end
+            end
+            pre_wg[pg]=(pb_meta.first ? pfx_c0(pg,pb_meta) : pre_reg[pg])+o[0]+o[1]+o[2];
         end
     end
 
@@ -411,13 +415,15 @@ module sce255_compact63_write #(
     logic [62:0] p3_due, due_r, due_n;
     logic [14:0] p3_wgl, wgl_r, wgl_n;
 
-    // P3 table load: a first group's initial key set.
-    always_comb begin : table_init
+    // P3 table load: a first group's initial key set (registered from PB).
+    function automatic logic [62:0] init_of(input meta_t m);
+        logic [62:0] t;
         for (int k=0;k<63;k++)
-            init_todo[k]=int'(p3_meta.width)>=width_floor(k) && (p3_meta.mir ?
-                         (k<int'(p3_meta.me)/4-2 || (k>=48 && k<=48+(5*(int'(p3_meta.me)/8-1)+4)/8)) :
-                         (!p3_meta.skip || (k>=(p3_meta.wide ? 32 : 26) && k<48) || k>=(p3_meta.wide ? 58 : 56)));
-    end
+            t[k]=int'(m.width)>=width_floor(k) && (m.mir ?
+                 (k<int'(m.me)/4-2 || (k>=48 && k<=48+(5*(int'(m.me)/8-1)+4)/8)) :
+                 (!m.skip || (k>=(m.wide ? 32 : 26) && k<48) || k>=(m.wide ? 58 : 56)));
+        return t;
+    endfunction
 
     // SCE318: slot 63*band+k sits in bank residue r=(k-band)&7, so each key
     // group g=k%8 owns one bank per band. Each group picks its own champion
@@ -430,9 +436,14 @@ module sce255_compact63_write #(
     logic       grp_v_n [0:7];
     logic [2:0] grp_j_n [0:7];
     logic [7:0] grp_d_n [0:7];
-    logic [23:0]  w_valid_r, w_valid_n;
-    logic [239:0] w_addr_r, w_addr_n;
-    logic [191:0] w_data_r, w_data_n;
+    // Per key group registered request (word address, byte); zero when the group has no champion.
+    // The band rotation onto banks follows the registers (band is registered with them).
+    logic [5:0] grp_a_n [0:7];
+    logic [5:0] grp_a_r [0:7];
+    logic [7:0] grp_d_r [0:7];
+    logic [23:0]  w_valid_r;
+    logic [239:0] w_addr_r;
+    logic [191:0] w_data_r;
     logic [7:0] width_n, disc_n;
     logic [2:0] band_n;
     logic       skip_n, wide_n, open_n, load, load_first;
@@ -440,6 +451,23 @@ module sce255_compact63_write #(
     assign o_w_addr=w_addr_r;
     assign o_w_data=w_data_r;
 
+    // one-hot champion of key group g among eligible keys el (slot 8j+g)
+    function automatic logic [7:0] champ(input logic [7:0] el, input int g, input logic [14:0] wgl);
+        logic va, vb, bwin;
+        logic [7:0] fa, fb;
+        fa='0; fb='0; va=1'b0; vb=1'b0;
+        for (int j=0;j<8;j++)
+            if (8*j+g<63 && el[j]) begin
+                if (8*j+g<48) begin if (!va) fa[j]=1'b1; va=1'b1; end
+                else begin if (!vb) fb[j]=1'b1; vb=1'b1; end
+            end
+        bwin=1'b0;
+        for (int ja=0;ja<8;ja++)
+            for (int jb=0;jb<8;jb++)
+                if (8*ja+g<48 && 8*jb+g>=48 && 8*jb+g<63 && key_cut(8*jb+g)/LANES<key_cut(8*ja+g)/LANES)
+                    if (fa[ja] && fb[jb] && wgl[8*jb+g-48]) bwin=1'b1;
+        return (vb && (!va || bwin)) ? fb : fa;
+    endfunction
     always_comb begin : write_next
         logic [2:0] r_g;
         int wsel;
@@ -480,50 +508,54 @@ module sce255_compact63_write #(
         // prefix keys (j>=6), so each run's first eligible key holds that run's
         // lowest score with the lowest k; the prefix run's champion takes the
         // group only with a strictly lower score min(width_group,C/LANES).
+        // The grant arrives late: each group's champion, byte and word are built both
+        // with its current request granted (key removed) and not, and the grant picks.
         for (int g=0;g<8;g++) begin
-            logic va, vb, bwin;
-            logic [7:0] el, fa, fb;
-            el='0;
-            for (int j=0;j<8;j++) if (8*j+g<63) el[j]=todo_next[8*j+g] && due_n[8*j+g];
-            fa='0; fb='0; va=1'b0; vb=1'b0;
-            for (int j=0;j<8;j++)
-                if (el[j]) begin
-                    if (8*j+g<48) begin if (!va) fa[j]=1'b1; va=1'b1; end
-                    else begin if (!vb) fb[j]=1'b1; vb=1'b1; end
-                end
-            bwin=1'b0;
-            for (int ja=0;ja<8;ja++)
-                for (int jb=0;jb<8;jb++)
-                    if (8*ja+g<48 && 8*jb+g>=48 && 8*jb+g<63 && key_cut(8*jb+g)/LANES<key_cut(8*ja+g)/LANES)
-                        if (fa[ja] && fb[jb] && wgl_n[8*jb+g-48]) bwin=1'b1;
-            grp_v_n[g]=va || vb;
+            logic [7:0] el_ng, cur, sel [0:1];
+            logic [7:0] d [0:1];
+            logic [5:0] a [0:1];
+            logic       gg;
+            r_g=3'(g)-band;
+            gg=grp_v_r[g] && i_w_grant[r_g<4 ? 8+r_g : 16+r_g];
+            el_ng='0; cur='0;
+            for (int j=0;j<8;j++) if (8*j+g<63) begin
+                el_ng[j]=(load_first ? init_todo[8*j+g] : todo[8*j+g]) && due_n[8*j+g];
+                cur[j]=grp_v_r[g] && grp_j_r[g]==3'(j);
+            end
+            sel[0]=champ(el_ng, g, wgl_n);
+            sel[1]=champ(el_ng & ~cur, g, wgl_n);
+            for (int v=0;v<2;v++) begin
+                d[v]='0; a[v]='0;
+                for (int j=0;j<8;j++)
+                    if (8*j+g<63 && sel[v][j]) begin
+                        // Eligible keys' bytes are final, so the current bitmap/pre_reg hold them.
+                        d[v]|=8*j+g<48 ? bitmap[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
+                        a[v]|=6'((63*int'(band_n)+g+8*j)>>3);
+                    end
+            end
+            grp_sel_n[g]=gg ? sel[1] : sel[0];
+            grp_v_n[g]=grp_sel_n[g]!='0;
+            grp_d_n[g]=gg ? d[1] : d[0];
+            grp_a_n[g]=gg ? a[1] : a[0];
             grp_j_n[g]='0;
-            grp_d_n[g]='0;
-            grp_sel_n[g]=(vb && (!va || bwin)) ? fb : fa;
-            for (int j=0;j<8;j++)
-                if (8*j+g<63 && grp_sel_n[g][j]) begin
-                    grp_j_n[g]=3'(j);
-                    // Eligible keys' bytes are final, so the current bitmap/pre_reg hold them.
-                    grp_d_n[g]=8*j+g<48 ? bitmap[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
-                end
+            for (int j=0;j<8;j++) if (grp_sel_n[g][j]) grp_j_n[g]=3'(j);
         end
         // pipe_busy after this edge: F <- fire&&terminal, S <- F, P2 <- S, PB <- P2, P3 <- PB.
         o_busy_next=!i_rst && !i_cancel && (open_n || todo_next!='0 || (fire && in_term) || (f_v && f_term) || s_tv || p2_v || pb_v);
-        w_valid_n='0;
-        w_addr_n='0;
-        w_data_n='0;
+    end
+    always_comb begin : write_ports
+        w_valid_r='0;
+        w_addr_r='0;
+        w_data_r='0;
         for (int r=0;r<8;r++) begin
             logic [2:0] bg;
-            bg=3'(r)+band_n;
+            int wsel;
+            bg=3'(r)+band;
             wsel=r<4 ? 8+r : 16+r;
-            // word of slot 63*band+bg+8j, one candidate per j (from band only), picked by the one-hot champion
-            w_addr_n[10*wsel+:4]=r<4 ? 4'd15 : 4'd7;
-            for (int j=0;j<8;j++)
-                if (grp_sel_n[bg][j]) w_addr_n[10*wsel+4+:6]|=6'((63*int'(band_n)+int'(bg)+8*j)>>3);
-            if (grp_v_n[bg]) begin
-                w_valid_n[wsel]=1'b1;
-                w_data_n[8*wsel+:8]=grp_d_n[bg];
-            end
+            w_addr_r[10*wsel+:4]=r<4 ? 4'd15 : 4'd7;
+            w_addr_r[10*wsel+4+:6]=grp_a_r[bg];
+            w_valid_r[wsel]=grp_v_r[bg];
+            w_data_r[8*wsel+:8]=grp_d_r[bg];
         end
     end
 
@@ -559,33 +591,50 @@ module sce255_compact63_write #(
             begin
                 logic [1:0] f;
                 logic [7:0] dw;
-                logic [4:0] lp;
+                logic signed [8:0] dm;
                 f=mirror ? i_mk[1:0] : 2'd0;
+                // lane l: x+l < W iff l <= dw;  x+l < E iff l <= dm;  x+l == E-1 iff l == dm
+                dw=i_width-8'd1-i_s3_x;
+                dm=9'(i_me)-9'sd1-9'(i_s3_x);
                 for (int i=0;i<NP;i++) begin
                     f_pok[i]<=1'b0; f_pdir[2*i+:2]<=2'd0; f_pl0[i]<=1'b0; f_pms[i]<=1'b0;
                     for (int ff=0;ff<4;ff++)
                         if (f==2'(ff) && i-ff>=0 && i-ff<LANES) begin
-                            f_pok[i]<=int'(i_s3_x)+i-ff<int'(i_width) && (!mirror || int'(i_s3_x)+i-ff<int'(i_me));
+                            f_pok[i]<=8'(i-ff)<=dw && (!mirror || 9'sd0+9'(i-ff)<=dm);
                             f_pdir[2*i+:2]<=i_s3_dirs[2*(i-ff)+:2];
                             f_pl0[i]<=i==ff;
-                            f_pms[i]<=mirror && int'(i_s3_x)+i-ff==int'(i_me)-1;
+                            f_pms[i]<=mirror && 9'(i-ff)==dm;
                         end
                 end
                 f_mdel<=9'(i_mseed)-9'(i_me)+9'sd1;
+                f_ldl<=9'(i_left_seed)-9'(i_s3_x);
                 // old-left pick min(W-1,x+23)-x (an accepted group has x<W)
-                dw=i_width-8'd1-i_s3_x;
-                lp=dw>=8'(LANES-1) ? 5'(LANES-1) : dw[4:0];
-                f_lpos<=lp+5'(f);
+                for (int i=0;i<NP;i++) begin
+                    f_lph[i]<=1'b0;
+                    for (int ff=0;ff<4;ff++)
+                        if (f==2'(ff) && i-ff>=0 && i-ff<LANES)
+                            f_lph[i]<=i-ff<LANES-1 ? dw==8'(i-ff) : dw>=8'(LANES-1);
+                end
+                for (int w=0;w<8;w++) f_wh[w]<=i_s3_word==3'(w);
+                f_row1<=i_s3_row[3:0]==4'd1;
                 f_lbase<=dw>=8'(LANES-1) ? i_s3_x+8'(LANES-1) : i_width-8'd1;
             end
         end
         if (f_v && f_row!=0) begin
             // old left: the pre-edge tag of the group's last column
-            old_left<=8'(f_lbase+8'(word_win[f_lpos]));
+            begin
+                logic [5:0] ol;
+                ol='0;
+                for (int i=0;i<NP;i++) if (f_lph[i]) ol|=word_win[i];
+                old_d<=ol;
+`ifndef SYNTHESIS
+                old_left<=8'(f_lbase+8'(signed'(ol)));
+`endif
+            end
             // Entry 24w+i takes position i of a group in word w (i<27).
             for (int w=0;w<8;w++)
                 for (int i=0;i<NP;i++)
-                    if (24*w+i<188 && win_m==3'(w) && f_pok[i])
+                    if (24*w+i<188 && f_wh[w] && f_pok[i])
                         hist_d[24*w+i]<=d_pos[i];
         end
         // W -> S (tags, live window): every accepted group
@@ -599,6 +648,18 @@ module sce255_compact63_write #(
             for (int i=0;i<NP;i++) begin
                 s_pd[i]<=d_pos[i];
                 s_pok[i]<=f_pok[i];
+            end
+            for (int lane=0;lane<LANES;lane++) begin
+                s_tb[lane]<=8'(24*int'(f_word)+lane+int'(f_f));
+                s_lok[lane]<=1'b0; s_ld[lane]<='0;
+                for (int ff=0;ff<4;ff++)
+                    if (f_f==2'(ff)) begin s_lok[lane]<=f_pok[lane+ff]; s_ld[lane]<=d_pos[lane+ff]; end
+            end
+            begin
+                logic [2:0] el;
+                el=f_mesel==2'd0 ? 3'd1 : f_mesel==2'd1 ? 3'd2 : 3'd3;
+                s_le0<=f_word==el;
+                s_le1<=f_word==el-3'd1;
             end
         end
         if (s_v && s_term) live_reg<=o_live32;
@@ -628,7 +689,6 @@ module sce255_compact63_write #(
             p2_v<=1'b0;
             pb_v<=1'b0;
             p3_v<=1'b0;
-            w_valid_r<='0;
             for (int g=0;g<8;g++) grp_v_r[g]<=1'b0;
         end else begin
             // W -> S (table pipeline): terminal captures
@@ -648,13 +708,14 @@ module sce255_compact63_write #(
             if (p2_v) begin
                 pb_meta<=p2_meta;
                 pb_m<=p2_m;
-                for (int i=1;i<=6;i++) pb_part[i]<=p2_part[i];
+                for (int h=0;h<3;h++) begin pb_c[h]<=p2_chunk[2*h]; pb_q[h]<=p2_chunk[2*h]+p2_chunk[2*h+1]; end
             end
             // PB -> P3
             p3_v<=pb_v;
             if (pb_v) begin
                 p3_meta<=pb_meta;
                 p3_due<=due_of(pb_meta);
+                init_todo<=init_of(pb_meta);
                 p3_wgl<=wgl_of(pb_meta);
                 for (int pg=1;pg<24;pg++) pre_reg[pg]<=pre_wg[pg];
             end
@@ -669,17 +730,22 @@ module sce255_compact63_write #(
             wgl_r<=wgl_n;
             open<=open_n;
             for (int g=0;g<8;g++) grp_v_r[g]<=grp_v_n[g];
-            w_valid_r<=w_valid_n;
         end
     end
     // request payloads need no reset (qualified by w_valid_r / grp_v_r)
     always_ff @(posedge i_clk) begin
         for (int g=0;g<8;g++) grp_j_r[g]<=grp_j_n[g];
-        w_addr_r<=w_addr_n;
-        w_data_r<=w_data_n;
+        for (int g=0;g<8;g++) begin grp_a_r[g]<=grp_a_n[g]; grp_d_r[g]<=grp_d_n[g]; end
     end
 
 `ifndef SYNTHESIS
+    // SCE318: a non-first group's left neighbour column is the previous group's last column x-1
+    // (71-run probe: 237,359 uses, 0 misses), so dl = old_d - 1.
+    logic [7:0] sce318_olb;
+    always @(posedge i_clk) if (f_v && f_row!=0) sce318_olb<=f_lbase;
+    always @(posedge i_clk)
+        if (f_v && f_row!=0 && !f_first && f_pok[f_f] && f_row[3:0]!=1 && f_pdir[2*f_f+:2]==2'd1 && sce318_olb!==f_x-8'd1)
+            $fatal(1,"compact63 SCE318 old_d: previous last column %0d, x %0d",sce318_olb,f_x);
     always @(posedge i_clk)
         if (!i_rst && !i_cancel && (i_w_grant & ~o_w_valid)!='0)
             $fatal(1,"compact63 unsolicited W grant");
