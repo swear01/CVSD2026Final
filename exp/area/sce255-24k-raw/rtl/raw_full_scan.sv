@@ -1228,4 +1228,16 @@ module sce255_raw_full_scan (
         end
     end
 `endif
+`ifdef SCE319_DPTRACE
+    // SCE319 (iv) cycle model input: every accepted DP group and every BOTTOM entry.
+    int dpt_cyc=0;
+    always @(posedge i_clk) begin
+        dpt_cyc<=dpt_cyc+1;
+        if (!i_rst && dp_step)
+            $display("DPT G %0d %0d %0d %0d %0d %0d",dpt_cyc,dp_row,dp_column,width,checkpoint_skip,checkpoint_mirror);
+        if (!i_rst && (state==BOTTOM || state==WB_BOTTOM || (row_retire && row==127)))
+            $display("DPT B %0d %0d",dpt_cyc,state);
+        if (!i_rst && checkpoint_restart) $display("DPT R %0d",dpt_cyc);
+    end
+`endif
 endmodule
