@@ -175,15 +175,13 @@ module sce255_compact63_write #(
     logic [2:0] s_m;
     logic signed [5:0] s_pd [0:LANES+2];
     logic [LANES+2:0]  s_pok;
-    // lane l sits at position l+f: tag = 24*m + (l+f) + d
+    // lane l sits at position l+f: tag = 24*m + (l+f) + d; base, ok and d are rotated to lanes at W
+    logic [7:0]        s_tb [0:LANES-1];
+    logic signed [5:0] s_ld [0:LANES-1];
+    logic [LANES-1:0]  s_lok;
+    logic              s_le0, s_le1;      // live window: word m is e, or e-1
     for (genvar lane=0;lane<LANES;lane++) begin : G_TAG
-        logic [7:0] t;
-        always_comb begin
-            t='0;
-            for (int f=0;f<4;f++)
-                if (s_f==2'(f) && s_pok[lane+f]) t=8'(24*int'(s_m)+lane+f)+8'(s_pd[lane+f]);
-        end
-        assign o_s3_tags[8*lane+:8]=t;
+        assign o_s3_tags[8*lane+:8]=s_lok[lane] ? s_tb[lane]+8'(s_ld[lane]) : 8'd0;
     end
     assign o_s3_tags_valid=s_v;
     logic [383:0] bitmap, bitmap_next;
@@ -334,8 +332,7 @@ module sce255_compact63_write #(
             group_fine[2*i+:TAG_HI-TAG_LO+1]|=hot;
         end
         // live window bits of this group (group_fine bit 0 = map bit 48m-16): word e from bit 0, word e-1 from bit 48
-        e_live=s_mesel==2'd0 ? 3'd1 : s_mesel==2'd1 ? 3'd2 : 3'd3;
-        live_now=s_m==e_live ? group_fine[0+:32] : s_m==e_live-3'd1 ? group_fine[48+:32] : 32'd0;
+        live_now=s_le0 ? group_fine[0+:32] : s_le1 ? group_fine[48+:32] : 32'd0;
         group_bits='0;
         for (int b=0;b<384;b++)
             for (int t=0;t<8;t++)
@@ -620,6 +617,18 @@ module sce255_compact63_write #(
             for (int i=0;i<NP;i++) begin
                 s_pd[i]<=d_pos[i];
                 s_pok[i]<=f_pok[i];
+            end
+            for (int lane=0;lane<LANES;lane++) begin
+                s_tb[lane]<=8'(24*int'(f_word)+lane+int'(f_f));
+                s_lok[lane]<=1'b0; s_ld[lane]<='0;
+                for (int ff=0;ff<4;ff++)
+                    if (f_f==2'(ff)) begin s_lok[lane]<=f_pok[lane+ff]; s_ld[lane]<=d_pos[lane+ff]; end
+            end
+            begin
+                logic [2:0] el;
+                el=f_mesel==2'd0 ? 3'd1 : f_mesel==2'd1 ? 3'd2 : 3'd3;
+                s_le0<=f_word==el;
+                s_le1<=f_word==el-3'd1;
             end
         end
         if (s_v && s_term) live_reg<=o_live32;
