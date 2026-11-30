@@ -77,7 +77,7 @@ module sce255_compact63_write #(
     input  logic                i_skip,
     input  logic [7:0]          i_left_seed,
     input  logic [7:0]          i_anchor_x,
-    output logic [7:0]          o_bottom_ancestor,  // SCE318 B: registered; current when o_bottom_valid
+    output wire  [7:0]          o_bottom_ancestor,  // SCE318 B: registered; current when o_bottom_valid
     output logic                o_bottom_valid,
     output logic [23:0]         o_w_valid,
     output logic [239:0]        o_w_addr,
@@ -148,10 +148,18 @@ module sce255_compact63_write #(
     logic [1:0] f_mesel, f_f;
     logic [2:0] f_word;
     logic       in_term, in_first, fire;
-    logic [LANES-1:0] f_ok;           // lane l lies in the table: x+l < W (and < E in a mirror pass)
-    logic [4:0] f_lpick;              // old-left pick min(W-1,x+23)-x
-    logic [7:0] f_lbase;              // x + f_lpick
+    // Word positions i = lane + f (0..26) of the group's word 24*f_word: the W stage
+    // works in position space, so neither the history read nor its write shifts by f.
+    localparam int NP=LANES+3;
+    logic [NP-1:0]   f_pok;           // position i holds a lane in the table: x+l < W (and < E in a mirror pass)
+    logic [2*NP-1:0] f_pdir;          // that lane's direction
+    logic [NP-1:0]   f_pl0;           // lane 0 (position f)
+    logic [NP-1:0]   f_pms;           // the mirror seed lane x+l = E-1
+    logic signed [8:0] f_mdel;        // mseed-(E-1)
+    logic [4:0] f_lpos;               // old-left position min(W-1,x+23)-x+f
+    logic [7:0] f_lbase;              // min(W-1, x+23)
     logic [7:0] anc_x_r;
+    logic signed [5:0] anc_d;
     logic       anc_hist_ok;
     always_comb begin : fire_stage
         in_term=i_s3_row!=0 && i_s3_row[3:0]==0;
@@ -161,13 +169,20 @@ module sce255_compact63_write #(
     logic signed [8:0] d_next [0:LANES-1];    // tag_next-(x+lane)
     // S stage: the W-stage registers of the group accepted two edges earlier.
     logic       s_v, s_term, s_tv, s_first;
-    logic [7:0] s_x;
     logic [1:0] s_f, s_mesel;
     logic [2:0] s_m;
-    logic signed [5:0] s_d [0:LANES-1];
-    logic [LANES-1:0]  s_ok;
-    for (genvar lane=0;lane<LANES;lane++)
-        assign o_s3_tags[8*lane+:8]=s_ok[lane] ? 8'(s_x+8'(lane)+8'(s_d[lane])) : 8'd0;
+    logic signed [5:0] s_pd [0:LANES+2];
+    logic [LANES+2:0]  s_pok;
+    // lane l sits at position l+f: tag = 24*m + (l+f) + d
+    for (genvar lane=0;lane<LANES;lane++) begin : G_TAG
+        logic [7:0] t;
+        always_comb begin
+            t='0;
+            for (int f=0;f<4;f++)
+                if (s_f==2'(f) && s_pok[lane+f]) t=8'(24*int'(s_m)+lane+f)+8'(s_pd[lane+f]);
+        end
+        assign o_s3_tags[8*lane+:8]=t;
+    end
     assign o_s3_tags_valid=s_v;
     logic [383:0] bitmap, bitmap_next;
     logic [114:0] prefix_bits;
@@ -190,10 +205,12 @@ module sce255_compact63_write #(
         logic [4:0] mk;
     } meta_t;
     meta_t meta0, s_meta, p2_meta, p3_meta;
-    logic  p2_v, p3_v;
+    logic  p2_v, pb_v, p3_v;
+    meta_t pb_meta;
+    logic  [2:0] pb_m;
     logic  [2:0] p2_m;
     logic  pipe_busy;
-    assign pipe_busy=(f_v && f_term) || s_tv || p2_v || p3_v;
+    assign pipe_busy=(f_v && f_term) || s_tv || p2_v || pb_v || p3_v;
 
     // SCE318 window: an accepted group starts at x = 24*win_m + win_f with
     // win_f = mirror ? i_mk : 0 (mk <= 3). Every per-lane history access of
@@ -204,14 +221,36 @@ module sce255_compact63_write #(
     logic signed [5:0] word_win [0:27];
     logic signed [5:0] win [0:24];
     logic       lane_ok [0:LANES-1];
+    logic signed [5:0] d_pos [0:LANES+2];
     always_comb begin : window
+        logic [7:0] abs_left;
+        logic signed [8:0] dl;
         win_f=f_f;
         win_m=f_word;
         for (int j=0;j<28;j++) begin
             word_win[j]='0;
             for (int t=0;t<8;t++) if (win_m==3'(t) && 24*t+j<188) word_win[j]=hist_d[24*t+j];
         end
+        abs_left=f_first ? f_left : old_left;
+        dl=9'(abs_left)-9'(f_x);
+        for (int i=0;i<NP;i++) begin
+            logic [1:0] dir;
+            dir=f_pdir[2*i+:2];
+            d_pos[i]='0;
+            if (f_pok[i]) begin
+                if (f_row[3:0]==1)
+                    d_pos[i]=dir==1 ? -6'sd1 : dir==2 ? 6'sd1 : 6'sd0;
+                else if (dir==1)
+                    d_pos[i]=f_pl0[i] ? 6'(dl) : (i>0 ? word_win[i>0 ? i-1 : 0]-6'sd1 : 6'sd0);
+                else if (dir==2)
+                    d_pos[i]=f_pms[i] ? 6'(f_mdel) : word_win[i+1]+6'sd1;
+                else
+                    d_pos[i]=word_win[i];
+            end
+        end
+`ifndef SYNTHESIS
         for (int i=0;i<25;i++) win[i]=word_win[i+int'(win_f)];
+`endif
     end
 
     always_comb begin : group_inputs
@@ -220,6 +259,8 @@ module sce255_compact63_write #(
         o_s3_ready=!i_rst && !i_cancel && !(in_term && in_first && (open || todo!='0 || pipe_busy));
         fire=i_s3_valid && o_s3_ready;
         capture_group=f_v && f_term;
+`ifndef SYNTHESIS
+        // SIM reference: the lane-space form of the W stage (checked against the S-stage tags).
         for (int lane=0;lane<LANES;lane++) begin
             int x;
             logic [1:0] direction;
@@ -227,7 +268,7 @@ module sce255_compact63_write #(
             direction=f_dirs[2*lane+:2];
             tag_next[lane]='0;
             d_next[lane]='0;
-            lane_ok[lane]=f_ok[lane];
+            lane_ok[lane]=f_pok[lane+int'(f_f)];
             if (lane_ok[lane]) begin
                 logic is_abs;
                 logic [7:0] abs_tag;
@@ -253,6 +294,7 @@ module sce255_compact63_write #(
                 tag_next[lane]=is_abs ? abs_tag : 8'(x)+8'(d_next[lane]);
             end
         end
+`endif
         meta0.first=f_first;
         meta0.disc=8'(f_last ? int'(f_width)-1 : min_value(int'(f_width)-1,int'(f_x)+LANES-1));
         meta0.width=f_width;
@@ -275,21 +317,20 @@ module sce255_compact63_write #(
     // C0 scatter (placed into the map at P1): lane l of a group at x sets bit x+l+tag = 2x+2l+d,
     // d=tag-(x+l) in [TAG_LO,TAG_HI]. The OR of the lanes is a window that lands
     // at 2x+TAG_LO = 48*m + 2*f + TAG_LO.
-    logic [GW-1:0] group_win;
     logic [GW+5:0] group_fine;
     logic [383:0]  group_bits;
     logic [31:0]   live_reg, live_now;
     logic [2:0]    e_live;
     always_comb begin : scatter
         logic [8:0] d;
-        group_win='0;
-        for (int lane=0;lane<LANES;lane++) begin
+        // position i of word m sets map bit 2*(24m+i)+d: group_fine bit 2i+d-TAG_LO
+        group_fine='0;
+        for (int i=0;i<NP;i++) begin
             logic [TAG_HI-TAG_LO:0] hot;
-            d=9'(s_d[lane])-9'(TAG_LO);
-            hot=s_ok[lane] && d<=9'(TAG_HI-TAG_LO) ? (TAG_HI-TAG_LO+1)'(1)<<d[5:0] : '0;
-            group_win[2*lane+:TAG_HI-TAG_LO+1]|=hot;
+            d=9'(s_pd[i])-9'(TAG_LO);
+            hot=s_pok[i] && d<=9'(TAG_HI-TAG_LO) ? (TAG_HI-TAG_LO+1)'(1)<<d[5:0] : '0;
+            group_fine[2*i+:TAG_HI-TAG_LO+1]|=hot;
         end
-        group_fine=(GW+6)'(group_win)<<(2*s_f);
         // live window bits of this group (group_fine bit 0 = map bit 48m-16): word e from bit 0, word e-1 from bit 48
         e_live=s_mesel==2'd0 ? 3'd1 : s_mesel==2'd1 ? 3'd2 : 3'd3;
         live_now=s_m==e_live ? group_fine[0+:32] : s_m==e_live-3'd1 ? group_fine[48+:32] : 32'd0;
@@ -325,20 +366,23 @@ module sce255_compact63_write #(
     logic [4:0]  pre_wg [1:23];
     logic [36:0] prev_hi;
     logic [2:0]  prev_m;
-    always_comb begin : prefix_delta
-        logic [84:0] fresh;
+    // P2a: running chunk sums of the fresh bits (registered in pb_part); PB: select + add.
+    logic [4:0] p2_part [1:6];
+    logic [4:0] pb_part [0:6];
+    always_comb begin : prefix_part
         logic [4:0] chunk [0:5];
-        logic [4:0] part [0:6];
-        fresh=p2_fine;                  // already masked against the previous group at S
-        for (int i=0;i<6;i++) chunk[i]=5'($countones(fresh[16*i+:16]));
-        part[0]='0;
-        for (int i=0;i<6;i++) part[i+1]=part[i]+chunk[i];
+        for (int i=0;i<6;i++) chunk[i]=5'($countones(p2_fine[16*i+:16]));   // masked at S
+        p2_part[1]=chunk[0];
+        for (int i=1;i<6;i++) p2_part[i+1]=p2_part[i]+chunk[i];
+    end
+    assign pb_part[0]='0;
+    always_comb begin : prefix_delta
         for (int pg=1;pg<24;pg++) begin
             logic [4:0] add;
             add='0;
             for (int t=0;t<8;t++)
-                if (p2_m==3'(t)) add=pg-(3*t-1)<=0 ? 5'd0 : pg-(3*t-1)>=6 ? part[6] : part[pg-(3*t-1)>=0 ? pg-(3*t-1) : 0];
-            pre_wg[pg]=(p2_meta.first ? pfx_c0(pg,p2_meta) : pre_reg[pg])+add;
+                if (pb_m==3'(t)) add=pg-(3*t-1)<=0 ? 5'd0 : pg-(3*t-1)>=6 ? pb_part[6] : pb_part[pg-(3*t-1)>=0 ? pg-(3*t-1) : 0];
+            pre_wg[pg]=(pb_meta.first ? pfx_c0(pg,pb_meta) : pre_reg[pg])+add;
         end
     end
 
@@ -463,8 +507,8 @@ module sce255_compact63_write #(
                     grp_d_n[g]=8*j+g<48 ? bitmap[8*(8*j+g)+:8] : 8'(prefix_bits >> (8*(8*j+g-48)));
                 end
         end
-        // pipe_busy after this edge: F <- fire&&terminal, S <- F, P2 <- S, P3 <- P2.
-        o_busy_next=!i_rst && !i_cancel && (open_n || todo_next!='0 || (fire && in_term) || (f_v && f_term) || s_tv || p2_v);
+        // pipe_busy after this edge: F <- fire&&terminal, S <- F, P2 <- S, PB <- P2, P3 <- PB.
+        o_busy_next=!i_rst && !i_cancel && (open_n || todo_next!='0 || (fire && in_term) || (f_v && f_term) || s_tv || p2_v || pb_v);
         w_valid_n='0;
         w_addr_n='0;
         w_data_n='0;
@@ -485,22 +529,6 @@ module sce255_compact63_write #(
 
     // Lanes rotated by win_f onto word positions, and the old-left pick
     // min(W-1,x+23)-x (an accepted group always has x<W).
-    logic signed [5:0] rot_d [0:26];
-    logic       rot_ok [0:26];
-    logic [4:0] left_pick;
-    always_comb begin : write_align
-        for (int i=0;i<27;i++) begin
-            rot_d[i]='0;
-            rot_ok[i]=1'b0;
-            for (int f=0;f<4;f++)
-                if (win_f==2'(f) && i-f>=0 && i-f<LANES) begin
-                    rot_d[i]=6'(d_next[i-f]);
-                    rot_ok[i]=lane_ok[i-f];
-                end
-        end
-        left_pick=f_lpick;
-    end
-
     // F and history: not cleared by a cancel (a group accepted before it completes as today).
     always_ff @(posedge i_clk) begin
         if (i_rst) begin
@@ -528,52 +556,61 @@ module sce255_compact63_write #(
             f_mesel<=i_mesel;
             f_f<=mirror ? i_mk[1:0] : 2'd0;
             f_word<=i_s3_word;
-            for (int lane=0;lane<LANES;lane++)
-                f_ok[lane]<=int'(i_s3_x)+lane<int'(i_width) && (!mirror || int'(i_s3_x)+lane<int'(i_me));
             begin
+                logic [1:0] f;
+                logic [7:0] dw;
                 logic [4:0] lp;
-                lp=5'(LANES-1);
-                for (int l=0;l<LANES-1;l++) if (int'(i_width)-1==int'(i_s3_x)+l) lp=5'(l);
-                f_lpick<=lp;
-                f_lbase<=8'(i_s3_x+8'(lp));
+                f=mirror ? i_mk[1:0] : 2'd0;
+                for (int i=0;i<NP;i++) begin
+                    f_pok[i]<=1'b0; f_pdir[2*i+:2]<=2'd0; f_pl0[i]<=1'b0; f_pms[i]<=1'b0;
+                    for (int ff=0;ff<4;ff++)
+                        if (f==2'(ff) && i-ff>=0 && i-ff<LANES) begin
+                            f_pok[i]<=int'(i_s3_x)+i-ff<int'(i_width) && (!mirror || int'(i_s3_x)+i-ff<int'(i_me));
+                            f_pdir[2*i+:2]<=i_s3_dirs[2*(i-ff)+:2];
+                            f_pl0[i]<=i==ff;
+                            f_pms[i]<=mirror && int'(i_s3_x)+i-ff==int'(i_me)-1;
+                        end
+                end
+                f_mdel<=9'(i_mseed)-9'(i_me)+9'sd1;
+                // old-left pick min(W-1,x+23)-x (an accepted group has x<W)
+                dw=i_width-8'd1-i_s3_x;
+                lp=dw>=8'(LANES-1) ? 5'(LANES-1) : dw[4:0];
+                f_lpos<=lp+5'(f);
+                f_lbase<=dw>=8'(LANES-1) ? i_s3_x+8'(LANES-1) : i_width-8'd1;
             end
         end
         if (f_v && f_row!=0) begin
-            old_left<=8'(f_lbase+8'(win[left_pick]));
-            // Entry 24w+j takes lane j-win_f of a group in word w, or (j<3)
-            // lane j+24-win_f of a group in word w-1.
+            // old left: the pre-edge tag of the group's last column
+            old_left<=8'(f_lbase+8'(word_win[f_lpos]));
+            // Entry 24w+i takes position i of a group in word w (i<27).
             for (int w=0;w<8;w++)
-                for (int j=0;j<24;j++)
-                    if (24*w+j<188) begin
-                        if (win_m==3'(w) && rot_ok[j])
-                            hist_d[24*w+j]<=rot_d[j];
-                        else if (j<3 && w>0 && win_m==3'(w-1) && rot_ok[24+j])
-                            hist_d[24*w+j]<=rot_d[24+j];
-                    end
+                for (int i=0;i<NP;i++)
+                    if (24*w+i<188 && win_m==3'(w) && f_pok[i])
+                        hist_d[24*w+i]<=d_pos[i];
         end
         // W -> S (tags, live window): every accepted group
         if (f_v) begin
             s_term<=f_term;
             s_first<=f_first;
-            s_x<=f_x;
             s_f<=f_f;
             s_m<=f_word;
             s_mesel<=f_mesel;
             s_meta<=meta0;
-            for (int lane=0;lane<LANES;lane++) begin
-                s_d[lane]<=6'(d_next[lane]);
-                s_ok[lane]<=lane_ok[lane];
+            for (int i=0;i<NP;i++) begin
+                s_pd[i]<=d_pos[i];
+                s_pok[i]<=f_pok[i];
             end
         end
         if (s_v && s_term) live_reg<=o_live32;
         // Bottom ancestor: a registered history read. It is current when the anchor
         // has not changed and no history write landed at the edge that registered it.
-        o_bottom_ancestor<=8'(i_anchor_x+8'(hist_d[i_anchor_x]));
+        anc_d<=hist_d[i_anchor_x];
         anc_x_r<=i_anchor_x;
         // stale only if this edge's history write covers the anchor column (lanes x..x+23)
         anc_hist_ok<=!(f_v && f_row!=0 && i_anchor_x>=f_x && int'(i_anchor_x)<int'(f_x)+LANES);
     end
     assign o_bottom_valid=anc_hist_ok && anc_x_r==i_anchor_x;
+    assign o_bottom_ancestor=8'(anc_x_r+8'(anc_d));
 
     always_ff @(posedge i_clk) begin
         if (i_rst || i_cancel) begin
@@ -589,6 +626,7 @@ module sce255_compact63_write #(
             table_wide<=1'b0;
             s_tv<=1'b0;
             p2_v<=1'b0;
+            pb_v<=1'b0;
             p3_v<=1'b0;
             w_valid_r<='0;
             for (int g=0;g<8;g++) grp_v_r[g]<=1'b0;
@@ -605,12 +643,19 @@ module sce255_compact63_write #(
                 prev_m<=s_m;
                 bitmap<=bitmap_next;
             end
-            // P2 -> P3
-            p3_v<=p2_v;
+            // P2 -> PB
+            pb_v<=p2_v;
             if (p2_v) begin
-                p3_meta<=p2_meta;
-                p3_due<=due_of(p2_meta);
-                p3_wgl<=wgl_of(p2_meta);
+                pb_meta<=p2_meta;
+                pb_m<=p2_m;
+                for (int i=1;i<=6;i++) pb_part[i]<=p2_part[i];
+            end
+            // PB -> P3
+            p3_v<=pb_v;
+            if (pb_v) begin
+                p3_meta<=pb_meta;
+                p3_due<=due_of(pb_meta);
+                p3_wgl<=wgl_of(pb_meta);
                 for (int pg=1;pg<24;pg++) pre_reg[pg]<=pre_wg[pg];
             end
             // P3: table state and the next cycle's requests
@@ -680,16 +725,18 @@ module sce255_compact63_write #(
     // SCE318 incremental prefix: at P2 the bitmap holds exactly the groups up to
     // P2's, so each running count equals a direct popcount.
     meta_t sce318_tm;
+    logic [383:0] sce318_bm;            // bitmap as of P2 (groups up to P2's), carried to PB
+    always @(posedge i_clk) if (p2_v) sce318_bm<=bitmap;
     always @(posedge i_clk)
-        if (!i_rst && !i_cancel && p2_v) begin
+        if (!i_rst && !i_cancel && pb_v) begin
             meta_t m;
-            m=p2_meta.first ? p2_meta : sce318_tm;
-            if (p2_meta.first) sce318_tm<=p2_meta;
-            else if (p2_meta.width!==sce318_tm.width || p2_meta.mir!==sce318_tm.mir ||
-                     (p2_meta.mir && p2_meta.mk!==sce318_tm.mk))
+            m=pb_meta.first ? pb_meta : sce318_tm;
+            if (pb_meta.first) sce318_tm<=pb_meta;
+            else if (pb_meta.width!==sce318_tm.width || pb_meta.mir!==sce318_tm.mir ||
+                     (pb_meta.mir && pb_meta.mk!==sce318_tm.mk))
                 $fatal(1,"compact63 SCE318: width/mirror/mk changed within a table");
             for (int pg=1;pg<24;pg++)
-                if (pre_wg[pg]-pfx_c0(pg,m)!==5'($countones(bitmap & ((384'(1)<<(16*pg))-384'(1)))))
+                if (pre_wg[pg]-pfx_c0(pg,m)!==5'($countones(sce318_bm & ((384'(1)<<(16*pg))-384'(1)))))
                     $fatal(1,"compact63 SCE318 prefix: page %0d count %0d",pg,pre_wg[pg]);
         end
     // SCE318 live window: a table's captures share one epoch E (live_reg keeps words e-1, e).
