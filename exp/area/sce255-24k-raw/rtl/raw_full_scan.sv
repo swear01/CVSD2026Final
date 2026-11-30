@@ -235,20 +235,27 @@ module sce255_raw_full_scan (
         wb_wrap_q[0]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,row),pending));
         wb_wrap_q[1]<=8'(stored_column(int'(width)-1,row_cuts_of(cuts,7'(row+1'b1)),pending));
     end
-    assign wb_wrap_stored=wb_wrap_q[prefetch];
+    logic [7:0] wb_wrap_width_q; logic [2:0] wb_wrap_pend_q; logic [6:0] wb_wrap_row_q;
+    // Right after row advances by one, last cycle's row+1 entry is this row's value.
+    wire wb_wrap_stepped=wb_wrap_row_q+1'b1==row;
+    assign wb_wrap_stored=wb_wrap_stepped ? wb_wrap_q[1] : wb_wrap_q[prefetch];
     // The precompute is current unless width, pending, row or the seam history moved in the last
     // two edges (a history result lands one edge after g4_result_valid). A seed in that window
     // waits; this is rare (a seam retiring while a fused WB pass is already reading).
-    logic [7:0] wb_wrap_width_q; logic [2:0] wb_wrap_pend_q; logic [6:0] wb_wrap_row_q;
     logic [1:0] wb_wrap_hist_q;
-    wire wb_wrap_hist_ev=i_start || cut_retire || epoch_wb_retire || (|g4_result_valid) ||
+    // Only a G4 result in the band of row or row+1 can move those rows' cuts.
+    wire [6:0] wb_wrap_rm1=row-1'b1;
+    wire [2:0] wb_wrap_b0=wb_wrap_rm1[6:4], wb_wrap_b1=row[6:4];
+    wire wb_wrap_g4_ev=(g4_result_valid[0] && (g4_result_band[2:0]==wb_wrap_b0 || g4_result_band[2:0]==wb_wrap_b1)) ||
+                       (g4_result_valid[1] && (g4_result_band[5:3]==wb_wrap_b0 || g4_result_band[5:3]==wb_wrap_b1));
+    wire wb_wrap_hist_ev=i_start || cut_retire || epoch_wb_retire || wb_wrap_g4_ev ||
                          (state==MAP_WAIT && map_result && map_index==0);
     always_ff @(posedge i_clk) begin
         wb_wrap_width_q<=width; wb_wrap_pend_q<=pending; wb_wrap_row_q<=row;
         wb_wrap_hist_q<={wb_wrap_hist_q[0],wb_wrap_hist_ev};
     end
-    wire wb_wrap_fresh=wb_wrap_width_q==width && wb_wrap_pend_q==pending && wb_wrap_row_q==row &&
-                       wb_wrap_hist_q==2'b00;
+    wire wb_wrap_fresh=wb_wrap_width_q==width && wb_wrap_pend_q==pending && wb_wrap_hist_q==2'b00 &&
+                       (wb_wrap_row_q==row || (wb_wrap_stepped && !prefetch));
 `ifndef SYNTHESIS
     always_ff @(posedge i_clk)
         // used exactly when wb_seed_valid's last term is evaluated (non-skip seed window)
