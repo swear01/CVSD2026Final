@@ -128,7 +128,7 @@ module sce280_wb_epoch (
         w_slot<=o_pending[1:0];
         for (int u=0;u<2;u++) begin
             for (int j=0;j<4;j++) begin w_step[u][j]<=step[u][j]; w_x[u][j]<=i_result_x[32*u+8*j+:8]; end
-            for (int b=0;b<8;b++) w_band[u][b]<=!(i_rst || i_begin) && i_result_valid[u] && int'(i_result_band[3*u+:3])==b;
+            for (int b=0;b<8;b++) w_band[u][b]<=!(i_rst || i_begin || i_commit_wb) && i_result_valid[u] && int'(i_result_band[3*u+:3])==b;
             for (int d=0;d<=16;d++) begin
                 int l16, l15;
                 l16=(16-d)%4; l15=(15-d+4)%4;

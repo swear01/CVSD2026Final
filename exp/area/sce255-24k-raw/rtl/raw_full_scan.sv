@@ -105,7 +105,11 @@ module sce255_raw_full_scan (
     logic fused_wb, wb_active, wb_row_done, dp_row_done, row_retire;
     logic [7:0] store_width;
     wire epoch_wb_retire=row_retire && fused_wb && row==127;
-    wire cut_retire=state==G4_WAIT && g4_done && cone_done;
+    // SCE327: the history registers its write decode, so the last G4 row lands one edge after
+    // g4_done. Retire one edge later so the next pass never reads a stale row.
+    logic retire_due;
+    wire cut_retire=state==G4_WAIT && retire_due;
+    always_ff @(posedge i_clk) retire_due<=!i_rst && state==G4_WAIT && g4_done && cone_done && !retire_due;
 
     logic [3:0] rd_issue, rd_take;
     logic [3:0] wb_word [0:23];
