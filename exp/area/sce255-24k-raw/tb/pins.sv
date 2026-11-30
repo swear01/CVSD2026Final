@@ -1,5 +1,5 @@
 // Independent accepted-command, physical-pin and returned-byte mirror.
-module sce255_pin_check (
+module sce255_pin_check #(parameter bit TAGGED=1) (
     input logic clk, reset, accepted, write, macro_cen, macro_wen, rsp_valid,
     input logic [9:0] address, tag, macro_address, rsp_tag,
     input logic [7:0] data, macro_data, rsp_data
@@ -52,21 +52,22 @@ module sce255_pin_check (
             #0.001;
             if (rsp_valid !== expected_valid)
                 $fatal(1,"Q valid disagrees with two-edge return at %m");
-            if (expected_valid && {rsp_tag,rsp_data} !== {expected_tag,expected_byte})
+            // SCE327: only the hole banks return a tag; the others drive a constant 0.
+            if (expected_valid && {rsp_tag,rsp_data} !== {TAGGED ? expected_tag : 10'd0,expected_byte})
                 $fatal(1,"Q address/data disagrees with two-edge return at %m: A=%0d got=%h expected=%h",
                        expected_tag,rsp_data,expected_byte);
         end
     end
 endmodule
 
-module sce255_pin_checks #(parameter TAG_W=10) (
+module sce255_pin_checks #(parameter TAG_W=10, parameter [23:0] TAG_MASK=24'hffffff) (
     input logic i_clk, i_rst,
     input logic [23:0] i_req_valid, o_req_ready, i_req_write, o_rsp_valid,
     input logic [239:0] i_req_addr, i_req_tag, o_rsp_tag,
     input logic [191:0] i_req_data, o_rsp_data
 );
     for (genvar b=0; b<24; b=b+1) begin : CHECK
-        sce255_pin_check monitor(
+        sce255_pin_check #(.TAGGED(TAG_MASK[b])) monitor(
             .clk(i_clk), .reset(i_rst), .accepted(i_req_valid[b] && o_req_ready[b]),
             .write(i_req_write[b]), .address(i_req_addr[b*10+:10]), .tag(i_req_tag[b*10+:10]),
             .data(i_req_data[b*8+:8]), .macro_cen(testbench.u_SCE.u_banks.banks[b].memory.CEN),
@@ -78,4 +79,4 @@ module sce255_pin_checks #(parameter TAG_W=10) (
     end
 endmodule
 
-bind sce255_banks sce255_pin_checks #(.TAG_W(TAG_W)) pin_checks (.*);
+bind sce255_banks sce255_pin_checks #(.TAG_W(TAG_W), .TAG_MASK(TAG_MASK)) pin_checks (.*);
