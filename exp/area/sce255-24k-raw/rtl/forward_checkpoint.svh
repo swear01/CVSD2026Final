@@ -49,7 +49,7 @@ wire [2:0] checkpoint_band=checkpoint_previous_row[6:4];
 wire [3:0] checkpoint_depth=dp_row[3:0]; // zero is the sixteenth accepted row
 wire checkpoint_full_g3=map_input_ready && !checkpoint_skip && !checkpoint_mirror && dp_column==checkpoint_boundary-8'd24;
 wire checkpoint_skip_g4=map_input_ready && checkpoint_skip && dp_column==checkpoint_boundary;
-wire [7:0] checkpoint_tag95=checkpoint_tags[23*8+:8];
+wire [7:0] checkpoint_tag95=late_tags[23*8+:8]; // SCE318 B: the T+2 group's (pk2)
 
 function automatic integer checkpoint_f_offset(input integer depth);
     integer offset;
@@ -69,8 +69,9 @@ for (genvar dep=1;dep<=15;dep=dep+1) begin : G_CHECKPOINT_DEPTH
     localparam integer OFF=checkpoint_f_offset(dep);
     localparam integer BITS=$clog2(2*dep+1);
     assign checkpoint_tag_at_depth[dep]=8'(int'(checkpoint_boundary)-1-dep+int'(checkpoint_fields[OFF+:BITS]));
-    assign checkpoint_f_write_mask[OFF+:BITS]={BITS{checkpoint_depth==dep}};
-    assign checkpoint_f_write_data[OFF+:BITS]=BITS'(int'(checkpoint_tag95)-int'(checkpoint_boundary)+1+dep);
+    // SCE318 B: written at T+2 from the packet (pk2.g3), with the T+2 tags.
+    assign checkpoint_f_write_mask[OFF+:BITS]={BITS{pk_depth==dep}};
+    assign checkpoint_f_write_data[OFF+:BITS]=BITS'(int'(checkpoint_tag95)-int'(pk_boundary)+1+dep);
 end
 wire [7:0] checkpoint_prev_tag95=checkpoint_tag_at_depth[checkpoint_previous_row[3:0]];
 wire [7:0] checkpoint_this_tag95=checkpoint_depth!=0 ?
@@ -91,24 +92,51 @@ wire [16:0] checkpoint_right_cost={1'b0,checkpoint_prior96}+
 wire [7:0] checkpoint_prev_f96=checkpoint_depth==1 ? checkpoint_boundary : checkpoint_last_f96;
 // U,L precede R on a tie. A retained R direction must also lead to the
 // same ancestor at the band boundary; equal costs alone do not prove that.
-wire checkpoint_bad=checkpoint_skip && dp_valid && dp_column==checkpoint_boundary &&
+// SCE318 B: the writer's history of row y-1 lands one edge later, so o_prev_f96 is compared
+// one cycle after the boundary group is offered (registered checkpoint_bad: the restart fires at
+// T+1, the bad group is accepted at T and its packet dropped). Every other term is sampled at T.
+wire checkpoint_bad_at=checkpoint_skip && dp_valid && dp_column==checkpoint_boundary;
+wire checkpoint_bad_now=checkpoint_bad_at &&
                    (!checkpoint_full_valid || checkpoint_epoch_width<=width ||
                     (checkpoint_row_ck[0] ?
                        (checkpoint_right_cost!={2'b0,checkpoint_row_ck[15:1]} ||
-                        checkpoint_prev_f96!=checkpoint_this_tag95) :
+                        (checkpoint_depth==1 && checkpoint_boundary!=checkpoint_this_tag95)) :
                         checkpoint_right_cost<{2'b0,checkpoint_row_ck[15:1]}));
+wire checkpoint_bad_f96=checkpoint_bad_at && checkpoint_full_valid && checkpoint_epoch_width>width &&
+                        checkpoint_row_ck[0] && checkpoint_depth!=1;
+logic ck_bad_now_r, ck_bad_f96_r, ck_bad_fused_r;
+logic [7:0] ck_this_tag_r;
+`ifdef SCE319_B_SHIM
+logic [7:0] ck_f96_r;   // writer A: history is already current at T
+always_ff @(posedge i_clk) ck_f96_r<=checkpoint_last_f96;
+wire [7:0] ck_f96=ck_f96_r;
+`else
+wire [7:0] ck_f96=checkpoint_last_f96;
+`endif
+always_ff @(posedge i_clk) begin
+    if (i_rst || i_start || checkpoint_restart) begin
+        ck_bad_now_r<=0;
+        ck_bad_f96_r<=0;
+    end else begin
+        ck_bad_now_r<=checkpoint_bad_now;
+        ck_bad_f96_r<=checkpoint_bad_f96;
+    end
+    ck_bad_fused_r<=fused_wb;
+    ck_this_tag_r<=checkpoint_this_tag95;
+end
+wire checkpoint_bad=ck_bad_now_r || (ck_bad_f96_r && ck_f96!=ck_this_tag_r);
 
 logic [3:0] checkpoint_next_d;
 logic [31:0] checkpoint_next_r;
 always_comb begin
     checkpoint_next_d=0;
     for (int lane=16;lane<24;lane=lane+1)
-        if (lane+int'(checkpoint_tags[8*lane+:8])>=int'(checkpoint_boundary)+24)
+        if (lane+int'(late_tags[8*lane+:8])>=int'(pk_boundary)+24)
             checkpoint_next_d=checkpoint_next_d+1'b1;
     checkpoint_next_r=0;
     for (int lane=0;lane<16;lane=lane+1) begin
         int bit_pos;
-        bit_pos=lane+int'(checkpoint_tags[8*lane+:8])+16-int'(checkpoint_boundary);
+        bit_pos=lane+int'(late_tags[8*lane+:8])+16-int'(pk_boundary);
         if (bit_pos>=0 && bit_pos<32) checkpoint_next_r[bit_pos]=1;
     end
 end

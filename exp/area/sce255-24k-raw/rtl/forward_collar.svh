@@ -12,14 +12,15 @@ wire mirror_full=map_input_ready && !checkpoint_skip && !checkpoint_mirror && ep
 wire mirror_rec=mirror_full && dp_row!=0 && dp_column==mirror_e;
 wire mirror_term=mirror_rec && dp_row[3:0]==0;
 wire mirror_bot=mirror_full && dp_row==127 && dp_column>=mirror_e;
-wire [7:0] mirror_tagoff=checkpoint_tags[7:0]-mirror_e+8'd16;
+// SCE318 B: tap2 and the m-bits use the T+2 tags with the packet (pk2.rec/term/row/dirs).
+wire [7:0] mirror_tagoff=late_tags[7:0]-mirror_e+8'd16;
 logic [4:0] mirror_md_now, mirror_m2_now;
 always_comb begin
     mirror_md_now=0; mirror_m2_now=0;
     for (int lane=0;lane<16;lane++)
         if (int'(mirror_e)+lane<int'(width)) begin
-            if (int'(mirror_e)+lane+int'(checkpoint_tags[8*lane+:8])<2*int'(mirror_e)) mirror_md_now++;
-            if (int'(mirror_e)+lane+int'(checkpoint_tags[8*lane+:8])<2*int'(mirror_e)+16) mirror_m2_now++;
+            if (int'(mirror_e)+lane+int'(late_tags[8*lane+:8])<2*int'(mirror_e)) mirror_md_now++;
+            if (int'(mirror_e)+lane+int'(late_tags[8*lane+:8])<2*int'(mirror_e)+16) mirror_m2_now++;
         end
 end
 wire [9:0] mirror_mbits={mirror_m2_now,mirror_md_now};
@@ -34,13 +35,13 @@ for (genvar y=0;y<128;y++) begin : G_COLLAR_ROW
         localparam int ID=128*tap+y;
         wire [7:0] x=tap==0 ? 8'd0 : checkpoint_boundary-8'(3-tap);
         localparam int MBIT=y%16>=6 ? y%16-6 : 0;
-        wire m_rec=mirror_rec && dp_row==y;
-        wire m_bit=tap==1 && y%16>=6 && y<=111 && mirror_term && dp_row==16*(y/16+1);
+        wire m_rec=tap==2 ? pk2.rec && pk2.row==y : mirror_rec && dp_row==y;
+        wire m_bit=tap==1 && y%16>=6 && y<=111 && pk2.term && pk2.row==16*(y/16+1);
         wire m_row0=y==0 && mirror_bot;
         wire [7:0] m_data=y==0 ? (tap==0 ? mirror_rmin_new[15:8] : tap==1 ? {1'b0,mirror_rmin_new[22:16]} : mirror_rmin_new[7:0]) :
                           m_bit ? {mirror_mbits[MBIT],collar_live[8*ID+:7]} :
                           tap==0 ? dp_value[0][7:0] : tap==1 ? {1'b0,dp_value[0][14:8]} :
-                          {mirror_tagoff[5:0],dp_dirs[1:0]};
+                          {mirror_tagoff[5:0],pk2.dirs};
         assign collar_write[ID]=collar_restore || (fire && dp_column==(tap==0 ? 8'd0 : checkpoint_boundary-8'd24)) ||
                                 m_rec || m_bit || m_row0;
         assign collar_data[8*ID+:8]=collar_restore ? collar_parked[8*ID+:8] :

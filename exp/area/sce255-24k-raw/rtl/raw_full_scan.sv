@@ -335,6 +335,27 @@ module sce255_raw_full_scan (
         return dp_row==1 ? 0 : int'(costs[x]);
     endfunction
 
+    // SCE318 Option B: the writer registers a fired group's inputs and returns its tags/live32 at
+    // T+2 (o_s3_tags_valid). Each tag consumer carries its fire gate and non-tag operands in a
+    // two-stage packet and writes at T+2. Every store is read only in later phases (G4_START
+    // copies, later epochs), so no bypass is needed; a packet never spans G4_START (asserted).
+    typedef struct packed {
+        logic fire;                 // any accepted group, checked against o_s3_tags_valid
+        logic g3, live, pix, rec, term;
+        logic [6:0] row;
+        logic wide;
+        logic [1:0] dirs;           // dp_dirs[1:0], collar tap2
+        logic [15:0] ck;            // {dp_value[23][14:0], R}, cap checkpoint record
+    } tag_pkt_t;
+    tag_pkt_t pk1, pk2;
+    wire [191:0] late_tags;
+    wire [31:0] late_live32;
+    wire late_tags_valid;
+    wire [7:0] pk_boundary=pk2.wide ? 8'd120 : 8'd96;
+    wire [6:0] pk_previous_row=pk2.row-1'b1;
+    wire [2:0] pk_band=pk_previous_row[6:4];
+    wire [3:0] pk_depth=pk2.row[3:0];
+
     `include "forward_checkpoint.svh"
 
     // ---------------------------------------------------------------- SCE302 mirror
@@ -521,6 +542,56 @@ module sce255_raw_full_scan (
     end
 
     `include "forward_collar.svh"
+
+    // SCE318 B packet. The bad skip group (registered checkpoint_bad) was refused at T before B;
+    // now it fires and its packet is dropped as the restart cancels the pass at T+1. Any other
+    // pending packet lands even under restart/i_start, as its write landed at T before B.
+    always_ff @(posedge i_clk) begin
+        if (i_rst) begin
+            pk1<='0;
+            pk2<='0;
+        end else begin
+            pk2<=pk1;
+            if (checkpoint_bad && !ck_bad_fused_r) begin
+                pk2.g3<=0; pk2.live<=0; pk2.pix<=0; pk2.rec<=0; pk2.term<=0;
+            end
+            pk1.fire<=map_input_ready;
+            pk1.g3<=checkpoint_full_g3;
+            pk1.live<=mirror_live_g;
+            pk1.pix<=checkpoint_skip_g4 && checkpoint_depth==0 && checkpoint_band<7;
+            pk1.rec<=mirror_rec;
+            pk1.term<=mirror_term;
+            pk1.row<=dp_row;
+            pk1.wide<=checkpoint_wide;
+            pk1.dirs<=dp_dirs[1:0];
+            pk1.ck<={dp_value[23][14:0],dp_dirs[47:46]==2'd2};
+        end
+    end
+`ifdef SCE319_B_SHIM
+    // Sim-only stand-in for writer B on writer A: A's tags are valid at T, delay them to T+2.
+    logic [191:0] shim_tags1, shim_tags2;
+    logic [31:0] shim_live1, shim_live2;
+    always_ff @(posedge i_clk) begin
+        shim_tags1<=checkpoint_tags; shim_tags2<=shim_tags1;
+        shim_live1<=mirror_live32;   shim_live2<=shim_live1;
+    end
+    assign late_tags=shim_tags2;
+    assign late_live32=shim_live2;
+    assign late_tags_valid=pk2.fire;
+`else
+    assign late_tags=checkpoint_tags;
+    assign late_live32=mirror_live32;
+`endif
+`ifndef SYNTHESIS
+    always_ff @(posedge i_clk) if (!i_rst) begin
+        if (state==G4_START && ({pk1.g3,pk1.live,pk1.pix,pk1.rec,pk1.term,pk2.g3,pk2.live,pk2.pix,pk2.rec,pk2.term}!=0))
+            $fatal(1,"SCE319 B tag packet pending at G4_START");
+        if (pk2.fire!==late_tags_valid)
+            $fatal(1,"SCE319 B packet/o_s3_tags_valid disagree fire=%b valid=%b",pk2.fire,late_tags_valid);
+        if ((pk2.rec || pk2.term) && (collar_restore || collar_full))
+            $fatal(1,"SCE319 B collar packet collides with a FULL/restore collar write");
+    end
+`endif
 
     // dp_column is a multiple of 24 whenever dp_valid (asserted below), so lane i reads
     // word dp_word lane i, its neighbours, and the edge lanes of words dp_word-1/+1.
@@ -711,6 +782,11 @@ module sce255_raw_full_scan (
         .i_skip(checkpoint_skip), .i_left_seed(checkpoint_prev_tag95), .i_anchor_x(best_x+mk), .o_bottom_ancestor(map_bottom_primed),
         .o_w_valid(map_w_valid), .o_w_addr(map_w_addr), .o_w_data(map_w_data), .i_w_grant(map_w_grant),
         .o_quiescent(map_idle), .o_busy_next(map_busy_next), .o_table_done(), .o_done_band(), .o_s3_tags(checkpoint_tags),
+`ifndef SCE319_B_SHIM
+        .o_s3_tags_valid(late_tags_valid),
+        .i_s3_word(dp_word),
+`endif
+       
         .o_prev_f96(checkpoint_last_f96), .i_wide_boundary(checkpoint_wide),
         .i_mirror(checkpoint_mirror), .i_mk(mirror_k), .i_mesel(mirror_esel), .i_mseed(mirror_seed),
         .i_mcount(mirror_count), .o_mhist(mirror_hist), .o_live32(mirror_live32), .i_s3_last(merge_last)
@@ -788,12 +864,12 @@ module sce255_raw_full_scan (
     sce255_cap128_cone #(.SHARE_CK(1),.SHARE_COLLAR(1)) cap (
         .i_collar_write(collar_write[0+:203]), .i_collar_data(collar_data[0+:1624]),
         .o_collar_live(collar_live[0+:1624]),
-        .i_frontier_mask(mirror_live_g ? {32'd0,32'hffffffff} : checkpoint_f_write_mask),
-        .i_frontier_data(mirror_live_g ? {32'd0,mirror_live32} : checkpoint_f_write_data),
-        .i_frontier_summary({checkpoint_next_d,6'(int'(checkpoint_tag95)-int'(checkpoint_boundary)+17)}),
+        .i_frontier_mask(pk2.live ? {32'd0,32'hffffffff} : checkpoint_f_write_mask),
+        .i_frontier_data(pk2.live ? {32'd0,late_live32} : checkpoint_f_write_data),
+        .i_frontier_summary({checkpoint_next_d,6'(int'(checkpoint_tag95)-int'(pk_boundary)+17)}),
         .o_frontier_snapshot(checkpoint_frontier_staging),
-        .i_ck_write(checkpoint_full_g3 || mirror_live_g), .i_ck_row(dp_row),
-        .i_ck_data({dp_value[23][14:0],dp_dirs[47:46]==2'd2}), .o_ck_snapshot(checkpoint_staging),
+        .i_ck_write(pk2.g3 || pk2.live), .i_ck_row(pk2.row),
+        .i_ck_data(pk2.ck), .o_ck_snapshot(checkpoint_staging),
         .i_clk(i_clk), .i_rst(i_rst), .i_cancel(1'b0), .i_begin(state==G4_START), .i_rewind(hint_miss),
         .i_width(width), .i_pending(pending), .i_cuts(cuts),
         .i_band_valid(geometry_valid), .i_anchors(g4_anchors),
@@ -916,9 +992,9 @@ module sce255_raw_full_scan (
                     if (int'(i_load_x[7:2])==x/4)
                         pixels[i_load_row[0]][x]<=i_load_data[31-8*(x%4)-:8];
             end
-            if (checkpoint_skip_g4 && checkpoint_depth==0 && checkpoint_band<7) begin
+            if (pk2.pix) begin // SCE318 B: checkpoint_skip_g4 && depth==0 && band<7, at T+2
                 for (int n=0;n<28;n++) begin
-                    if (int'(checkpoint_band)==n/4) begin
+                    if (int'(pk_band)==n/4) begin
                         if (n<21) pixels[0][70+n]<=checkpoint_next_r[8*(n%4)+:8];
                         else pixels[1][77+n-21]<=checkpoint_next_r[8*(n%4)+:8];
                     end
