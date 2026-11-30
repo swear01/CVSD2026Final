@@ -538,67 +538,74 @@ module sce255_compact63_query #(
         return mask;
     endfunction
 
-`ifdef SCE329_FASTMASK
-    // SCE329 (variant, `define SCE329_FASTMASK): query_mask without the col+width adder.
-    // Exhaustively equal to query_mask (65536 col/width pairs). Off by default: at the
-    // partition level a faster left_b cone lets DC upsize the rest (critical range). With col={cq,c3} and
-    // width={wh,wl}, col+width>16p iff cq+wh >= 2p+1-e, e=(c3+wl>=1)+(c3+wl>=9).
-    // rng[p] (p>=1) also needs cq in p-1..p+1, so with cq=p+d the test is
-    // wh >= p+1-d-e: thermometer decodes of wh, no carry chain.
-    function automatic logic [62:0] query_mask_fast(input logic [7:0] col, w);
-        logic [62:0] mask;
-        logic [4:0] cq, wh;
+
+    // SCE329 v11: query mask restricted to the 9 window slots, rel[i]=mask[k_i]
+    // with k_i=2*first+i (i<6) and 48+fw+(i-6). Every mask bit is in the window
+    // (exhaustive), and rng needs cq in p-1..p+1, so with D=wh-cq the page tests
+    // are small thresholds on D (col+w>16p iff D>=2t-1-e for first>=1).
+    function automatic logic [8:0] rel_mask(input logic [7:0] col, w);
+        logic [4:0] cq, wh, first;
         logic [2:0] c3, wl;
         logic [3:0] l;
         logic [1:0] e;
-        logic [23:0] rng;
-        logic [33:0] ge;                // ge[K+2] = wh>=K, K=-2..31
-        logic t;
-        int field, byte_id;
+        int d;
+        logic hi;
+        logic [2:0] rng, tch [0:2];
+        logic [8:0] rel;
+        logic [2:0] bok;
+        logic [4:0] cth [0:2];
+        int fw, b, fld, byid, p;
         cq=col[7:3]; c3=col[2:0]; wh=w[7:3]; wl=w[2:0];
+        first=first_of(col);
+        hi=cq>=5'd2;
         l=4'(c3)+4'(wl);
         e=2'(l!=4'd0)+2'(l>=4'd9);
-        for (int K=-2;K<32;K++) ge[K+2]=K<=0 ? 1'b1 : wh>=5'(K);
-        rng[0]=cq<=5'd1;
-        for (int p=1;p<24;p++) begin
-            rng[p]=1'b0;
-            for (int d=-1;d<=1;d++) begin
-                // K = p+1-d-e, K+2 = p+3-d-e
-                t=e==2'd0 ? ge[p+3-d] : e==2'd1 ? ge[p+2-d] : ge[p+1-d];
-                if (p+d>=0 && p+d<32) rng[p]|=cq==5'(p+d) && t;
+        d=int'(wh)-int'(cq);
+        for (int t=0;t<3;t++)
+            if (hi) rng[t]=d>=2*t-1-int'(e);
+            else rng[t]=t==0 ? 1'b1 : t==1 ? {1'b0,wh}+6'(cq)>=6'd3-6'(e) : cq==5'd1 && {1'b0,wh}>=6'd4-6'(e);
+        for (int i=0;i<6;i++) begin
+            logic wc, kok;
+            int t, h;
+            t=i/2; h=i%2;
+            wc=hi ? d>=t-1+int'(wl<=3'(4*h)) : {1'b0,wh}>=6'(t)+6'(wl<=3'(4*h));
+            kok=6'(first)+6'(t)<=6'd23;
+            rel[i]=kok && rng[t] && wc;
+        end
+        // Field window constants per first (LUT).
+        for (int t=0;t<3;t++) tch[t]='0;
+        bok='0;
+        for (int i=0;i<3;i++) cth[i]='0;
+        for (int f=0;f<32;f++) if (first==5'(f)) begin
+            fw=f==0 ? 0 : (5*(f-1))/8;
+            for (int i=0;i<3;i++) begin
+                b=fw+i;
+                bok[i]=b<15;
+                cth[i]=5'((8*b+5)/5);
+                for (int t=0;t<3;t++) begin
+                    p=f+t;
+                    fld=5*(p-1); byid=fld/8;
+                    tch[t][i]=p>=1 && p<24 && (byid==b || (fld%8>3 && byid+1==b));
+                end
             end
         end
-        mask='0;
-        for (int k=0;k<48;k++) mask[k]=rng[k/2] && {1'b0,w}>9'(4*k);
-        for (int i=0;i<15;i++) begin
-            logic member;
-            member=1'b0;
-            for (int p=1;p<24;p++) begin
-                field=5*(p-1);
-                byte_id=field/8;
-                if (byte_id==i || (field%8>3 && byte_id+1==i)) member|=rng[p];
-            end
-            mask[48+i]=member && {1'b0,w}>9'(8*((8*i+5)/5));
-        end
-        return mask;
+        for (int i=0;i<3;i++)
+            rel[6+i]=bok[i] && |(rng & {tch[2][i],tch[1][i],tch[0][i]}) &&
+                     (wh>cth[i] || (wh==cth[i] && wl!=3'd0));
+        return rel;
     endfunction
-`endif
 
-    // SCE325t form. Start loads the query mask directly into bank lanes
-    // (left_b[r][j] = word j of lane r, k=8j+((r+band)&7)); from the next
-    // cycle each bank requests its lowest pending word. Flight is kept per
-    // bank word. Completion is seen from registered state, then S1 (rank,
+    // SCE325t form (SCE329 v11 lane state). Start loads the window slots of
+    // the query mask into bank lanes (slot k is lane (k%8-band)&7, word k/8);
+    // from the next cycle each bank requests its lowest pending word. Flight
+    // is kept per lane word. Completion is seen from registered state, then S1 (rank,
     // in-byte prefix counts) and S2 (rank-th set bit, page pick, ancestor).
     // Result values equal the single-cycle form; i_rank_base must hold for
     // the life of a query.
     assign o_query_ready=(state==IDLE || (CHAIN && state==OUT && i_result_ready)) &&
                          !i_rst && !i_cancel;
     assign start_query=i_query_valid && o_query_ready;
-`ifdef SCE329_FASTMASK
-    assign start_mask=query_mask_fast(i_query_col,i_width);
-`else
-    assign start_mask=query_mask(i_query_col,i_width);
-`endif
+    assign start_mask='0;           // v11: query_mask is the specification of rel_mask
     assign o_quiescent=state==IDLE;
     assign o_response_band=band;
     assign o_result_valid=state==OUT && !i_rst && !i_cancel;
@@ -618,52 +625,31 @@ module sce255_compact63_query #(
         assign bank_qd[r]=i_q_data[8*lane_bank(r)+:8];
     end
 
-    // SCE329: address of lane r's lowest pending word, from its isolated
-    // lowest bit: j and j-1 are both direct encodings (no decrement).
-    function automatic logic [9:0] req_addr(input logic [2:0] bnd, bm1, input logic [7:0] v, input logic brw, input int r);
-        logic [7:0] oh;
-        logic [2:0] j, jm1;
+    function automatic logic [9:0] word_addr(input logic [2:0] bnd, bm1, j, input logic brw, input int r);
         logic [5:0] up;
-        logic seen;
-        seen=1'b0;
-        for (int i=0;i<8;i++) begin oh[i]=v[i] && !seen; seen|=v[i]; end
-        j=3'd0; jm1=3'd0;
-        for (int i=0;i<8;i++) if (oh[i]) j|=3'(i);
-        for (int i=1;i<8;i++) if (oh[i]) jm1|=3'(i-1);
-        up=!brw ? {bnd,j} : (oh[0] ? {bm1,3'd7} : {bnd,jm1});
+        up=!brw ? {bnd,j} : (j==3'd0 ? {bm1,3'd7} : {bnd,3'(j-3'd1)});
         return {up, r<4 ? 4'hf : 4'h7};
     endfunction
 
-    // Bank-lane rotation of a k-space mask.
-    function automatic logic [7:0] lane_bits(input logic [62:0] m, input logic [2:0] bnd, input int r);
-        logic [2:0] c;
-        logic [7:0] v;
-        c=3'(r)+bnd;
-        for (int j=0;j<8;j++) v[j]=(8*j+int'(c)<63) ? m[8*j+int'(c)] : 1'b0;
-        return v;
-    endfunction
-
-    function automatic logic [2:0] low_j(input logic [7:0] v);
-        logic [2:0] j;
-        j=3'd0;
-        for (int i=7;i>=0;i--) if (v[i]) j=3'(i);
-        return j;
-    endfunction
-
+    // SCE329 v11: every mask bit is one of the 9 window slots, and the 6 page
+    // slots (k<48, j<=5) and 3 field slots (k>=48, j=6/7) are consecutive k, so
+    // each bank lane holds at most one page word and one field word. Lane state:
+    // pending lp/lf, in flight fp/ff, page word pj, field word 6+fj. The page
+    // word has the lower j, so requesting it first keeps lowest-j-first order.
     logic [1:0] rd_age;                 // READ cycles since start, saturating at 3
-    logic [7:0] left_b [0:7];
-    logic [7:0] flight_b [0:7];
+    logic [7:0] lp, lf, fp, ff, fj;
+    logic [2:0] pj [0:7];
     logic [7:0] req_v;
     logic [2:0] req_j [0:7];
     logic [7:0] d_borrow;               // lane (r+band)&7 < band
     logic [2:0] d_band_m1;
     logic [4:0] first_q;
     for (genvar r=0;r<8;r++) begin : G_OUT
-        assign req_v[r]=state==READ && |left_b[r];
-        assign req_j[r]=low_j(left_b[r]);
+        assign req_v[r]=state==READ && (lp[r] || lf[r]);
+        assign req_j[r]=lp[r] ? pj[r] : {2'b11,fj[r]};
         assign o_m_valid[lane_bank(r)]=req_v[r] && !i_cancel && !i_rst;
         // Raw uses o_m_addr only under o_m_valid, so it is not gated.
-        assign o_m_addr[10*lane_bank(r)+:10]=req_addr(band,d_band_m1,left_b[r],d_borrow[r],r);
+        assign o_m_addr[10*lane_bank(r)+:10]=word_addr(band,d_band_m1,req_j[r],d_borrow[r],r);
     end
     for (genvar b=0;b<24;b++) begin : G_IDLE_BANK
         if (!((b>=8 && b<12) || b>=20)) begin : G_Z
@@ -672,28 +658,17 @@ module sce255_compact63_query #(
         end
     end
 
-    // Return match per bank word: word j of lane r is {band,j}-borrow.
-    logic [7:0] ret_b [0:7];
-    logic [7:0] grant_b;
-    always_comb begin : returns
-        logic lowok, up_eq, up_m1;
-        for (int r=0;r<8;r++) begin
-            lowok=bank_qa[r][3:0]==(r<4 ? 4'hf : 4'h7);
-            up_eq=bank_qa[r][9:7]==band;
-            up_m1=bank_qa[r][9:4]=={d_band_m1,3'd7};
-            for (int j=0;j<8;j++)
-                ret_b[r][j]=flight_b[r][j] && bank_qv[r] && lowok &&
-                    (!d_borrow[r] ? up_eq && bank_qa[r][6:4]==3'(j) :
-                     j==0 ? up_m1 : up_eq && bank_qa[r][6:4]==3'(j-1));
-            grant_b[r]=req_v[r] && bank_grant[r] && !i_cancel && !i_rst;
-        end
+    // Return match per lane: the page word or the field word of the query.
+    logic [7:0] pret, fret, grant_b;
+    for (genvar r=0;r<8;r++) begin : G_RET
+        assign pret[r]=fp[r] && bank_qv[r] && bank_qa[r]==word_addr(band,d_band_m1,pj[r],d_borrow[r],r);
+        assign fret[r]=ff[r] && bank_qv[r] && bank_qa[r]==word_addr(band,d_band_m1,{2'b11,fj[r]},d_borrow[r],r);
+        assign grant_b[r]=req_v[r] && bank_grant[r] && !i_cancel && !i_rst;
     end
 
     // Window slots and per-query decode constants (two register steps from
     // column/width/band/rank base; used from the third READ cycle).
     logic [2:0] slot_r [0:8];
-    logic [2:0] slot_j [0:8];
-    logic [8:0] slot_ok;
     logic [3:0] d_sh;
     logic d_p0;
     logic [5:0] a_last;
@@ -741,13 +716,10 @@ module sce255_compact63_query #(
             k=i<6 ? 6'({first,1'b0})+6'(i) : 6'd48+fw+6'(i-6);
             c=k[2:0];
             slot_r[i]<=c-band;
-            slot_j[i]<=k[5:3];
-            slot_ok[i]<=i<6 ? k<6'd48 : k<6'd63;
         end
     end
 
-    // SCE329: slot i is word slot_j of lane slot_r, so its return is ret_b
-    // there. Page bytes are kept; field bytes go straight into fsh, the
+    // SCE329: slot i is the page (i<6) or field word of lane slot_r. Page bytes are kept; field bytes go straight into fsh, the
     // 15-bit field window {k8,k7,k6,5'b0}>>d_sh (OR-accumulated: each byte
     // returns once and starts at 0).
     logic [8:0] slot_ret;
@@ -759,7 +731,7 @@ module sce255_compact63_query #(
         fsh_add='0;
         for (int i=0;i<9;i++) begin
             slot_qd[i]=bank_qd[slot_r[i]];
-            slot_ret[i]=slot_ok[i] && ret_b[slot_r[i]][slot_j[i]];
+            slot_ret[i]=i<6 ? pret[slot_r[i]] : fret[slot_r[i]];
         end
         for (int i=6;i<9;i++) begin
             w=29'(slot_qd[i])<<(5+8*(i-6));
@@ -829,13 +801,15 @@ module sce255_compact63_query #(
         end
     end
 
-    wire left_empty=(left_b[0]|left_b[1]|left_b[2]|left_b[3]|left_b[4]|left_b[5]|left_b[6]|left_b[7])==8'd0;
-    wire flight_empty=(flight_b[0]|flight_b[1]|flight_b[2]|flight_b[3]|flight_b[4]|flight_b[5]|flight_b[6]|flight_b[7])==8'd0;
+    wire left_empty=(lp|lf)==8'd0;
+    wire flight_empty=(fp|ff)==8'd0;
+    logic [8:0] rel_q;
+    assign rel_q=rel_mask(i_query_col,i_width);
     wire done=state==READ && rd_age>=2'd2 && left_empty && flight_empty;
     always_ff @(posedge i_clk) begin
         if (i_rst) begin
             state<=IDLE;
-            for (int r=0;r<8;r++) begin left_b[r]<=0; flight_b[r]<=0; end
+            lp<=0; lf<=0; fp<=0; ff<=0;
             column<=0;
             width<=0;
             band<=0;
@@ -843,14 +817,14 @@ module sce255_compact63_query #(
             rd_age<=0;
             o_ancestor<=0;
         end else begin
-            for (int r=0;r<8;r++) flight_b[r]<=(flight_b[r] & ~ret_b[r]) |
-                (grant_b[r] ? 8'(1)<<req_j[r] : 8'd0);
+            fp<=(fp & ~pret) | (grant_b & lp);
+            ff<=(ff & ~fret) | (grant_b & ~lp & lf);
             for (int i=0;i<6;i++)
                 if (slot_ret[i] && !i_cancel && state==READ) kept[i]<=slot_qd[i];
             if (!i_cancel && state==READ) fsh<=fsh|fsh_add;
             if (state==READ && rd_age!=2'd3) rd_age<=rd_age+2'd1;
             if (i_cancel) begin
-                for (int r=0;r<8;r++) left_b[r]<=0;
+                lp<=0; lf<=0;
                 state<=flight_empty ? IDLE : DRAIN;
             end else if (start_query) begin
                 band<=i_query_band;
@@ -862,9 +836,22 @@ module sce255_compact63_query #(
                 p_q[2]<=first_of(i_query_col)+5'd2;
                 fw_q<=fw_of(first_of(i_query_col));
                 d_band_m1<=i_query_band-3'd1;
-                for (int r=0;r<8;r++) begin
-                    d_borrow[r]<=3'(r)+i_query_band<i_query_band;
-                    left_b[r]<=lane_bits(start_mask,i_query_band,r);
+                for (int r=0;r<8;r++) begin : lanes
+                    logic [4:0] f1, fwi;
+                    logic [2:0] c, po, fo;
+                    logic [5:0] kp, kf;
+                    f1=first_of(i_query_col);
+                    fwi=fw_of(f1);
+                    c=3'(r)+i_query_band;
+                    po=c-{f1[1:0],1'b0};
+                    fo=c-fwi[2:0];
+                    kp={f1,1'b0}+6'(po);
+                    kf=6'd48+6'(fwi)+6'(fo);
+                    d_borrow[r]<=c<i_query_band;
+                    lp[r]<=po<3'd6 && rel_q[po];
+                    pj[r]<=kp[5:3];
+                    lf[r]<=fo<3'd3 && rel_q[6+fo];
+                    fj[r]<=kf[3];
                 end
                 rd_age<=0;
                 for (int i=0;i<6;i++) kept[i]<=0;
@@ -873,8 +860,8 @@ module sce255_compact63_query #(
             end else case (state)
                 IDLE: begin end
                 READ: begin
-                    for (int r=0;r<8;r++)
-                        if (grant_b[r]) left_b[r]<=left_b[r] & ~(8'(1)<<req_j[r]);
+                    lp<=lp & ~grant_b;
+                    lf<=lf & ~(grant_b & ~lp);
                     if (done) state<=DECODE;    // S1 latches this edge
                 end
                 DECODE: begin                   // S2
