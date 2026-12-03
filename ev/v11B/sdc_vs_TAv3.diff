@@ -1,0 +1,4 @@
+3c3
+< set CYCLE 10 ;# Define your own clock period
+---
+> set CYCLE 2.05 ;# Define your own clock period
