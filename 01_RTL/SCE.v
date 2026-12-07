@@ -1,3 +1,6 @@
+`define R371_SRX
+`define R371_SRC
+`define R393_OH
 `define R370_NOICG
 `define CYC_WB16
 `define CYC_PF
@@ -1081,8 +1084,9 @@ module SCE (                // DO NOT modify interface
     end
 
 `ifdef R370_OVG
-    reg  r370_gT, r370_gA, r370_gB, r370_gC, r370_gD, r370_gE;   // SCE370 OVG: ovf_go bank-free sub-terms, registered from next state
-    wire r370_gG = (r370_gT ? r370_gA : r370_gB) || (r370_gC && !wx && r370_gE) || (r370_gD && (wra[2:0] == 3'd7 || (nR[0] && wra[2:0] == 3'd6)));
+    reg  r370_gT, r370_gA, r370_gB, r370_gC, r370_gD, r370_gE;
+    reg  r370_w7, r370_w6;   // SCE370 OVG: ovf_go bank-free sub-terms, registered from next state
+    wire r370_gG = (r370_gT ? r370_gA : r370_gB) || (r370_gC && !wx && r370_gE) || (r370_gD && (r370_w7 || (nR[0] && r370_w6)));   // SCE393 A3: wra compares registered from next state
 `endif
     always @* begin                         // image banks 20..23: backtrace overflow read / orec write / like the other banks
 `ifdef R370_OVG
@@ -1128,7 +1132,7 @@ module SCE (                // DO NOT modify interface
 `ifdef LSK_C6
 `ifdef R370_XPA
             if (i_rst) pa_r[pg] <= 10'd0;   // SCE370 XPA: hold the last real address on no-op cycles (rq_c is declared later)
-            else if (!(btp ? !issue : !(pwr || c6w || c6rd))) pa_r[pg] <= btp ? {bgrp[pg], bqa[pg]} : pwr ? {s3rm[6:2], s3k, wiq[pg]} : {c6a[6:2], 3'd7, c6a[1:0]};
+            else pa_r[pg] <= btp ? (issue ? {bgrp[pg], bqa[pg]} : 10'd0) : pwr ? {s3rm[6:2], s3k, wiq[pg]} : {c6a[6:2], 3'd7, c6a[1:0]};   // SCE393 A1: ungated pa_r (no hold on no-op cycles)
 `else
             pa_r[pg]   <= btp ? {bgrp[pg], bqa[pg]} : pwr ? {s3rm[6:2], s3k, wiq[pg]} : {c6a[6:2], 3'd7, c6a[1:0]};
 `endif
@@ -1571,6 +1575,9 @@ module SCE (                // DO NOT modify interface
     assign hb = {oC[3], oC[2], oC[1], oC[0]};
     assign ckq = {oR[3], oR[2], oR[1], oR[0]};
     reg  [1:0]  oh;
+`ifdef R393_OH
+    wire [3:0] ohqa, ohqb;   // SCE393: one-hot oh, ungated hand flops (copy a: ow, copy b: mixw)
+`endif
     reg  [5:0]  oidx;                       // aligned prv word read this cycle (tsR)
     reg  [5:0]  oidx_n;
     integer x0, x1, x2;
@@ -1581,8 +1588,17 @@ module SCE (                // DO NOT modify interface
             for (x1 = 0; x1 < 6; x1 = x1 + 1) oP[x0] = oP[x0] | ({8{ws[x1]}} & cwr[1 + 4*x1 + x0]);
         end
         for (x0 = 0; x0 < 4; x0 = x0 + 1) begin
+`ifdef R393_OH
+            mb = 8'd0;
+            for (x1 = 0; x1 < 4; x1 = x1 + 1) mb = mb | ({8{ohqa[x1]}} & ((x0 + x1 < 4) ? oC[(x0 + x1) % 4] : oR[(x0 + x1) % 4]));
+`else
             mb = (x0 + oh < 4) ? oC[(x0 + oh) % 4] : oR[(x0 + oh) % 4];
+`endif
             ow[31 - 8*x0 -: 8] = mb;
+`ifdef R393_OH
+            mb = 8'd0;
+            for (x1 = 0; x1 < 4; x1 = x1 + 1) mb = mb | ({8{ohqb[x1]}} & ((x0 + x1 < 4) ? oC[(x0 + x1) % 4] : oR[(x0 + x1) % 4]));
+`endif
             for (x1 = 0; x1 < 4; x1 = x1 + 1)
                 if (x0 >= rem[1:0] && x0 - rem[1:0] == x1) mb = cwr[1 + x1];
             mixw[31 - 8*x0 -: 8] = mb;
@@ -1924,8 +1940,13 @@ module SCE (                // DO NOT modify interface
                 {oR[3], oR[2], oR[1], oR[0]} <= ckw;
         end
         // output gearbox (see output word)
-        if (rq_s) begin oidx <= 6'd0; oh <= 2'd0; end
-        else begin
+        if (rq_s) begin
+            oidx <= 6'd0;
+            oh <= 2'd0;
+            // oC and oR also feed hb and ckq before the first output row.
+            {oC[3], oC[2], oC[1], oC[0]} <= 32'd0;
+            {oR[3], oR[2], oR[1], oR[0]} <= 32'd0;
+        end else begin
             oidx <= oidx_n;
             if (st == S_OUT) begin
                 if (!cur_vld) begin
@@ -2487,13 +2508,25 @@ module SCE (                // DO NOT modify interface
     // rows ahead of its use) and every ring is home (trp 0) whenever gx = 0 (pa, redo, backtrace).
     reg  [2:0]     trp [0:3];
     wire [2:0]     ttg [0:3];
-    wire [3:0]     trq;                     // ring r rotates at the next edge
+    reg  [3:0]     trq;                     // ring r rotates at the next edge (SCE393 R2: registered one cycle early)
+    wire [3:0]     trq_c;                   // the original combinational form (check only)
     wire [7:0]     tw0 [0:4*NL-1];          // W[0] of ring r of plane k at 4k + r
     genvar gk, grr, grc;
     generate for (grr = 0; grr < 4; grr = grr + 1) begin : G_TT
         assign ttg[grr] = 3'd0 - (gx[4:2] + {2'd0, (gx[1:0] > grr)});
-        assign trq[grr] = trp[grr] != ttg[grr];
+        assign trq_c[grr] = trp[grr] != ttg[grr];
         always @(posedge i_clk) trp[grr] <= rq_t ? 3'd0 : trp[grr] + {2'd0, trq[grr]};
+        // next-state: gx_n mirrors the gx writes of the always block (rq_t / pa clear, rotate on rsel[3])
+        wire [2:0] trp_n = trp[grr] + {2'd0, trq[grr]};
+        wire [4:0] gx_n  = (rq_t || pa) ? 5'd0 : (!prep_d && rotR[0] && rsel[3]) ? gx + 5'd1 : gx;
+        wire [2:0] ttg_n = 3'd0 - (gx_n[4:2] + {2'd0, (gx_n[1:0] > grr)});
+        wire       trq_d = (trp_n != ttg_n);
+        wire       trq_z; wire r393_nrt = !rq_t;
+        AND2X1 u393_trq (.A(trq_d), .B(r393_nrt), .Y(trq_z));
+        always @(posedge i_clk) trq[grr] <= trq_z;
+`ifdef R393_CHK
+        always @(posedge i_clk) if (!rq_t && trq[grr] !== trq_c[grr]) $display("R393 TRQ MISMATCH r=%0d t=%0t", grr, $time);
+`endif
     end endgenerate
     generate for (gk = 0; gk < NL; gk = gk + 1) begin : G_PL
         for (grr = 0; grr < 4; grr = grr + 1) begin : r
@@ -3062,7 +3095,7 @@ module SCE (                // DO NOT modify interface
         cs6 <= pp_wrn && (pp_w >= 8'd164) && (pp_w <= 8'd168); // next pass writes back into 164 / 160 (seed)
         c6x <= lkC && dmS;   c6y <= c6x;                      // dummy at s2 / s3 (no pointer write in that cycle)
         c6q1 <= c6rd;   c6q2 <= c6q1;   c6q3 <= c6q2;          // read issued / SRAM / pq / pqr
-        if (bt_done) c6r <= 7'd1; else if (c6rd) c6r <= c6r + 7'd1;
+        if (i_rst) c6r <= 7'd0; else if (bt_done) c6r <= 7'd1; else if (c6rd) c6r <= c6r + 7'd1;
     end
 `ifdef SCE_DBG
     always @(posedge i_clk) if (!rq_c) begin
@@ -3493,6 +3526,28 @@ module SCE (                // DO NOT modify interface
 `else
     wire        h_r4d = !rq_c && (rem_n >= 8'd4);
 `endif
+`ifdef R393_OH
+    reg  [1:0] soh;
+    reg  [3:0] ohd;
+    always @* begin
+        soh = oh;
+        if (rq_s) soh = 2'd0;
+        else if (st == S_OUT) begin
+            if (!cur_vld) begin if (rowin) soh = 2'd0; end
+            else if (rg4) soh = oh;
+            else if (rowin) soh = 2'd0 - rem[1:0];
+        end
+        ohd = 4'b0001 << soh;
+    end
+    genvar go;
+    generate for (go = 0; go < 4; go = go + 1) begin : G393O
+        DFFHQX4 u393_oa (.Q(ohqa[go]), .D(ohd[go]), .CK(i_clk));
+        DFFHQX4 u393_ob (.Q(ohqb[go]), .D(ohd[go]), .CK(i_clk));
+    end endgenerate
+`ifdef SCE_DBG
+    always @(negedge i_clk) if (!rq_c && ^oh !== 1'bx && (ohqa !== (4'b0001 << oh) || ohqb !== (4'b0001 << oh))) $display("R393 OH MISMATCH %b %b %0d @%0t", ohqa, ohqb, oh, $time);
+`endif
+`endif
     wire [3:0]  h_os, h_r4, h_ro, h_hd;
     wire [31:0] h_qn, h_dn;
     genvar gh;
@@ -3658,7 +3713,12 @@ module SCE (                // DO NOT modify interface
 `endif
 `ifdef R370_SN
     // ------------------------------------------------------------------ SCE370: slot-counter lookahead flops, reset folded into D
-    wire [4:0]  r370_tnd = rq_k ? 5'd0 : tN_d;
+    // SCE393 S10r: tN reset zero as hand AND2 (DC cannot fold it into an x/~x consensus; S8b tN[2] X-hang)
+    wire [4:0]  r370_tnd;   wire r393_nrk = !rq_k;
+    genvar g393z;
+    generate for (g393z = 0; g393z < 5; g393z = g393z + 1) begin : G393TZ
+        AND2X1 u393_tz (.A(tN_d[g393z]), .B(r393_nrk), .Y(r370_tnd[g393z]));
+    end endgenerate
 `ifdef R370_SN7
     // SCE371 SN7 (GPT walls7): bit 7 with the slot-end event specialized for each current MSB
     wire [7:0]  r370_snd;
@@ -4112,6 +4172,11 @@ module SCE (                // DO NOT modify interface
         r370_gC <= !r370_nfin6 && r370_nfrd;
         r370_gD <= !r370_nfin6 && !r370_nfrd && r370_nfwr;
         r370_gE <= (r370_nrdk == nR[2:0] - 3'd1);
+`ifdef CYC_A
+        r370_w7 <= ((wfl_q && !wfd_q) ? lastk : wram_q[2:0]) == 3'd7;   r370_w6 <= ((wfl_q && !wfd_q) ? lastk : wram_q[2:0]) == 3'd6;
+`else
+        r370_w7 <= (wfl_q ? lastk : wram_q[2:0]) == 3'd7;   r370_w6 <= (wfl_q ? lastk : wram_q[2:0]) == 3'd6;
+`endif
     end
 `ifdef SCE_DBG
 `ifdef CYC_B
