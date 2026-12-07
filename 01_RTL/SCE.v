@@ -1,3 +1,78 @@
+`define R370_NOICG
+`define CYC_WB16
+`define CYC_PF
+`define CYC_DRN
+`define R370_ICG
+`define R370_WG
+`define R370_SN
+`define R370_RT
+`define R370_XR_A
+`define R370_XR_B
+`define R370_XR_C
+`define R370_YV
+`define R370_DLB
+`define R370_SOD
+`define R370_XRQ
+`define R370_RTQ
+`define R370_K7
+`define R370_BTP
+`define R370_BHQ
+`define R370_PPS
+`define R370_RTP
+`define R370_REM
+`define R370_P0R
+`define R370_I144
+`define R370_IQP
+`define R370_FB_R95
+`define R370_SBM
+`define R370_BSC
+`define R370_FB_DLB
+`define R370_I22W
+`define R370_I22R
+`define R370_BLR
+`define R370_RG4
+`define R370_SN7
+`define R370_LJ6
+`define R371_S2R
+`define R370_SBR
+`define R370_XRS
+`define R370_XK7
+`define R370_XPA
+`define H365_OD
+`define H365_RDY
+`define S3_TLR
+`define S3_TR
+`define S3_TCQ
+`define S3_PSEL
+`ifndef R370_ICG
+`define S3_ICEN
+`endif
+`define R_DP6
+`define R_RING
+`define R_PP
+`define R_SI
+`define R_T
+`define R_DM
+`define R_ODR
+`define R_TH0
+`define SCE353_ICGX
+`define SCE353_TRING
+`define CYC_A
+`define CYC_B
+`define CYC_C
+`define LSK_CUTA
+`define LSK_CUTB
+`define LSK_HL4
+`define LSK_V3
+`define LSK_TQ
+`define LSK_WRP
+`define LSK_C6
+`define M_PQO
+`define M_CP
+`define M_ICEN
+`ifdef S3_TLR
+`undef R_TH0
+`endif
 // Seam Carving Engine, architecture v1 (see final/NOTES.md).
 // Image: 24 banks of 1024x8, column j -> bank j%24, address row*8 + j/24.
 // Back pointers: 5 banks of 1024x8, base-3: 3 cells (trits 0 = up, 1 = left, 2 = right) per 5 bits. Word {m, h} (m = row / 2,
@@ -11,6 +86,10 @@
 // with |R-L| = 0 (U and R both carry |R-L|, so the direction does not depend on it) and the missing |p1 - plast| (cz) is
 // added where row i+1 reads M(i, 0) and in the argmin.
 // Then argmin over the bottom row and a 1-row-per-cycle backtrace into the seam shift register.
+// SCE353 (cTm f35bc839 + separable defines SCE353_PH3B / SCE353_ICG / SCE353_TRING)
+// cR = cTm + pixel shift line (prv -> P1..P7 behind cwr) + paced S_OUT (extra-census)
+// + S_IN chunk-wide writes from cwr (extra-census sin.py)
+// SCE354: + SCE353_ICGX (msave shares mwr[24] ICG) / RDO_THR (no speculation after 2 redos) defines
 module SCE (                // DO NOT modify interface
     input         i_clk,
     input         i_rst,
@@ -46,7 +125,13 @@ module SCE (                // DO NOT modify interface
     endfunction
 
     // ------------------------------------------------------------------ state
+`ifdef S3_TR
+    reg  [3:0]  st_o;   wire [3:0] st;     // S3: st from hand flops (end of module); st_o = the original register, reference only
+`define S3ST st_o
+`else
     reg  [3:0]  st;
+`define S3ST st
+`endif
     reg  [7:0]  nseam;
     reg  [6:0]  ir;
     reg  [2:0]  ic, il;
@@ -54,10 +139,19 @@ module SCE (                // DO NOT modify interface
     reg  [7:0]  w_img;          // width stored in SRAM (still holding the pending seam if rm)
     reg  [PW-1:0] pend;           // seams found but not yet written back (T holds their thresholds)
     reg  [PW-1:0] pins;           // pending seams that existed before the seam being backtraced
+`ifdef R370_PPS
+    reg  [PW-1:0] r370_pins_o;    // SCE370 PPS: control-block reference (SCE_DBG)
+`define R370PINS r370_pins_o
+`else
+`define R370PINS pins
+`endif
     reg         wx;             // write-back pass whose last stored chunk is full (w = 24k): nR = nck(w), no spare read for orec, banks 20..23 free in the chunk lastk write
     reg         wrp;            // this DP pass writes the compacted rows back
     reg  [7:0]  wdp;            // width after removal
     reg  [7:0]  lastj;          // wdp - 1
+`ifdef R370_LJ6
+    reg  [4:0]  r370_ljd6;      // SCE370 LJ6: == lastj / 6
+`endif
     reg  [3:0]  nR, nC;         // chunks to read / to compute
     reg  [2:0]  lastk;
     reg  [4:0]  lastl;
@@ -66,20 +160,47 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) for (lm = 0; lm < 24; lm = lm + 1) begin lm_eq[lm] <= (lm == lastl); lm_gt[lm] <= (lm > lastl); end
     reg  [7:0]  si;             // slot (row being read), 0..128
     reg  [4:0]  t;              // cycle inside the slot
+`ifdef S3_TR
+    reg  [7:0]  orow_o; wire [7:0] orow;   // S3: orow from hand flops; orow_o reference only
+`define S3OR orow_o
+`else
     reg  [7:0]  orow;
+`define S3OR orow
+`endif
     reg         rbusy, rowin, cur_vld;  // S_OUT: read burst / next row's chunk 0 is in prv / a row is in the gearbox
+`ifdef R370_RT
+    reg  [3:0]  rt_o; wire [3:0] rt;   // SCE370: rt from hand flops (rt_o = reference)
+`define R370RT rt_o
+`else
     reg  [3:0]  rt;
+`define R370RT rt
+`endif
+`ifdef R370_REM
+    reg  [7:2]  rem_hi;
+    wire [1:0]  rem_lo;
+    wire [7:0]  rem = {rem_hi, rem_lo};
+`else
     reg  [7:0]  rem;
+`endif
+    reg         rg4;   // == (rem >= 4), registered from rem_n so the S_OUT gearbox / od / oidx selects start at a flop
     reg  [3:0]  dn;             // drain counter for the argmin pipeline
-    localparam  DN = 4'd8;      // last S_DRN cycle: the argmin (bh/bl/bcol) is registered at its end
-    reg  [3:0]  bh;             // backtrace: 12-column half of the current column
-    reg  [11:0] bl;             // one-hot lane inside half bh
+    localparam  DN = 4'd9;      // last S_DRN cycle: the argmin (bq/bl/bcol) is registered at its end
+    reg  [4:0]  bq;             // backtrace: 6-column quarter of the current column
+`ifdef R370_XR_C
+    reg  [5:0]  r370_bl_o;   // SCE370 XR_C reference (SCE_DBG)
+`endif
+    reg  [5:0]  bl;             // one-hot lane inside quarter bq
     reg  [7:0]  bcol;
     reg         iss;            // backtrace: still issuing pointer reads
-    reg  [5:0]  ra;             // next row pair to issue (always in half bh until a decode crosses a half boundary)
-    reg         tv0, tv1, tv2, tv3;  // tags of the four pointer-read stages (address reg / SRAM Q / pqr / pair composite)
-    reg  [5:0]  tp0, tp1, tp2, tp3;  // row pair of each stage
-    reg         tl0, tl1, tl2, tl3;  // lower row (2m) only: re-read after the upper row crossed a half boundary
+    reg  [4:0]  ra;             // next row group (4 rows) to issue
+    reg  [1:0]  ent;            // entry (top row) of the group at ra
+    reg         tv0, tv1, tv2, tv3;  // tags of the four pointer-read stages (address reg / SRAM Q / pqr / composite)
+    reg  [4:0]  tg0, tg1, tg2, tg3;  // row group of each stage
+    reg  [1:0]  te0, te1, te2, te3;  // entry (top row to decode) of each stage
+    reg  [4:0]  qs0, qs1;            // quarter of the read in the SRAM / pin stages
+    reg  [3:0]  ro;                  // one-hot rotation: row j of the word in pqr sits in macro (j + x) % 4
+    reg  [7:0]  ks;                  // one-hot chunk of the word in pqr (overflow bit select)
+    reg         en3, en2, en1;       // rows 3 / 2 / 1 are decoded (entry >= 3 / 2 / 1) for the word in pqr
     reg         rdv_p1, rdv_p2, rdv_d;          // read issued 3 cycles ago (pin flop, SRAM, iqr)
     reg  [2:0]  rdk_p1, rdk_p2, rdk_d;
     reg         frl_q;                  // = rdv_d && rdk_d == lastk && nRC (frl_n), compared one cycle early
@@ -91,46 +212,139 @@ module SCE (                // DO NOT modify interface
     reg         q0v, qav, s1v, s2v, s3v;
     reg  [2:0]  q0k, qak, s1k, s2k, s3k;
     reg  [6:0]  q0row, qarow, s1row, s2row, s3row;
-    reg  [9:0]  pa_r [0:1];     // pointer SRAM pins, all registered, one copy per group of 3 macros
-    reg         pcen_r [0:1], pwen_r [0:1];
+    reg  [6:0]  s3rm;           // s3row - 1 = {group, j}
+    reg  [9:0]  pa_r [0:3];     // pointer SRAM pins, all registered, one per macro
+    reg         pcen_r [0:3], pwen_r [0:3];
     reg  [31:0] pqr;            // pointer Q
-    reg  [31:0] pqo;            // image banks 20..23 Q (overflow bits, see oh1)
-    wire [35:0] pqw;
-    reg  [31:0] pd;             // pointer write data: {group 1, group 0} 16 bits each (low 16 bits of a row half)
-    reg  [31:0] oacc, orec;     // overflow bits (bits 17..16 of each half): [16 grp + 2 k +: 2], of the row being written / of the last finished row
+`ifdef M_PQO
+    wire [31:0] pqo;            // = iqr[191:160]: same D (iq) and CK, the copy was redundant
+`else
+    reg  [31:0] pqo;            // image banks 20..23 Q (overflow bits)
+`endif
+    reg  [31:0] pd;             // pointer write data: one quarter byte per macro
+    reg  [31:0] oacc, orec, oaccm;    // overflow bits of the quarter code: [8 bank + k], of the row being written / of the last finished row
     reg         s3l;            // s3k == lastk, registered off the lastk fanout
     reg  [6:0]  ovrow;          // image row that orec goes to (chunk 7, banks 20..23)
     reg         orv;            // orec waiting for a free cycle of banks 20..23
-    reg  [2:0]  nh0, nh1;  reg hp0, hp1, hp2;  // half / 2 and half parity of the reads in flight (overflow select / group swap)
-    reg  [15:0] oh1;            // one-hot overflow slot {group, k} of the row 2m + 1 half of the word in pqr / pqo
-    reg  [5:0]  tp3p1;          // tp3 + 1
-    reg  [3:0]  o_cen;  reg o_wen;  reg [9:0] o_a, o_a2;   // pins of image banks 20..21 / 22..23
+    reg  [3:0]  o_cen;  reg o_wen;  reg [9:0] oa [0:3];    // pins of image banks 20..23
     reg         ovf_go;         // orec is written this cycle
-    reg  [1:0]  tsv;            // step of row 2m + 2 saved when it crossed a half boundary (pushed with row 2m + 1)
-    reg  [47:0] dirr;           // dir_n registered (s3), 2 bits per lane
+    reg  [1:0]  tsv3, tsv2, tsv1;   // steps of rows 3..1 of the group saved when a decode left the quarter before the group's row 0
+    wire [47:0] dirr;           // dir_n registered (s3), 2 bits per lane (SCE347 fl3: per-lane regs in g_dp)
+`ifdef H365_OD
+`ifdef SCE_DBG
+    reg  [31:0] od;                // reference only (H365)
+`endif
+`else
     reg  [31:0] od;
+`endif
     reg  [31:0] in_d;           // input registered once: the testbench drives on the clock edge
     reg         in_v;
-    reg         ov;
+    wire        ov;
     reg         isw;            // the cycle after a row's last input word (its last chunk is computed)
 
-    wire [7:0]  sq  [0:23];     // stream chunk: the last chunk landed (SRAM read with seams removed, or input words)
-    wire [7:0]  prv [0:191];   // latch file (g_prv): written from cwr in the cycle after the fire
+    wire [7:0]  sq  [0:23];
+    reg  [7:0]  sqr [0:23];     // SCE347 ff4: sq flops (hand-ICG clocked, g_sqc)     // stream chunk: the last chunk landed (SRAM read with seams removed, or input words)
+    wire [7:0]  pl  [0:167];   // cR: pixel shift line P1..P7 (stage m, lane e at 24 (m - 1) + e); P1 <- cwr[1..24] on every fire
+    reg  [29:0] utR;           // cR: one-hot U tap (P3..P7 = fires per row - 1), per 4 lanes: [5 (lane / 4) + m - 3]
+    reg  [2:0]  utx;
+    reg  [5:0]  ws;            // cR: S_OUT one-hot aligned word of the chunk in cwr (oidx % 6)
+    reg  [2:0]  opg;           // cR: S_OUT read pace counter
+    reg  [4:0]  ofd;           // cR: S_OUT delay of the last chunk's own fire (frl)
+    reg  [3:0]  nRm1, nRm2;
+`ifdef R370_RTQ
+    reg         r370_rteq;   // SCE370 RTQ: registered (rt == nRm1)
+`endif
+    wire        o_iss, o_r3s, o_r3;   // cR: S_OUT issues a read at the next edge / read 2 of a row
     reg  [7:0]  lpv, p0r, p1r;  // last lane of the previous chunk, row pixels 0 and 1 (captured with chunk 0)
     reg  [7:0]  cz;             // |p1 - plast| of the last row computed (the |R-L| term column 0 was computed without)
     localparam MW = 15;        // M width (ML / FL / shadow follow it)
     wire [MW-1:0] ML  [0:23];    // M line: entry e (lanes 24e..24e+23) = the e-th most recently written chunk. 15 bits: U is always
                                 // legal and dRL <= 255, so M <= 255 r and every candidate <= 32,640 < 15'h7fff
     reg  [14:0] msave;
-    reg  [TW-1:0] T [0:127];    // per row: base-3 steps of the pending seams (seam k = trit k % 3 of group k / 3: 0 none, 1 col+1, 2 col-1 going down)
+    // left-skip (Fable F3 V2): skip chunks 0..2 (cols 0..71 + dummy chunk 3) in passes whose new seam stays right of column 98
+`ifdef LSK_WRP
+    reg         hw, hwD, skt1, tz0, tz1, dmW;   reg [6:0] dmRq, dmRa, dmRs, dmRw;   wire dmy_n;
+`endif
+    reg         fv, fd;   reg [2:0] fk;   reg [6:0] frw;
+    // SCE347 fl3: elastic DP pipeline. The whole q0..s3 pipeline and the M line advance only on a fire (adv), so 4 chunks are
+    // always in flight and the M-line read of chunk (i, k) is the fixed entry nC - 5. lk passes free-run (as before); tail
+    // free-runs the drain from the last fire of row 127 until pa (S_DRN / argmin timing as before).
+    reg         tail;
+`ifdef RDO_THR
+    reg  [1:0]  rdn;
+`endif
+    reg         lk, lk_n, skt, dmQ, dmA, dmS, dmC, dmM, ckhv, ckgr, ckpe, bcl, ckv, ckc, ckbad, rdo, rdp, hl, hlD, iwen16_r;
+    wire        adv  = fv || lk || tail;
+    wire        push = s3v && adv;           // the s3 chunk leaves into ML at this edge
+`ifdef LSK_C6
+    // SCE345 C6: second left-skip regime at stored widths 164 / 160 (non-write-back passes 25..27, 29..31). A skip row reads
+    // chunks 1..6 (chunk 1 = dummy fire: pixel context of cols 46..48 and the R candidate of col 47 from M(i-1, 48)), 6-cycle slot.
+    // Checkpoint {M(i,47), dir R, overflow bits of chunks 0..1} lives in the pointer macros at {i[6:2], chunk 7, i[1:0]} (unused
+    // when nC <= 7). Seeded by the write-back passes into 164 / 160 (passes 24 / 28): captured at s3 of chunk 1 into ckq, written
+    // in a free pointer cycle (hv6). Skip pass: row i + 1's word is read in row i's dummy s3 cycle (the only free pointer cycle),
+    // row 1's at pa; it lands in ckR three cycles later and the regime-A compare / msave / oacc restore use it unchanged.
+    reg         lkA, lkC, cw6, cs6, c6m, c6pe, hv6, ck6v, c6lost, bqlo6, c6x, c6y, c6q1, c6q2, c6q3;
+    reg  [6:0]  c6r;
+    wire        c6rd, c6w, c6cap;
+    wire [6:0]  c6a;
+`ifdef CYC_C6D
+    reg deep, low71;  // certificate format chosen at the seed edge, fixed until next seed
+    wire [2:0] cutchunk = deep ? 3'd2 : 3'd1;
+    wire [2:0] aftercut = deep ? 3'd3 : 3'd2;
+
+`define DMK(x) ((lkA && (x) == 3'd3) || (lkC && (x) == cutchunk))
+`else
+`define DMK(x) ((lkA && (x) == 3'd3) || (lkC && (x) == 3'd1))
+`endif
+`else
+`define DMK(x) (lk && (x) == 3'd3)
+`endif
+    reg  [4:0]  bqmin;
+`ifdef LSK_TQ
+    reg         bqlo, rdoT, rdoM;
+    reg  [7:0]  lj1;
+`define RDO (rdo | rdoT | rdoM)
+`ifdef S3_TCP
+    wire [7:0]  tcP;   // S3: tc[pins] mirror (hand flops, end of module)
+`define S3TP tcP
+`elsif S3_PSEL
+    wire [7:0]  tcS;   // S3c: tc[pins] as an AND-OR select from the one-hot pins flops (end of module)
+`define S3TP tcS
+`else
+`define S3TP tc[pins]
+`endif
+`else
+`define RDO rdo
+`endif
+    reg  [14:0] mprev, nR95;
+    wire [31:0] ckq; reg [31:0] ckR;
+    reg  [6:0]  ckrw, ckRr;
+    reg  [9:0]  ia16_r;
+    reg  [7:0]  thS [0:NL-1];
+`ifdef R370_XR_A
+    reg  [14:0] r370_sbm_o;   // SCE370 XR_A reference (SCE_DBG)
+`endif
+    reg  [14:0] sbm;  reg [4:0] sbi;  reg [2:0] sbk;  reg [7:0] sbc;  reg [1:0] sbd;
+    wire [31:0] ckw;
+    wire        ckg, ckt, ckmask, lkL, rdg;
+    // SCE339: the T array (128 x base-3 entries, rotated per row) is replaced by the stationary planes G_PL (one per pending slot)
     reg  [7:0]  qcu [0:23];     // qa: R-L, U-L, U-R in ones' complement magnitude (d ^ sign); |d| = q + sign, the signs are
     reg  [7:0]  qdl [0:23];     // carry-ins of the s1 sums (L costs |R-L| + |U-L|, R |R-L| + |U-R|)
     reg  [7:0]  qdr [0:23];
-    reg  [23:0] qcs, qls, qrs;
+    wire [23:0] qcs, qls, qrs;
 
+`ifdef H365_RDY
+    wire        rdy;            // H365: = ~h_rq (the inverted-store flop behind the o_in_ready driver)
+`ifdef SCE_DBG
+    reg         rdy_ref;
+`endif
+`else
     reg         rdy;            // o_in_ready straight from a flop (== st == S_IN, from the shadow's next state)
     assign o_in_ready  = rdy;
+`endif
+`ifndef H365_OD
     assign o_out_data  = od;
+`endif
     assign o_out_valid = ov;
 
     // ------------------------------------------------------------------ slot control
@@ -139,7 +353,12 @@ module SCE (                // DO NOT modify interface
     reg  [9:0]  so;
     reg         se_r;
     wire        dp        = so[S_DP];
+`ifdef R_SI
+    reg         si7;                     // SCE360: == si[7] (si itself only feeds SCE_DBG)
+    wire        last_slot = si7;
+`else
     wire        last_slot = si[7];
+`endif
     // Slot schedule of slot si (nR = stored chunks per row): reads of row si chunks 0..J-1, the write-back of row si-1 (chunks
     // knx..nC-1 from prv, Wn cycles), then reads of chunks J..nR-1; slot_end is the last read (the T rotate is at that edge).
     // Row si is computed as it lands: out chunk c fires (DP + prv load) when stored chunk c+1 is in iqr, i.e. 3 cycles after
@@ -150,11 +369,6 @@ module SCE (                // DO NOT modify interface
     // The per-slot constants are registers: knx (first chunk changed by the seam, from th[0] of row si) is taken in t = 0..1,
     // then three small stages (A, B, C) derive the next slot's schedule, and slot_end copies it into the active set (a_*).
     // slot_end is at t >= 6 and the last C stage is visible at t = 4. Slot 0 gets its constants in S_PRE (no write-back).
-    reg  [3:0]  knx;
-    reg  [4:0]  A_Wn, A_J;   reg A_ls;
-    reg  [4:0]  B_Wn, B_wst, B_wend;   reg B_ls;
-    reg  [4:0]  n_wst, n_wend, n_se;   reg [2:0] n_knx;   reg n_ls;
-    reg  [4:0]  a_wst, a_wend, a_se;   reg [2:0] a_knx;   reg a_ls;
     wire        slot_end  = se_r;
     wire        pre_ph    = so[S_PRE];
     reg         frd, fwr;                    // img_rd / dp_wr, registered ahead
@@ -162,13 +376,26 @@ module SCE (                // DO NOT modify interface
     wire        dp_wr     = fwr;
     wire        img_rd    = frd;
     wire [2:0]  rd_k      = rdA[2:0];
+`ifdef R370_K7
+    reg         r370_k7;   // SCE370 K7: registered (rd_k == 7), loaded with rdA
+`define R370K7 r370_k7
+`else
+`define R370K7 (rd_k == 3'd7)
+`endif
     wire [9:0]  rd_addr   = rdA;
     // Thresholds of the row at T[0] (out[O] = stored[O + #{t_i <= O}], 255 = unused). They are rebuilt from the raw seam
     // columns by inserting the pending seams in the order they were found (each column is in the coordinates it was found in).
     // th is a register loaded at each rotate from the next row's columns tc (one row ahead), sorted one insertion per cycle (hs[j] after
     // seams 0..j, then the last seam); at S_PREP row 0 gets the new seam inserted into the old row-0 thresholds still in th.
     reg  [7:0]  th [0:NL-1];
-    reg  [7:0]  tc [0:NL-1];                // column of pending seam k in row ar + 1 (255 = slot unused)
+`ifdef S3_TCQ
+    reg  [7:0]  tc_o [0:NL-1];   wire [7:0] tc [0:NL-1];   // S3: tc from hand flops; tc_o reference only
+`define S3TC tc_o
+`else
+    reg  [7:0]  tc [0:NL-1];
+`define S3TC tc
+`endif
+                   // column of pending seam k in row ar + 1 (255 = slot unused)
     reg  [7:0]  tanc [0:NL-1];              // column of pending seam k in row 0
     reg  [6:0]  ar;                         // row at T[0]
     reg         a126, a127;                 // registered ar == 126 / 127 (keeps the compare off the tc mux select)
@@ -213,64 +440,253 @@ module SCE (                // DO NOT modify interface
                 else                            tinm[8*i +: 8] = tl[8*(i - 1) +: 8] - 8'd1;
         end
     endfunction
+    // tinm with its masked inputs registered: th and pmk hold through BT, so tlr / tlmr (sampled every cycle) equal pmk ? th : 255 (and - 1) at pa
+`ifdef S3_TLR
+`ifndef S3_TLRM
+`define S3_TLMW
+`endif
+`endif
+`ifdef S3_TLMW
+    reg  [8*NL-1:0] tlr;  wire [8*NL-1:0] tlmr;   // S3: tlmr = tlr - 1 per lane, combinational (parallel to tinr's tlr <= bcol compare)
+    genvar tlg;
+    generate for (tlg = 0; tlg < NL; tlg = tlg + 1) begin : G_TLM assign tlmr[8*tlg +: 8] = tlr[8*tlg +: 8] - 8'd1; end endgenerate
+    integer tli;
+    always @(posedge i_clk) for (tli = 0; tli < NL; tli = tli + 1) tlr[8*tli +: 8] <= pmk[tli] ? th[tli] : 8'd255;
+`else
+    reg  [8*NL-1:0] tlr, tlmr;
+    integer tli;
+    always @(posedge i_clk) for (tli = 0; tli < NL; tli = tli + 1) begin
+        tlr[8*tli +: 8]  <= pmk[tli] ? th[tli] : 8'd255;
+        tlmr[8*tli +: 8] <= (pmk[tli] ? th[tli] : 8'd255) - 8'd1;
+    end
+`endif
+    function [8*NL-1:0] tinr;
+        input [8*NL-1:0] tl; input [8*NL-1:0] tm; input [7:0] c; input [NL-1:0] mg;
+        reg [NL-1:0] tle; integer i;
+        begin
+            for (i = 0; i < NL; i = i + 1) tle[i] = (tl[8*i +: 8] <= c);
+            for (i = 0; i < NL; i = i + 1)
+                if (mg[i])                      tinr[8*i +: 8] = 8'd255;
+                else if (tle[i])                tinr[8*i +: 8] = tl[8*i +: 8];
+                else if (i == 0 || tle[i - 1])  tinr[8*i +: 8] = c;
+                else                            tinr[8*i +: 8] = tm[8*(i - 1) +: 8];
+        end
+    endfunction
+`ifdef R_TH0
     wire [8*NL-1:0] th0 = tinm(thv, bcol, pmk, pmg);
+`else
+    wire [8*NL-1:0] th0 = tinr(tlr, tlmr, bcol, pmg);
+`endif
+    reg  [8*NL-1:0] thl;                    // th as pa loads it (row 0 of the next pass); DP t0 reads it before th holds it
+    integer thj;
+    always @* for (thj = 0; thj < NL; thj = thj + 1) thl[8*thj +: 8] = (thj < pend) ? th0[8*thj +: 8] : 8'd255;
+    // div24(thl[7:0]) without the tinm compare: th0[0] = pmg[0] ? 255 : min(pmk[0] ? th[0] : 255, bcol), div24 is monotonic
+    wire [3:0] kxt = div24(th[0]), kxb = div24(bcol);
+    wire [3:0] knx0 = (pend == 0 || pmg[0]) ? 4'd7 : (pmk[0] && kxt < kxb) ? kxt : kxb;
 
-    reg  [23:0] cpA, cpB;                    // cpR = cpA | cpB & ivR: i_in_valid is registered alone (ivR), off the 1.0 ns input-delay path
+`ifdef M_CP
+    reg  [7:0]  cpAg, cpBg;
+    wire [23:0] cpA, cpB;
+    genvar m8ci;
+    generate for (m8ci = 0; m8ci < 24; m8ci = m8ci + 1) begin : G_CP assign cpA[m8ci] = cpAg[m8ci / 3]; assign cpB[m8ci] = cpBg[m8ci / 3]; end endgenerate
+`else
+    reg  [23:0] cpA, cpB;
+`endif
+    //                 // cpR = cpA | cpB & ivR: i_in_valid is registered alone (ivR), off the 1.0 ns input-delay path
     reg         ivR;
     wire [23:0] cpR = cpA | (cpB & {24{ivR}});                         // prv load per 8 bytes (j / 8): a chunk fires (fk == j / 24)
-    reg  [15:0] tupR, rotR;                  // T push of two rows / rotate (not tup), per 8 rows
+`ifdef M_T
+`ifndef NT
+`define NT 4
+`endif
+    reg  [`NT-1:0] tupG, rotG, rpG;   // `NT copies of the identical tupR / rotR / rot_pre bits (16 / 16 / 8 before)
+    wire [15:0] tupR, rotR;
+    genvar m8ti;
+    generate for (m8ti = 0; m8ti < 16; m8ti = m8ti + 1) begin : G_T assign tupR[m8ti] = tupG[m8ti * `NT / 16]; assign rotR[m8ti] = rotG[m8ti * `NT / 16]; end endgenerate
+`else
+    reg  [15:0] tupR, rotR;
+`endif
+    //                // T push of two rows / rotate (not tup), per 8 rows
 
     // S_PREP constants, precomputed during S_BT from the values w_img / pend take at bt_done (stable for >= 127 cycles before it)
+`ifdef R_PP   // SCE360: the second-stage copies are wires (inputs only change at bt_done / the redo edge)
+    reg  [7:0]  pp_wn0, pp_wl0, pp_ll;   reg [3:0] pp_nR0, pp_nC, pp_lk;   reg pp_x0;
+    wire [7:0]  pp_wn = pp_wn0, pp_wl = pp_wl0;   wire [3:0] pp_nR = pp_nR0;   wire pp_x = pp_x0;
+`else
     reg  [7:0]  pp_wn0, pp_wn, pp_wl0, pp_wl, pp_ll;   reg [3:0] pp_nR0, pp_nR, pp_nC, pp_lk;   reg pp_x0, pp_x;
+`endif
     wire [7:0]  pp_w   = wrp ? wdp : w_img;
     wire [PW-1:0] pp_pe = (wrp ? {PW{1'b0}} : pend) + 1'b1;
     wire        pp_wrn  = (pp_pe == NL) && ({2'd0, p} + 8'd1 != nseam);   // the next pass writes back
     always @(posedge i_clk) begin
         pp_wn0 <= pp_w - pp_pe;   pp_nR0 <= pp_wrn ? nck(pp_w) : nck(pp_w + 8'd4);   pp_x0 <= pp_wrn && (nck(pp_w) != nck(pp_w + 8'd4));   // one read more when the last chunk uses lanes 20..23: that read frees banks 20..23 for orec
-        pp_wn  <= pp_wn0;   pp_wl0 <= pp_wn0 - 8'd1;   pp_nC <= nck(pp_wn0);   pp_nR <= pp_nR0;   pp_x <= pp_x0;
-        pp_wl  <= pp_wl0;   pp_lk  <= div24(pp_wl0);
+        pp_wl0 <= pp_wn0 - 8'd1;   pp_nC <= nck(pp_wn0);   pp_lk  <= div24(pp_wl0);
+`ifndef R_PP
+        pp_wn  <= pp_wn0;   pp_nR <= pp_nR0;   pp_x <= pp_x0;   pp_wl  <= pp_wl0;
+`endif
         pp_ll  <= pp_wl - {pp_lk, 4'd0} - {1'b0, pp_lk, 3'd0};
     end
 
     // ------------------------------------------------------------------ image SRAM
     wire [191:0] iq;
-    reg  [191:0] idat_c, wdat;              // icen/iwen/ia are flops, D is idat_c (its sources in_dd / finD / wpR lag one cycle so it matches
+`ifdef R370_GARB
+    wire [191:0] r370_iqg;   wire [31:0] r370_pqg;   // sim only: Q randomized after an original CEN=1 edge
+`endif
+    reg  [191:0] idat_c;
+    reg  [7:0]   cwr [0:25];                // q0: cw registered (lane lastl + 2 of the last chunk replaced by pixel 0: R wraps); write-back data              // icen/iwen/ia are flops, D is idat_c (its sources in_dd / finD / wpR lag one cycle so it matches
                                             // the registered controls); Q is registered into iqr: 2 cycles more read latency
     reg  [23:0]  icen_c;
     reg          iwen_c;
     reg  [9:0]   ia_c;
     reg  [191:0] iqr;
+`ifdef R371_SRC
+    reg rq_c;
+`endif
+`ifdef R370_IQP
+    wire iq164_q, iq166_q;
+`ifdef R370_GARB
+    wire [1:0] iq_pins_d = {r370_iqg[166], r370_iqg[164]};
+`else
+    wire [1:0] iq_pins_d = {iq[166], iq[164]};
+`endif
+    // Same unreset sample edge. The existing DC *u365_fq dont_touch pins the raw captures.
+    DFFHQX4 u_iq164_u365_fq (.Q(iq164_q), .D(iq_pins_d[0]), .CK(i_clk));
+    DFFHQX4 u_iq166_u365_fq (.Q(iq166_q), .D(iq_pins_d[1]), .CK(i_clk));
+    wire [31:0] iq_high = {iqr[191:167], iq166_q, iqr[165], iq164_q, iqr[163:160]};
+`endif
     reg          k7p2d;                 // k7p2 one cycle on: lanes 20..23 of the last chunk lie beyond the stored row (banks 20..23 may be writing orec), zero in iqm
+`ifdef M_PQO
+`ifdef R370_IQP
+    assign pqo = iq_high;
+`else
+    assign pqo = iqr[191:160];
+`endif
+`endif
+`ifdef CYC_A
+    // SCE342 (a): pass 16 (stored 176 -> 172) pairs each row's chunk-7 write (4 bytes) with the next row's chunk-7 read: the
+    // bytes are held in hb and written to banks 12..15 of {row, 7} (the 176 read only uses banks 0..7). Row 127 writes banks
+    // 12..15 directly. Every later read of the 172 format (w_img == 172) takes lanes 0..3 of chunk 7 from banks 12..15.
+    reg          pm, f7, kd, wfd_q, dfr1, dfr2, hv, prw, rlw_r, rm7, rm7d;
+    reg  [6:0]   hrow;
+    wire [31:0] hb;
+    wire         prq, rlw;
+`ifdef R370_IQP
+    wire [191:0] iqm = {k7p2d ? 32'd0 : iq_high, iqr[159:32], rm7d ? iqr[127:96] : iqr[31:0]};
+`else
+    wire [191:0] iqm = {k7p2d ? 32'd0 : iqr[191:160], iqr[159:32], rm7d ? iqr[127:96] : iqr[31:0]};
+`endif
+`else
+`ifdef R370_IQP
+    wire [191:0] iqm = {k7p2d ? 32'd0 : iq_high, iqr[159:0]};
+`else
     wire [191:0] iqm = {k7p2d ? 32'd0 : iqr[191:160], iqr[159:0]};
+`endif
+`endif
     reg  [31:0]  in_dd;
     reg  [5:0]   finD;
     reg  [2:0]   wk_d;
+`ifdef M_ICEN
+    reg  [5:0]   icenG;                  // [0..4]: banks 4g..4g+3; [5]: banks 20..23 (o_cen)
+    wire [23:0]  icen;
+    genvar m8ni;
+`ifndef S3_ICEN
+    generate for (m8ni = 0; m8ni < 24; m8ni = m8ni + 1) begin : G_ICEN assign icen[m8ni] = icenG[m8ni / 4]; end endgenerate
+`endif
+`else
     reg  [23:0]  icen;
-    reg          ovw_r;  reg [31:0] od_r;   // orec being written this cycle (banks 20..23) / its data
-    wire [191:0] idw = {ovw_r ? od_r : idat_c[191:160], idat_c[159:0]};
+`endif
+`ifdef R370_ICG
+    wire [23:0]  r370_ick;   wire [3:0] r370_pck;   wire [6:0] r370_cen;   // SCE370 gated SRAM clocks / static CEN
+`endif
+`ifdef R370_I144
+    // Keep the original register names for the neighboring data bits.
+`ifdef R370_GARB
+    wire [191:0] img_capture = r370_iqg;
+`else
+    wire [191:0] img_capture = iq;
+`endif
+    wire img144_q;
+    DFFHQX4 u_iqr144_u365_fq (.Q(img144_q), .D(img_capture[144]), .CK(i_clk));
+    always @* iqr[144] = img144_q;
+
+`endif
+    reg          ovw_r;  reg [31:0] od_r;
+`ifdef R370_I22W
+    // SCE371 I22W (GPT img22w): only real writes consume D; input chunk 7 skips banks 20..23, a DP write to a reserved chunk
+    // leaves them to the overflow record
+    wire         r370_tres = (wra[2:0] == 3'd7) || (nR[0] && wra[2:0] == 3'd6);
+    reg          r370_tpxr;   reg [31:0] r370_tovr;   reg [3:0] r370_ovc;   wire [31:0] r370_tacd;   // payload: pre-encoded overflow bits
+    wire [31:0]  r370_td = r370_tovr | ({32{r370_tpxr}} & idat_c[191:160]);
+`define R370I22D r370_td
+`else
+`define R370I22D (ovw_r ? od_r : idat_c[191:160])
+`endif   // orec being written this cycle (banks 20..23) / its data
+`ifdef CYC_A
+`ifdef R371_SRD
+    // SCE371 SRD (GPT sramrest d12): the three exclusive sources selected on the command edge, AND-OR of the live data
+    reg r371_i12r, r371_i12p;
+    always @(posedge i_clk) begin r371_i12r <= !prq && rlw; r371_i12p <= !prq && !rlw; end
+    wire [31:0]  i12 = ({32{prw}} & hb) | ({32{r371_i12r}} & {cwr[4], cwr[3], cwr[2], cwr[1]}) | ({32{r371_i12p}} & idat_c[127:96]);
+`ifdef SCE_DBG
+    wire [31:0]  r371_i12o = prw ? hb : rlw_r ? {cwr[4], cwr[3], cwr[2], cwr[1]} : idat_c[127:96];
+`endif
+`else
+    wire [31:0]  i12 = prw ? hb : rlw_r ? {cwr[4], cwr[3], cwr[2], cwr[1]} : idat_c[127:96];   // banks 12..15: paired / relocated tail write
+`endif
+
+    reg          cktr;  reg [31:0] ckqo;
+`ifdef R371_SRD
+    // SCE371 SRD (GPT sramrest d16): saved ckq pre-masked, live ckq / pixel enables registered with the command
+    reg r371_ckl;  reg [31:0] r371_cks;
+    always @(posedge i_clk) begin cktr <= ckt; ckqo <= ckq; r371_ckl <= ckg && !ckt; r371_cks <= {32{ckt}} & ckq; end
+    wire [31:0]  r371_i16 = r371_cks | ({32{r371_ckl}} & ckq) | ({32{!ckgr}} & idat_c[159:128]);
+    wire [191:0] idw = {`R370I22D, r371_i16, i12, idat_c[95:0]};
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (^{cktr, ckgr} !== 1'bx && {r371_i16, i12} !== {cktr ? ckqo : ckgr ? ckq : idat_c[159:128], r371_i12o})
+        $display("R371 MISMATCH srd i16 %h i12 %h @%0t", r371_i16, i12, $time);
+`endif
+`else
+    wire [191:0] idw = {`R370I22D, cktr ? ckqo : ckgr ? ckq : idat_c[159:128], i12, idat_c[95:0]};
+    always @(posedge i_clk) begin cktr <= ckt; ckqo <= ckq; end
+`endif
+
+`elsif LSK_CUTA
+    reg          cktr;  reg [31:0] ckqo;     // cut (a): a lent tail write carries ckq as it was when ckrw was latched (ckqo = ckq one cycle late)
+    wire [191:0] idw = {`R370I22D, cktr ? ckqo : ckgr ? ckq : idat_c[159:128], idat_c[127:0]};
+    always @(posedge i_clk) begin cktr <= ckt; ckqo <= ckq; end
+`else
+    wire [191:0] idw = {`R370I22D, ckgr ? ckq : idat_c[159:128], idat_c[127:0]};
+`endif
+`ifdef M_IA
+    reg          iwen_s; reg [9:0] ia_s;     // one copy for banks 0..19 (was 4)
+    wire         iwen [0:4]; wire [9:0] ia [0:5];
+    reg          iwen4_r; reg [9:0] ia4_r, ia5_r;
+    assign iwen[0] = iwen_s; assign iwen[1] = iwen_s; assign iwen[2] = iwen_s; assign iwen[3] = iwen_s; assign iwen[4] = iwen4_r;
+    assign ia[0] = ia_s; assign ia[1] = ia_s; assign ia[2] = ia_s; assign ia[3] = ia_s; assign ia[4] = ia4_r; assign ia[5] = ia5_r;
+`else
     reg          iwen [0:4];             // shared pins replicated per group of 6 macros (post-APR wire load); [4] = banks 20..23
-    reg  [9:0]   ia   [0:5];
+    reg  [9:0]   ia   [0:7];
+`endif
     integer a0, a1, b0, ig;
 
-    reg  [47:0]  wpR;                       // write-back chunk k (from prv), per 4 lanes: [6k + lane / 4]
     reg  [6:0]   finR;                      // st == S_IN: [0..5] idat lanes / 4, [6] icen / iwen / ia
-    always @* begin                         // write-back data: chunk wk of row si-1 (prv)
-        wdat = 192'd0;
-        for (a0 = 0; a0 < 8; a0 = a0 + 1)
-            for (a1 = 0; a1 < 24; a1 = a1 + 1)
-                wdat[8*a1 +: 8] = wdat[8*a1 +: 8] | ({8{wpR[6*a0 + a1/4]}} & prv[24*a0 + a1]);
+`ifdef R370_I22W
+    wire         r370_tpx = (finR[6] || so[S_TAIL]) ? (fv && fk != 3'd7) : (!img_rd && dp_wr && !r370_tres);
+    always @(posedge i_clk) begin
+        r370_tpxr <= r370_tpx;
+        r370_tovr <= ({32{!r370_tpx && orv}} & orec) | ({32{!r370_tpx && !orv}} & r370_tacd);
     end
-
+`endif
     always @* begin
         icen_c = {24{1'b1}};
         iwen_c = 1'b1;
         ia_c   = rd_addr;
         for (b0 = 0; b0 < 24; b0 = b0 + 1)
-            idat_c[8*b0 +: 8] = finD[b0 / 4] ? in_dd[31 - 8*(b0 % 4) -: 8] : wdat[8*b0 +: 8];
-        if (finR[6]) begin
+            idat_c[8*b0 +: 8] = cwr[b0 + 1];
+        if (finR[6] || so[S_TAIL]) begin   // S_IN (row 127's last chunk fires in S_TAIL): the fired chunk goes to its banks from cwr
             iwen_c = 1'b0;
-            ia_c   = {ir, ic};
-            for (b0 = 0; b0 < 24; b0 = b0 + 1) icen_c[b0] = !(in_v && (b0 / 4 == il));
+            ia_c   = {frw, fk};
+            for (b0 = 0; b0 < 24; b0 = b0 + 1) icen_c[b0] = !(fv && (b0 < 20 || fk != 3'd7));   // chunk 7: banks 20..23 hold orec
         end else if (img_rd) begin
             icen_c = 24'd0;
         end else if (dp_wr) begin
@@ -281,90 +697,201 @@ module SCE (                // DO NOT modify interface
     end
 
     always @(posedge i_clk) begin
+`ifdef M_ICEN
+`ifdef CYC_A
+        icenG <= {o_cen[0], (icen_c[16] || ckmask || rlw) && !(ckg || ckt), icen_c[12], icen_c[8] || rlw, icen_c[4] || rlw, icen_c[0] || rlw};
+`else
+        icenG <= {o_cen[0], (icen_c[16] || ckmask) && !(ckg || ckt), icen_c[12], icen_c[8], icen_c[4], icen_c[0]};
+`endif
+`else
         icen <= {o_cen, icen_c[19:0]};
+`endif
+`ifdef M_IA
+        iwen_s <= iwen_c; ia_s <= ia_c;
+        iwen4_r <= o_wen; ia4_r <= o_a; ia5_r <= o_a2;
+`else
         for (ig = 0; ig < 4; ig = ig + 1) begin iwen[ig] <= iwen_c; ia[ig] <= ia_c; end
-        iwen[4] <= o_wen; ia[4] <= o_a; ia[5] <= o_a2;
-        in_dd <= in_d;   finD <= finR[5:0];
-        ovw_r <= ovf_go;   if (ovf_go) od_r <= orec;      // orec write: D of banks 20..23 in the cycle its registered pins act
-        iqr  <= iq;   k7p2d <= k7p2;   // raw capture (the mask sits after the flop, off the SRAM Q path)
+`ifdef CYC_A
+        if (prq) begin iwen[2] <= 1'b0; ia[2] <= {hrow, 3'd7}; end   // banks 12..15 write the held tail while 0..11 / 16..23 read
+`endif
+        iwen[4] <= o_wen; for (ig = 0; ig < 4; ig = ig + 1) ia[4 + ig] <= oa[ig];
+        if (img_rd && `DMK(rd_k)) ia[0] <= {ia_c[9:3], 3'd0};   // (C6: dummy chunk 1)   // left-skip: banks 0..5 read pixel 0 (p0r) with chunk 3
+`endif
+        ia16_r <= (ckg || ckt) ? {ckrw, 3'd7} : ia_c;   iwen16_r <= (ckg || ckt) ? 1'b0 : iwen_c;   ckgr <= ckg || ckt;   // banks 16..19: checkpoint write
+`ifdef R_ODR
+        ovw_r <= ovf_go;   od_r <= orv ? orec : oaccm;   // SCE360: read only under ovw_r
+`else
+        ovw_r <= ovf_go;   if (ovf_go) od_r <= orv ? orec : oaccm;
+`endif
+             // orec write (or the finishing row's, bypassed in its orl cycle): D of banks 20..23 in the cycle its registered pins act
+`ifdef R370_I144
+        iqr[191:145] <= img_capture[191:145];
+        iqr[143:0]   <= img_capture[143:0];
+`else
+`ifdef R370_GARB
+        iqr  <= r370_iqg;
+`else
+        iqr  <= iq;
+`endif
+`endif
+          k7p2d <= k7p2;   // raw capture (the mask sits after the flop, off the SRAM Q path)
     end
 
+`ifdef R371_SRA
+    // SCE371 SRA (GPT sramrest cmd): WG pins = the original A / WEN flops with the CEN_orig mask; the mask moves to the D side.
+    // Pin groups (A source x CEN group): 0..3 | 4..5 | 6..7 | 8..11 | 12..15 | 16..19 | 20 | 21 | 22 | 23.
+`ifndef CYC_A
+    R371_SRA_needs_CYC_A u_err ();
+`endif
+`ifdef M_IA
+    R371_SRA_needs_no_M_IA u_err ();
+`endif
+    wire [5:0]  r371_off = {o_cen[0], (icen_c[16] || ckmask || rlw) && !(ckg || ckt), icen_c[12], icen_c[8] || rlw, icen_c[4] || rlw, icen_c[0] || rlw};
+    wire [9:0]  r371_a0  = (img_rd && `DMK(rd_k)) ? {ia_c[9:3], 3'd0} : ia_c;
+    wire [9:0]  r371_a2  = prq ? {hrow, 3'd7} : ia_c;
+    wire        r371_w2  = prq ? 1'b0 : iwen_c;
+    wire [9:0]  r371_a16 = (ckg || ckt) ? {ckrw, 3'd7} : ia_c;
+    wire        r371_w16 = (ckg || ckt) ? 1'b0 : iwen_c;
+`ifdef R371_SRC
+    wire        r371_ini = rq_c;
+`else
+    wire        r371_ini = 1'b0;
+`endif
+    reg  [9:0]  r371_pa [0:9];  reg [9:0] r371_pw;
+    always @(posedge i_clk) begin
+        r371_pa[0] <= r371_a0  & {10{!r371_off[0]}};  r371_pw[0] <= iwen_c   | r371_off[0] | r371_ini;
+        r371_pa[1] <= r371_a0  & {10{!r371_off[1]}};  r371_pw[1] <= iwen_c   | r371_off[1] | r371_ini;
+        r371_pa[2] <= ia_c     & {10{!r371_off[1]}};  r371_pw[2] <= iwen_c   | r371_off[1] | r371_ini;
+        r371_pa[3] <= ia_c     & {10{!r371_off[2]}};  r371_pw[3] <= iwen_c   | r371_off[2] | r371_ini;
+        r371_pa[4] <= r371_a2  & {10{!r371_off[3]}};  r371_pw[4] <= r371_w2  | r371_off[3] | r371_ini;
+        r371_pa[5] <= r371_a16 & {10{!r371_off[4]}};  r371_pw[5] <= r371_w16 | r371_off[4] | r371_ini;
+        for (ig = 0; ig < 4; ig = ig + 1) begin r371_pa[6 + ig] <= oa[ig] & {10{!r371_off[5]}};  r371_pw[6 + ig] <= o_wen | r371_off[5] | r371_ini; end
+    end
+`define R371GI(x) (((x) < 4) ? 0 : ((x) < 6) ? 1 : ((x) < 8) ? 2 : ((x) < 12) ? 3 : ((x) < 16) ? 4 : ((x) < 20) ? 5 : (x) - 14)
+`endif
     genvar g;
     generate
         for (g = 0; g < 24; g = g + 1) begin : G_IMG
-            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), .CLK(i_clk), .CEN(icen[g]), .WEN(iwen[(g >= 20) ? 4 : g / 6]), .A(ia[(g >= 22) ? 5 : (g >= 20) ? 4 : g / 6]), .D(idw[8*g +: 8]));
+`ifdef R371_SRX
+`ifndef R370_WG
+            R371_SR_needs_R370_WG u_err ();
+`endif
+            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), .CLK(i_clk),
+`ifdef R371_SRC
+                .CEN(1'b0),
+`else
+                .CEN(r370_cen[g / 4]),
+`endif
+`ifdef R371_SRA
+                .WEN(r371_pw[`R371GI(g)]), .A(r371_pa[`R371GI(g)]),
+`else
+                .WEN(((g >= 16 && g < 20) ? iwen16_r : iwen[(g >= 20) ? 4 : g / 6]) | icenG[g / 4] | r370_cen[g / 4]),
+                .A(((g >= 16 && g < 20) ? ia16_r : ia[(g >= 20) ? g - 16 : g / 6]) & {10{!icenG[g / 4]}}),
+`endif
+                .D(idw[8*g +: 8]));
+`else
+            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), `ifdef R370_WG .CLK(i_clk), .CEN(r370_cen[g / 4]), `elsif R370_LECVIEW .CLK(i_clk), .CEN(icenG[g / 4]), `elsif R370_ICG .CLK(r370_ick[g]), .CEN(r370_cen[g / 4]), `else .CLK(i_clk), .CEN(icen[g]), `endif `ifdef R370_WG .WEN(((g >= 16 && g < 20) ? iwen16_r : iwen[(g >= 20) ? 4 : g / 6]) | icenG[g / 4]), `else .WEN((g >= 16 && g < 20) ? iwen16_r : iwen[(g >= 20) ? 4 : g / 6]), `endif `ifdef R370_XR_B .A(((g >= 16 && g < 20) ? ia16_r : ia[(g >= 20) ? g - 16 : g / 6]) & {10{!icenG[g / 4]}}), `else .A((g >= 16 && g < 20) ? ia16_r : ia[(g >= 20) ? g - 16 : g / 6]), `endif .D(idw[8*g +: 8]));
+`endif
         end
     endgenerate
 
     // ------------------------------------------------------------------ back-pointer SRAM
-    // Checkerboard layout. Pair m = rows 2m + 1 (odd) and 2m + 2 (even), m = 0..62; row 127 is not stored (its step rides with
-    // the argmin and is applied in S_DRN, so the backtrace starts at row 126). Half h (12 columns) of row r lives in pointer group
-    // (r + h) % 2 (group 0 = macros 0..1, group 1 = macros 2..3) at address {m, h}: both groups are read with the same address and
-    // return row 2m + 2 (group h % 2) and row 2m + 1 (the other group) of half h. Each 18-bit half is 16 bits in its group plus
-    // 2 bits (17..16) in image banks 20..21 (group 0) / 22..23 (group 1) at {row, 7} (columns 188..191, never pixels; chunk-7 reads
-    // zero them in iqr), slot k = h / 2: the row's 16 overflow slots collect in oacc and go out (orec, to row ovrow) in a cycle
-    // where banks 20..23 are free: a read of the last chunk (nR = nck(w + 4), so its lanes 20..23 are beyond the stored row), a
-    // chunk-7 write-back (which leaves banks 20..23 alone) or any cycle that does not use them. Banks 22..23 have their own
-    // address pins (o_a2) because the backtrace reads the overflow bits of two different rows. The pins are flops
-    // (pa_r/pcen_r/pwen_r/pd) and Q goes straight into pqr; pqw (swapped by the half parity so that bits 17..0 are row 2m + 1 and
-    // 35..18 row 2m + 2) is decoded into the registered pair composite cL1..cXR. The backtrace issues one pair per cycle with
-    // the half assumed unchanged (bh) and decodes row 2m + 2, then row 2m + 1, in one cycle. A decode that crosses a half boundary flushes the three reads in
-    // flight: an upper-row crossing re-reads the same pair at the new half for row 2m + 1 only (tl), a lower-row crossing
-    // reads the next pair at the new half.
-    // Packing: adjacent pointers never cross (no lane pair 2j, 2j + 1 with R then L), so each lane pair is one of 8 codes (3 bits):
-    // a row half (12 lanes) is 18 bits.
-    // Write side (self-timed, one write per s3 chunk): dir_n -> dirr (s3) -> pk (packed, {half 1, half 0} of the chunk). Row r,
-    // chunk k: half 0 goes to group r % 2 at {m, k, 0} and half 1 to the other group at {m, k, 1} in the same cycle (m = r[6:1] for
-    // odd r, r[6:1] - 1 for even r), so the group data is swapped by r[0].
+    // Quarter-checkerboard layout (r24-06). Row r = 4g + j + 1 (r = 1..126; row 127 is not stored, its step rides with the argmin
+    // and is applied in S_DRN), quarter q = column / 6 = {k, i} (k = chunk, i = q % 4). The byte of (r, q) (three lane-pair codes
+    // = 9 bits: 8 in the macro, bit 8 = overflow) sits in macro M = (r + q) % 4 at address {g, q}; its overflow bit in image bank
+    // 20 + M at {g, j, 7}, bit k. One read at {g, q} on all four macros returns the four rows of group g, rotated by
+    // rho = (q + 1) % 4 (row j in macro (j + rho) % 4). Rows 127 / 128 do not exist: macros / banks that would hold group 31
+    // rows j >= 2 read group 30 instead (gfx), the data is masked by the entry anyway.
+    // Write: all four macros take one quarter of the row each per s3 chunk: macro pg writes quarter wi = (pg - 1 - j) % 4.
+    // Backtrace: one group (4 rows) per read, 4 stages (pins / SRAM Q / pqr + composite / decode). The composite stage resolves
+    // the chain of the four rows for each of the 6 start lanes; decode picks the lane (bl) and steps. A pointer that leaves the
+    // quarter (row 3..1: re-read the same group at the neighbour quarter with the entry below the exit row; row 0: read the next
+    // group) flushes the reads in flight.
     wire [31:0] pq;
-    // Pair composite, registered per lane p of the half at the unpack stage (the pair's mode tl2/tp2 is known there):
-    // cL1/cR1 = row 2m + 2 steps left/right from p; cL0/cR0 = row 2m + 1 steps left/right from the lane row 2m + 2 lands on;
-    // cXH = row 2m + 2 leaves the half; cXL/cXR = either row leaves the half to the left/right. The decode cycle is then
-    // one 12-input AND-OR per flag against the one-hot bl.
-    reg  [11:0] cL1, cR1, cL0, cR0, cXH, cXL, cXR;
-    reg         tz3;                    // tp3 == 0
-    reg  [5:0]  tp3m1, tp3m2;           // tp3 - 1, tp3 - 2
-    integer r0, pg;
-    reg  [23:0] rL, rR;                 // raw trits of pqr: lanes 0..11 row 2m + 1, 12..23 row 2m + 2
-    reg  [11:0] nL1, nR1, nL0, nR0, nXH, nXL, nXR;
-    reg         uL, uR, xh, lo2, l0, rfx;
-    integer     ru;
+    reg  [5:0]  cS3L, cS3R, cS2L, cS2R, cS1L, cS1R;
+`ifdef R370_I22R
+    reg          r370_r1f4;   wire r370_sfx4, r370_sfx5, r370_r1f5;   // SCE371 I22R (GPT img22w read side)
+`endif   // row 3 / 2 / 1 steps from start lane p
+    reg  [5:0]  cXinL, cXinR, cX0L, cX0R;               // a pointer of rows 3..1 / of row 0 leaves the quarter to the left / right
+    reg  [1:0]  cTe [0:5];              // entry of the re-read after an exit of rows 3..1
+    reg  [5:0]  cB0 [0:5];              // GPT31-2: lane after row 0 from start lane p (landing map, formed at the composite edge)
+    reg  [5:0]  cS0L, cS0R;             // row 0 steps left / right from start lane p
+    reg         tz3, tg3is1;
+    reg         tvx;                 // lat-5: extra stage between the per-row lane decode (rLj/rRj) and the chain
+    reg  [4:0]  tgx;
+    reg  [1:0]  tex;
+    reg  [5:0]  qLj [0:3], qRj [0:3];
+    reg  [4:0]  tg3m1, tg3m2;
+    integer pg, pe;
 
     wire        bt     = so[S_BT];
     wire        dec    = bt && tv3;
-    wire        up     = !tl3;                                     // row 2m + 2 decoded this cycle
-    wire        lft1   = (bl & cL1) != 12'd0;
-    wire        rgt1   = (bl & cR1) != 12'd0;
-    wire        xh1    = (bl & cXH) != 12'd0;
-    wire        lft0   = (bl & cL0) != 12'd0;
-    wire        rgt0   = (bl & cR0) != 12'd0;
-    wire        xL     = (bl & cXL) != 12'd0;
-    wire        xR     = (bl & cXR) != 12'd0;
-    wire        lo     = !xh1;                                     // row 2m + 1 decoded this cycle
-    wire        dm2    = lft1 && lft0, dp2 = rgt1 && rgt0;
-    wire        dm1    = (lft1 && !rgt0) || (lft0 && !rgt1), dp1 = (rgt1 && !lft0) || (rgt0 && !lft1);
-    wire [11:0] bl_n   = dm2 ? {bl[1:0], bl[11:2]} : dp2 ? {bl[9:0], bl[11:10]} :
-                         dm1 ? {bl[0], bl[11:1]}   : dp1 ? {bl[10:0], bl[11]}   : bl;
-    wire        bt_done = dec && tz3 && lo;                        // pair 0, row 1 decoded: bcol = column of row 0
-    wire        flush  = dec && (xh1 || (!tz3 && (xL || xR)));
-    wire [3:0]  nh     = xL ? bh - 4'd1 : xR ? bh + 4'd1 : bh;
-    wire        issue  = bt && (flush || iss);
-    wire [5:0]  pair_i = flush ? (xh1 ? tp3 : tp3m1) : ra;
-    wire [5:0]  ra_i   = flush ? (xh1 ? tp3m1 : tp3m2) : ra - 6'd1;          // pair_i - 1
-    wire        iss_i  = flush ? (xh1 ? !tz3 : tp3 != 6'd1) : ra != 6'd0;    // pair_i != 0
-    wire        lo_i   = flush && xh1;
-    wire [3:0]  half_i = flush ? nh : bh;
-    wire [7:0]  bcm1 = bcol - 8'd1, bcm2 = bcol - 8'd2, bcp1 = bcol + 8'd1, bcp2 = bcol + 8'd2;
-    wire [7:0]  ncol = dm2 ? bcm2 : dp2 ? bcp2 : dm1 ? bcm1 : dp1 ? bcp1 : bcol;
+    wire        inL    = |(bl & cXinL), inR = |(bl & cXinR);     // rows 3..1 leave the quarter
+    wire        z0L    = |(bl & cX0L),  z0R = |(bl & cX0R);      // row 0 leaves it
+    wire        xin    = inL | inR;
+    wire        sIL    = dec & inL, sIR = dec & inR;
+    wire        sZL    = dec & z0L & !tz3, sZR = dec & z0R & !tz3;
+    wire        sI     = sIL | sIR, sZ = sZL | sZR;
+    wire        flush  = sI | sZ;
+    wire        bt_done = dec & tz3 & !xin;
+`ifdef CYC_B
+    // SCE342 (b): the last three S_DRN cycles (dn 6..8) issue groups 31..29 at the quarter bq held from dn 5 (the running
+    // argmin's row-126 quarter then). At the DN edge a final bq equal to it keeps the three reads (BT starts at g28), else they are killed.
+    reg         pfe;                                   // prefetch armed at the dn 5 edge
+    wire        pfw    = so[S_DRN] && pfe && (dn >= 4'd7);
+    wire        issue  = (bt & (flush | iss)) | pfw;
+    wire        btp    = bt | pfw;                     // pointer / bank 20..23 pins in backtrace mode
+    // hit resolved one cycle late (timing: the DN compare is a flop): BT0 of a miss restarts at g31 entry 1 through ra/ent
+    // overrides in the non-redirect branch and kills the three prefetched tags at its edge
+    reg         pfh_r, pf1;                            // DN edge: final bq == prefetched quarter / first BT cycle after a prefetch
+    wire        pmiss  = pf1 && !pfh_r;
+    wire [4:0]  rae    = pmiss ? 5'd31 : ra;
+    wire [1:0]  ente   = pmiss ? 2'd1  : ent;
+`else
+    wire        issue  = bt & (flush | iss);
+`endif
+`ifdef CYC_B
+    wire [4:0]  grp_i  = sI ? tg3 : sZ ? tg3m1 : rae;
+    wire [4:0]  ra_i   = sI ? tg3m1 : sZ ? tg3m2 : rae - 5'd1;
+    wire        iss_i  = sI ? !tz3 : sZ ? !tg3is1 : rae != 5'd0;
+`else
+    wire [4:0]  grp_i  = sI ? tg3 : sZ ? tg3m1 : ra;
+    wire [4:0]  ra_i   = sI ? tg3m1 : sZ ? tg3m2 : ra - 5'd1;
+    wire        iss_i  = sI ? !tz3 : sZ ? !tg3is1 : ra != 5'd0;
+`endif
+    reg  [1:0]  ten;
+`ifdef CYC_B
+    wire [1:0]  te_i   = sI ? ten : sZ ? 2'd3 : ente;
+`else
+    wire [1:0]  te_i   = sI ? ten : sZ ? 2'd3 : ent;
+`endif
+    wire [4:0]  bqm1   = bq - 5'd1, bqp1 = bq + 5'd1;
+    wire [4:0]  q_i    = (sIL | sZL) ? bqm1 : (sIR | sZR) ? bqp1 : bq;
+    reg         pn1;                      // p + 1 == nseam (p is stable during S_BT): the pass after this backtrace is the output pass
+    always @(posedge i_clk) pn1 <= ({2'd0, p + 6'd1} == nseam);
+    reg         pa;                       // S_PREP's datapath work: the cycle after bt_done (DP t0, or S_PREP before the output pass)
+    always @(posedge i_clk) if (pa && th0 != tinm(thv, bcol, pmk, pmg)) $display("TINR HAZARD @%0t", $time);
+`ifdef R_TH0
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (pa && th0 != tinr(tlr, tlmr, bcol, pmg)) $display("TH0 MISMATCH @%0t", $time);
+`endif
+`endif
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (pa && knx0 != div24(thl[7:0])) $display("KNX0 HAZARD %0d vs %0d @%0t", knx0, div24(thl[7:0]), $time);
+`endif
+    wire       ld0 = (bt_done && !pn1) || rdg;     // DP t0 follows: load slot 0's vectors at t0 (P >> 1)
+    // s0n: a non-write-back DP pass starts at slot 1 (row 0 never fires and writes nothing back; row 1 reads M as 0 and its U from
+    // a stale prv, which loses every tie to U anyway). The missing slot-0 rotate is replayed at pa + 2 (xr).
+    wire       skp = !pn1 && !pp_wrn;
 
-    function [1:0] pdec;                    // lane ps (0: even, 1: odd) of a lane-pair code (3 d0 + d1; 7 = R R, R L cannot occur)
+    // Lossless recoding of stored lane pairs. R,L aliases R,R as in the original format.
+    function [1:0] pdec;
         input [2:0] c; input ps;
-        if (c == 3'd7) pdec = 2'd2;
-        else           pdec = ps ? c % 3'd3 : c / 3'd3;
+        pdec = ps ? {~(c[0] | (c[2] & ~c[1])), (~c[1] & c[0])} : {(~c[1] & ~c[0]), ~((~c[1] & ~c[0]) | ~c[2])};
     endfunction
     function [2:0] penc;
-        input [1:0] d0, d1; reg [3:0] v;
-        begin v = 4'd3 * {2'd0, d0} + {2'd0, d1}; penc = (v == 4'd8) ? 3'd7 : v[2:0]; end
+        input [1:0] d0, d1;
+        penc = {d0[0] | (d0[1] & ~d1[1] & ~d1[0]), (~d0[1] & ~d1[0]), (~d0[1] & ~d1[1])};
     endfunction
     function [1:0] trit;                    // trit ps (0..2) of a 5-bit base-3 group v = d0 + 3 d1 + 9 d2
         input [4:0] v; input [1:0] ps;
@@ -374,84 +901,292 @@ module SCE (                // DO NOT modify interface
             default: trit = v / 5'd9;
         endcase
     endfunction
-    // group g of address {m, h} holds half h of row 2m + 2 if g == h % 2, else of row 2m + 1; its overflow bits sit in image
-    // banks 20..21 (g = 0) / 22..23 (g = 1) at slot k = h / 2 of the row's {r, 7} word
-    reg  [1:0]  ov1, ov2;                   // overflow bits of the row 2m + 1 / row 2m + 2 half
-    integer     os;
+    function [4:0] gfx; input [4:0] gg; input [1:0] jm; gfx = (gg == 5'd31 && jm[1]) ? 5'd30 : gg; endfunction
+
+    // per macro / bank mi: group field, quarter field and held row of the backtrace read (candidates from flops, late selects last)
+    reg  [4:0]  bgrp [0:3];
+    reg  [4:0]  bqa  [0:3];
+    reg  [1:0]  bjr  [0:3];
+    reg  [1:0]  jn, jl, jr;
+    integer     mi;
     always @* begin
-        ov1 = 2'd0; ov2 = 2'd0;
-        for (os = 0; os < 16; os = os + 1) begin
-            ov1 = ov1 | ({2{oh1[os]}}      & pqo[2*os +: 2]);
-            ov2 = ov2 | ({2{oh1[os ^ 8]}}  & pqo[2*os +: 2]);
+        for (mi = 0; mi < 4; mi = mi + 1) begin
+            jn = mi - 1 - bq[1:0]; jl = jn + 2'd1; jr = jn - 2'd1;
+            if (sIL)      begin bgrp[mi] = gfx(tg3, jl); bqa[mi] = bqm1; bjr[mi] = jl; end
+            else if (sIR) begin bgrp[mi] = gfx(tg3, jr); bqa[mi] = bqp1; bjr[mi] = jr; end
+            else if (sZL) begin bgrp[mi] = tg3m1;        bqa[mi] = bqm1; bjr[mi] = jl; end
+            else if (sZR) begin bgrp[mi] = tg3m1;        bqa[mi] = bqp1; bjr[mi] = jr; end
+`ifdef CYC_B
+            else          begin bgrp[mi] = gfx(rae, jn); bqa[mi] = bq;   bjr[mi] = jn; end
+`else
+            else          begin bgrp[mi] = gfx(ra, jn);  bqa[mi] = bq;   bjr[mi] = jn; end
+`endif
         end
     end
-    assign pqw = hp2 ? {ov2, pqr[31:16], ov1, pqr[15:0]} : {ov2, pqr[15:0], ov1, pqr[31:16]};
-    always @* begin                         // unpack: pqr -> pair composite for the word's mode (tl2, tp2)
-        for (ru = 0; ru < 24; ru = ru + 1) begin
-            rL[ru] = (pdec(pqw[18*(ru / 12) + 3*((ru % 12) / 2) +: 3], ru % 2) == 2'd1);
-            rR[ru] = (pdec(pqw[18*(ru / 12) + 3*((ru % 12) / 2) +: 3], ru % 2) == 2'd2);
+
+    // stage 3: composite of the word in pqr (rows rotated back by ro, overflow bit by ks), registered for the decode cycle
+    reg  [5:0]  rLj [0:3], rRj [0:3];
+    reg  [7:0]  by;
+    reg  [3:0]  ovb;
+    reg         ovj;
+    reg  [2:0]  cd;
+    reg  [5:0]  P2, P1, P0;
+    reg  [5:0]  nP0 [0:5], nB0 [0:5];
+    reg  [5:0]  nS3L, nS3R, nS2L, nS2R, nS1L, nS1R, nS0L, nS0R, nXinL, nXinR, nX0L, nX0R;
+    reg  [1:0]  nTe [0:5];
+    reg         cx3, cx2;
+`ifdef R371_S2R
+    reg r371_s2a, r371_s2o, r371_s2v, r371_s3a, r371_s3o, r371_s3v;
+    reg r371_s2aq, r371_s2oq, r371_s2vq, r371_s3aq, r371_s3oq, r371_s3vq;
+`endif
+    wire [3:0]  enj = {en3, en2, en1, 1'b1};
+    integer     cb, cj, cx, cl, cp;
+    always @* begin
+        for (cb = 0; cb < 4; cb = cb + 1) ovb[cb] = |(ks & pqo[8*cb +: 8]);
+        for (cj = 0; cj < 4; cj = cj + 1) begin
+            by = 8'd0; ovj = 1'b0;
+            for (cx = 0; cx < 4; cx = cx + 1) begin
+                by  = by  | ({8{ro[cx]}} & pqr[8*((cj + cx) % 4) +: 8]);
+                ovj = ovj | (ro[cx] & ovb[(cj + cx) % 4]);
+            end
+`ifdef R371_S2R
+            if (cj == 2) begin r371_s2a = en2 && !by[6]; r371_s2o = en2 && !by[6] && by[7]; r371_s2v = ovj; end
+            if (cj == 3) begin r371_s3a = !en3 || (by[6] && by[7]); r371_s3o = !by[6] && !by[7]; r371_s3v = ovj; end
+`endif
+            for (cl = 0; cl < 6; cl = cl + 1) begin
+                cd = (cl < 2) ? by[2:0] : (cl < 4) ? by[5:3] : {ovj, by[7:6]};
+                rLj[cj][cl] = enj[cj] && pdec(cd, cl % 2) == 2'd1;
+                rRj[cj][cl] = enj[cj] && pdec(cd, cl % 2) == 2'd2;
+            end
         end
-        for (ru = 0; ru < 12; ru = ru + 1) begin
-            uL  = !tl2 && rL[12 + ru];
-            uR  = !tl2 && rR[12 + ru];
-            xh  = (ru == 0 && uL) || (ru == 11 && uR);
-            lo2 = !xh;
-            l0  = lo2 && (uL ? (ru > 0  ? rL[(ru + 11) % 12] : 1'b0) : uR ? (ru < 11 ? rL[(ru + 1) % 12] : 1'b0) : rL[ru]);
-            rfx = lo2 && (uL ? (ru > 0  ? rR[(ru + 11) % 12] : 1'b0) : uR ? (ru < 11 ? rR[(ru + 1) % 12] : 1'b0) : rR[ru]);
-            nL1[ru] = uL; nR1[ru] = uR; nL0[ru] = l0; nR0[ru] = rfx; nXH[ru] = xh;
-            // landing lane = ru - uL + uR; row 2m + 1 leaves the half from landing lane 0 (left) or 11 (right)
-            nXL[ru] = (ru == 0 && uL) || (l0  && ((ru == 0 && !uL && !uR) || (ru == 1 && uL)));
-            nXR[ru] = (ru == 11 && uR) || (rfx && ((ru == 11 && !uL && !uR) || (ru == 10 && uR)));
+    end
+    always @* begin
+        for (cp = 0; cp < 6; cp = cp + 1) begin
+`ifdef CYC_C   // SCE342 (c): 4-stage backtrace (xm-cyc-gpt bt4): the composite takes the lane decode directly, no tvx stage
+            P2 = 6'd0; P2[cp] = !rLj[3][cp] && !rRj[3][cp];
+            if (cp > 0) P2[cp - 1] = rLj[3][cp];
+            if (cp < 5) P2[cp + 1] = rRj[3][cp];
+            P1 = (P2 & ~rLj[2] & ~rRj[2]) | ((P2 & rLj[2]) >> 1) | ((P2 & rRj[2]) << 1);
+            P0 = (P1 & ~rLj[1] & ~rRj[1]) | ((P1 & rLj[1]) >> 1) | ((P1 & rRj[1]) << 1);
+            cx3 = (cp == 0 && rLj[3][0]) || (cp == 5 && rRj[3][5]);
+            cx2 = (P2[0] && rLj[2][0]) || (P2[5] && rRj[2][5]);
+            nXinL[cp] = (cp == 0 && rLj[3][0]) || (P2[0] && rLj[2][0]) || (P1[0] && rLj[1][0]);
+            nXinR[cp] = (cp == 5 && rRj[3][5]) || (P2[5] && rRj[2][5]) || (P1[5] && rRj[1][5]);
+            nX0L[cp]  = P0[0] && rLj[0][0];
+            nX0R[cp]  = P0[5] && rRj[0][5];
+            nS3L[cp]  = rLj[3][cp];            nS3R[cp] = rRj[3][cp];
+            nS2L[cp]  = |(P2 & rLj[2]);        nS2R[cp] = |(P2 & rRj[2]);
+            nS1L[cp]  = |(P1 & rLj[1]);        nS1R[cp] = |(P1 & rRj[1]);
+            nTe[cp]   = cx3 ? 2'd2 : cx2 ? 2'd1 : 2'd0;
+            nP0[cp]   = P0;
+            nB0[cp]   = (P0 & ~rLj[0] & ~rRj[0]) | ((P0 & rLj[0]) >> 1) | ((P0 & rRj[0]) << 1);
+            nS0L[cp]  = |(P0 & rLj[0]);        nS0R[cp] = |(P0 & rRj[0]);
+`else
+            P2 = 6'd0; P2[cp] = !qLj[3][cp] && !qRj[3][cp];
+            if (cp > 0) P2[cp - 1] = qLj[3][cp];
+            if (cp < 5) P2[cp + 1] = qRj[3][cp];
+            P1 = (P2 & ~qLj[2] & ~qRj[2]) | ((P2 & qLj[2]) >> 1) | ((P2 & qRj[2]) << 1);
+            P0 = (P1 & ~qLj[1] & ~qRj[1]) | ((P1 & qLj[1]) >> 1) | ((P1 & qRj[1]) << 1);
+            cx3 = (cp == 0 && qLj[3][0]) || (cp == 5 && qRj[3][5]);
+            cx2 = (P2[0] && qLj[2][0]) || (P2[5] && qRj[2][5]);
+            nXinL[cp] = (cp == 0 && qLj[3][0]) || (P2[0] && qLj[2][0]) || (P1[0] && qLj[1][0]);
+            nXinR[cp] = (cp == 5 && qRj[3][5]) || (P2[5] && qRj[2][5]) || (P1[5] && qRj[1][5]);
+            nX0L[cp]  = P0[0] && qLj[0][0];
+            nX0R[cp]  = P0[5] && qRj[0][5];
+            nS3L[cp]  = qLj[3][cp];            nS3R[cp] = qRj[3][cp];
+            nS2L[cp]  = |(P2 & qLj[2]);        nS2R[cp] = |(P2 & qRj[2]);
+            nS1L[cp]  = |(P1 & qLj[1]);        nS1R[cp] = |(P1 & qRj[1]);
+            nTe[cp]   = cx3 ? 2'd2 : cx2 ? 2'd1 : 2'd0;
+            nP0[cp]   = P0;
+            nB0[cp]   = (P0 & ~qLj[0] & ~qRj[0]) | ((P0 & qLj[0]) >> 1) | ((P0 & qRj[0]) << 1);
+            nS0L[cp]  = |(P0 & qLj[0]);        nS0R[cp] = |(P0 & qRj[0]);
+`endif
         end
     end
     always @(posedge i_clk) begin
-        cL1 <= nL1; cR1 <= nR1; cL0 <= nL0; cR0 <= nR0; cXH <= nXH; cXL <= nXL; cXR <= nXR;
-        tz3 <= tp2 == 6'd0; tp3m1 <= tp2 - 6'd1; tp3m2 <= tp2 - 6'd2; tp3p1 <= tp2 + 6'd1;
-        nh0 <= half_i[3:1]; nh1 <= nh0; hp0 <= half_i[0]; hp1 <= hp0; hp2 <= hp1;
-        for (os = 0; os < 16; os = os + 1) oh1[os] <= (os == {!hp1, nh1});   // row 2m + 1 sits in group !(h % 2)
+        for (cp = 0; cp < 6; cp = cp + 1) begin cB0[cp] <= nB0[cp]; cTe[cp] <= nTe[cp]; end
+`ifdef R370_I22R
+        cS3L <= nS3L; cS3R <= nS3R; cS2L <= nS2L; cS2R <= nS2R; cS1L <= nS1L; cS1R <= {r370_sfx5, nS1R[4:0]};
+`else
+        cS3L <= nS3L; cS3R <= nS3R; cS2L <= nS2L; cS2R <= nS2R; cS1L <= nS1L; cS1R <= nS1R;
+`endif
+        cXinL <= nXinL; cXinR <= nXinR; cX0L <= nX0L; cX0R <= nX0R;
+        cS0L <= nS0L; cS0R <= nS0R;
+        for (pe = 0; pe < 4; pe = pe + 1) begin qLj[pe] <= rLj[pe]; qRj[pe] <= rRj[pe]; end
+`ifdef CYC_C
+        tz3 <= tg2 == 5'd0; tg3is1 <= tg2 == 5'd1; tg3m1 <= tg2 - 5'd1; tg3m2 <= tg2 - 5'd2;
+`else
+        tz3 <= tgx == 5'd0; tg3is1 <= tgx == 5'd1; tg3m1 <= tgx - 5'd1; tg3m2 <= tgx - 5'd2;
+`endif
+        for (pe = 0; pe < 4; pe = pe + 1) begin ro[pe] <= (qs1[1:0] == pe[1:0] - 2'd1); end
+        for (pe = 0; pe < 8; pe = pe + 1) begin ks[pe] <= (qs1[4:2] == pe); end
+        en3 <= te1 == 2'd3; en2 <= te1[1]; en1 <= te1 != 2'd0;
     end
+    always @* begin ten = 2'd0; for (cp = 0; cp < 6; cp = cp + 1) ten = ten | ({2{bl[cp]}} & cTe[cp]); end
 
-    reg  [35:0] pk;                         // dirr packed: 12 lane-pair codes
-    always @* for (r0 = 0; r0 < 12; r0 = r0 + 1) pk[3*r0 +: 3] = penc(dirr[4*r0 +: 2], dirr[4*r0 + 2 +: 2]);
-    wire        pwr    = s3v && (s3row != 7'd127);                 // pointer write (row 127 is not stored)
+    // decode cycle
+    reg  [5:0]  bl0;
+    always @* begin bl0 = 6'd0; for (cp = 0; cp < 6; cp = cp + 1) bl0 = bl0 | ({6{bl[cp]}} & cB0[cp]); end
+    wire        s0L   = |(bl & cS0L), s0R = |(bl & cS0R);
+    wire        xL    = inL | z0L, xR = inR | z0R;
+    wire [5:0]  bl_n  = bl0 | {xL, 4'd0, xR};
+    wire [4:0]  bq_n  = xL ? bqm1 : xR ? bqp1 : bq;
+    wire [7:0]  cq0   = {1'b0, bq, 2'b00} + {2'b00, bq, 1'b0};
+    // bcol_n per lane: bl0 is OR-linear in m (AND / shift), so bcol_n = OR over lanes bl[cp] & (the lane's bl0 sum) -- the
+    // lane candidates come from registers only (cB0 / bq); bl then drives a 6-way select instead of m -> bl0 -> select
+    reg  [7:0]  bcol_n, bcc;
+    reg  [5:0]  b0c;
+    integer     ck;
+    always @* begin
+        bcol_n = ({8{xL}} & (cq0 - 8'd1)) | ({8{xR}} & (cq0 + 8'd6));
+        for (cp = 0; cp < 6; cp = cp + 1) begin
+            b0c = cB0[cp];
+            bcc = 8'd0;
+            for (ck = 0; ck < 6; ck = ck + 1) bcc = bcc | ({8{b0c[ck]}} & (cq0 + ck));
+            bcol_n = bcol_n | ({8{bl[cp]}} & bcc);
+        end
+    end
+`ifdef R371_S2R
+    always @(posedge i_clk) begin
+        r371_s2aq <= r371_s2a; r371_s2oq <= r371_s2o; r371_s2vq <= r371_s2v;
+        r371_s3aq <= r371_s3a; r371_s3oq <= r371_s3o; r371_s3vq <= r371_s3v;
+    end
+    wire        r371_r2f5 = (cS3L[5] & qRj[2][4]) | ((r371_s3aq | (r371_s3vq & r371_s3oq)) & (r371_s2oq | (~r371_s2vq & r371_s2aq)));
+    wire [1:0]  stp3 = {|(bl & cS3R), |(bl & cS3L)}, stp2 = {|(bl & {r371_r2f5, cS2R[4:0]}), |(bl & cS2L)};
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (cS2R[5] !== 1'bx && r371_r2f5 !== cS2R[5]) $display("R371 MISMATCH s2r %b/%b @%0t", r371_r2f5, cS2R[5], $time);
+`endif
+`else
+    wire [1:0]  stp3 = {|(bl & cS3R), |(bl & cS3L)}, stp2 = {|(bl & cS2R), |(bl & cS2L)};
+`endif
+`ifdef R370_I22R
+    wire [1:0]  stp1 = {|(bl & {r370_r1f5, cS1R[4:0]}), |(bl & cS1L)}, stp0 = {s0R, s0L};   // SCE371 I22R
+`else
+    wire [1:0]  stp1 = {|(bl & cS1R), |(bl & cS1L)}, stp0 = {s0R, s0L};
+`endif
+
+    // write side (self-timed, one write per s3 chunk): dir_n -> dirr (s3) -> pk (12 lane-pair codes of the chunk, 9 bits per quarter)
+    reg  [35:0] pk;
+    always @* for (pe = 0; pe < 12; pe = pe + 1) pk[3*pe +: 3] = penc(dirr[4*pe +: 2], dirr[4*pe + 2 +: 2]);
+    wire        pwr    = push && (s3row != 7'd127);                // pointer write (row 127 is not stored), once per chunk (adv)
     wire        orl    = pwr && s3l;                    // the row's last write: its overflow bits are complete
-    reg  [31:0] oaccm;
-    always @* begin oaccm = oacc; oaccm[2*s3k +: 2] = s3row[0] ? pk[35:34] : pk[17:16]; oaccm[16 + 2*s3k +: 2] = s3row[0] ? pk[17:16] : pk[35:34]; end
-    wire [5:0]  pair_i1 = flush ? (xh1 ? tp3p1 : tp3) : ra + 6'd1;   // pair_i + 1
-    wire [6:0]  orow_i  = half_i[0] ? {pair_i, 1'b1} : {pair_i1, 1'b0};   // row held by group 0 (image banks 20..21)
-    wire [6:0]  orow_i2 = half_i[0] ? {pair_i1, 1'b0} : {pair_i, 1'b1};   // row held by group 1 (banks 22..23)
+    reg  [1:0]  wiq [0:3];                  // quarter of the row macro / bank pg takes: (pg - 1 - j) % 4
+    integer     ob;
+    always @* begin
+        oaccm = oacc;
+        for (ob = 0; ob < 4; ob = ob + 1) begin
+            wiq[ob] = ob - 1 - s3rm[1:0];
+            oaccm[8*ob + s3k] = pk[9*wiq[ob] + 8];
+        end
+    end
 
-    always @* begin                         // image banks 20..23: backtrace nibble read / orec write / like the other banks
-        ovf_go = orv && !bt && (icen_c[23:20] == 4'hF || (!finR[6] && !wx && img_rd && rd_k == hk) ||
-                               (!finR[6] && !img_rd && dp_wr && (wra[2:0] == 3'd7 || (wx && wra[2:0] == 3'd6))));
-        o_cen  = (dp_wr && !img_rd && !finR[6] && (wra[2:0] == 3'd7 || (wx && wra[2:0] == 3'd6))) ? 4'hF : icen_c[23:20];
+`ifdef R370_OVG
+    reg  r370_gT, r370_gA, r370_gB, r370_gC, r370_gD, r370_gE;   // SCE370 OVG: ovf_go bank-free sub-terms, registered from next state
+    wire r370_gG = (r370_gT ? r370_gA : r370_gB) || (r370_gC && !wx && r370_gE) || (r370_gD && (wra[2:0] == 3'd7 || (nR[0] && wra[2:0] == 3'd6)));
+`endif
+    always @* begin                         // image banks 20..23: backtrace overflow read / orec write / like the other banks
+`ifdef R370_OVG
+        ovf_go = (orv || orl) && !btp && r370_gG;
+`elsif CYC_B
+        ovf_go = (orv || orl) && !btp && (icen_c[23:20] == 4'hF || (!finR[6] && !wx && img_rd && rd_k == hk) ||
+                               (!finR[6] && !img_rd && dp_wr && (wra[2:0] == 3'd7 || (nR[0] && wra[2:0] == 3'd6))));
+`else
+        ovf_go = (orv || orl) && !bt && (icen_c[23:20] == 4'hF || (!finR[6] && !wx && img_rd && rd_k == hk) ||
+                               (!finR[6] && !img_rd && dp_wr && (wra[2:0] == 3'd7 || (nR[0] && wra[2:0] == 3'd6))));   // SCE331 fix C (grant): the chunk-6 write also frees banks 20..23 when the row has 7 chunks
+`endif
+        o_cen  = (dp_wr && !img_rd && !finR[6] && (wra[2:0] == 3'd7 || (nR[0] && wra[2:0] == 3'd6))) ? 4'hF : icen_c[23:20];
+`ifdef R370_XK7
+        if (img_rd && rd_k == hk && !wx && iwen_c) o_cen = 4'hF;   // SCE370 XK7: masked last-chunk lanes, no read
+`endif
         o_wen  = iwen_c;
-        o_a    = ia_c;
-        o_a2   = ia_c;
+        for (ob = 0; ob < 4; ob = ob + 1) oa[ob] = ia_c;
+`ifdef CYC_B
+        if (btp) begin
+`else
         if (bt) begin
-            o_cen = {4{!issue}}; o_wen = 1'b1; o_a = {orow_i, 3'd7}; o_a2 = {orow_i2, 3'd7};
+`endif
+            o_cen = {4{!issue}}; o_wen = 1'b1;
+            for (ob = 0; ob < 4; ob = ob + 1) oa[ob] = {bgrp[ob], bjr[ob], 3'd7};
         end else if (ovf_go) begin
-            o_cen = 4'h0; o_wen = 1'b0; o_a = {ovrow, 3'd7}; o_a2 = {ovrow, 3'd7};
+            o_cen = 4'h0; o_wen = 1'b0;
+            for (ob = 0; ob < 4; ob = ob + 1) oa[ob] = {orv ? ovrow : s3rm, 3'd7};
         end
     end
 
     always @(posedge i_clk) begin
+`ifdef R370_GARB
+        pqr    <= r370_pqg;
+`else
         pqr    <= pq;
+`endif
+       
+`ifndef M_PQO
         pqo    <= iq[191:160];
-        for (pg = 0; pg < 2; pg = pg + 1) begin
-            // write: row r, chunk k of pair m (odd r = 2m + 1, even r = 2m + 2) puts half 0 / 1 into group r % 2 / !(r % 2), at {m, k, group ^ r[0]}
-            pa_r[pg]   <= bt ? {pair_i, half_i} : {s3row[0] ? s3row[6:1] : s3row[6:1] - 6'd1, s3k, pg[0] ^ s3row[0]};
+`endif
+        for (pg = 0; pg < 4; pg = pg + 1) begin
+`ifdef CYC_B
+`ifdef LSK_C6
+`ifdef R370_XPA
+            if (i_rst) pa_r[pg] <= 10'd0;   // SCE370 XPA: hold the last real address on no-op cycles (rq_c is declared later)
+            else if (!(btp ? !issue : !(pwr || c6w || c6rd))) pa_r[pg] <= btp ? {bgrp[pg], bqa[pg]} : pwr ? {s3rm[6:2], s3k, wiq[pg]} : {c6a[6:2], 3'd7, c6a[1:0]};
+`else
+            pa_r[pg]   <= btp ? {bgrp[pg], bqa[pg]} : pwr ? {s3rm[6:2], s3k, wiq[pg]} : {c6a[6:2], 3'd7, c6a[1:0]};
+`endif
+            pcen_r[pg] <= btp ? !issue : !(pwr || c6w || c6rd);
+            pwen_r[pg] <= btp ? 1'b1   : !(pwr || c6w);
+`else
+            pa_r[pg]   <= btp ? {bgrp[pg], bqa[pg]} : {s3rm[6:2], s3k, wiq[pg]};
+            pcen_r[pg] <= btp ? !issue : !pwr;
+            pwen_r[pg] <= btp ? 1'b1   : !pwr;
+`endif
+`else
+            pa_r[pg]   <= bt ? {bgrp[pg], bqa[pg]} : {s3rm[6:2], s3k, wiq[pg]};
             pcen_r[pg] <= bt ? !issue : !pwr;
             pwen_r[pg] <= bt ? 1'b1   : !pwr;
+`endif
+`ifdef LSK_C6
+            pd[8*pg +: 8] <= pwr ? pk[9*wiq[pg] +: 8] : ckq[8*pg +: 8];
+`else
+            pd[8*pg +: 8] <= pk[9*wiq[pg] +: 8];
+`endif
         end
-        pd <= s3row[0] ? {pk[15:0], pk[33:18]} : {pk[33:18], pk[15:0]};
         if (pwr) oacc <= oaccm;
-        if (orl) begin orec <= oaccm; ovrow <= s3row; end
+        if (dmM) begin oacc[3:0] <= ckR[3:0]; oacc[11:8] <= ckR[7:4]; oacc[19:16] <= ckR[11:8]; oacc[27:24] <= ckR[15:12]; end
     end
 
+`ifdef R371_SRA
+`ifndef CYC_B
+    R371_SRA_needs_CYC_B u_errp ();
+`endif
+`ifndef LSK_C6
+    R371_SRA_needs_LSK_C6 u_errp ();
+`endif
+    reg  [9:0]  r371_ppa [0:3];  reg [3:0] r371_ppw;  integer r371_pg;
+    always @(posedge i_clk)
+        for (r371_pg = 0; r371_pg < 4; r371_pg = r371_pg + 1) begin
+            r371_ppa[r371_pg] <= (btp ? {bgrp[r371_pg], bqa[r371_pg]} : pwr ? {s3rm[6:2], s3k, wiq[r371_pg]} : {c6a[6:2], 3'd7, c6a[1:0]})
+                                 & {10{!(btp ? !issue : !(pwr || c6w || c6rd))}};
+            r371_ppw[r371_pg] <= (btp ? 1'b1 : !(pwr || c6w)) | (btp ? !issue : !(pwr || c6w || c6rd)) | r371_ini;
+        end
+`endif
     generate
         for (g = 0; g < 4; g = g + 1) begin : G_PTR
-            sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), .CLK(i_clk), .CEN(pcen_r[g / 2]), .WEN(pwen_r[g / 2]), .A(pa_r[g / 2]), .D(pd[8*g +: 8]));
+`ifdef R371_SRX
+            sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), .CLK(i_clk),
+`ifdef R371_SRC
+                .CEN(1'b0),
+`else
+                .CEN(r370_cen[6]),
+`endif
+`ifdef R371_SRA
+                .WEN(r371_ppw[g]), .A(r371_ppa[g]),
+`else
+                .WEN(pwen_r[g] | pcen_r[g] | r370_cen[6]), `ifdef R370_XPA .A(pa_r[g]) `else .A(pa_r[g] & {10{!pcen_r[g]}}) `endif,
+`endif
+                .D(pd[8*g +: 8]));
+`else
+            sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), `ifdef R370_WG .CLK(i_clk), .CEN(r370_cen[6]), `elsif R370_LECVIEW .CLK(i_clk), .CEN(pcen_r[g]), `elsif R370_ICG .CLK(r370_pck[g]), .CEN(r370_cen[6]), `else .CLK(i_clk), .CEN(pcen_r[g]), `endif `ifdef R370_WG .WEN(pwen_r[g] | pcen_r[g]), `ifdef R370_XPA .A(pa_r[g]) `else .A(pa_r[g] & {10{!pcen_r[g]}}) `endif, `else .WEN(pwen_r[g]), .A(pa_r[g]), `endif .D(pd[8*g +: 8]));
+`endif
         end
     endgenerate
 
@@ -459,10 +1194,9 @@ module SCE (                // DO NOT modify interface
     reg  [7:0] cw [0:25];                   // row[24k-1 .. 24k+24] of the firing chunk k = fk
     reg  [7:0] pw [0:23];                   // prv chunk k (row above); S_OUT: the output word
     reg  [7:0] Un [0:23];                   // stage 0: U neighbours, registered raw (the abs diffs + sums are stage 1)
-    reg  [7:0] cwr [0:25];                  // q0: cw registered (lane lastl + 2 of the last chunk replaced by pixel 0: R wraps)
     reg  [7:0] Lr [0:23], Ur [0:23], Rr [0:23];    // Lr / Rr are views of cwr (L = cwr[e], R = cwr[e + 2])
-    reg  [55:0] tsR;                        // fk == e, per 4 lanes: [7e + lane / 4]; S_OUT: prv word one-hot ([7e + 6] unused)
-    reg  [23:0] rpz;                        // fk == lastk && lane == lastl (R neighbour wraps to pixel 0)
+    reg         rpzf;                       // SCE339 (Fable c): fk == lastk, registered; lm_eq is static from bt_done + 1 on
+    wire [23:0] rpz = {24{rpzf}} & lm_eq;   // fk == lastk && lane == lastl (R neighbour wraps to pixel 0)
     reg         c0f, fxe;                   // fk == 0 / read fire: iqr holds stored chunk fk + 1 (patches the last lanes)
     integer e0, e1;
 
@@ -474,31 +1208,66 @@ module SCE (                // DO NOT modify interface
     // entry nC - 1 - F (3..7 as nC >= 7, width >= 156) and chunk k+1 is entry nC - 2 - F. Needs a slot >= 3 + 2 cycles (chunk k+1 pushed).
     reg  [14:0] mwr [0:24];                 // M row i-1, chunks k (24 lanes) and k+1 (lane 0), k = qak, registered (zero for row 1)
     reg  [14:0] sU_r [0:23], sL_r [0:23], sR_r [0:23];  // s1
-    reg  [14:0] mnr [0:23];                              // s2: min(a, b, c) before the common CU
+`ifdef R370_LTP
+    wire [23:0] r370_lLU, r370_lRU, r370_lRL;           // SCE370 LTP: == (sL_r < sU_r), (sR_r < sU_r), (sR_r < sL_r)
+`endif
+`ifdef SCE353_PH3B
+    reg  [9:0]  phxL [0:23], phxR [0:23];   // pH: s1 L / R sums as {carry into bit 9, low 9}; uppers = the neighbour lane's sU_r
+    reg  [5:0]  phuL0, phuR23;              // lane 0 L (msave) / lane 23 R (mwr[24]) keep their own uppers (carry already in)
+    reg  [5:0]  phW [0:23];  reg [23:0] phc;  reg [8:0] phl [0:23];   // s2: the unreconstructed winner {W, c, low 9}
+    reg  [5:0]  phWn [0:23];  reg [23:0] phcn;  reg [8:0] phln [0:23];
+    // pH3: upper-bit relations classified in s1 from the values sU_r takes: {d < 0, d == 0, |d| == 1} of d = a - b
+    function [2:0] phkc; input [5:0] a, b; reg [6:0] d; begin d = {1'b0, a} - {1'b0, b}; phkc = {d[6] && d != 7'd0, d == 7'd0, d == 7'd1 || d == 7'h7f}; end endfunction
+    reg  [2:0]  phkA [0:23], phkS [0:23], phk0, phk23;   // phkA[g]: W[g] - W[g-1]; phkS[g]: WL - WR of lane g; lane 0 U - L; lane 23 U - R   // s2: shared upper bits sU[14:9] (lane g-1/g/g+1), {carry, low9 + |R-L|}
+`else
+    reg  [14:0] winbase [0:23];   // s2: shared upper bits sU[14:9] (lane g-1/g/g+1), {carry, low9 + |R-L|}
+`endif
     reg  [7:0]  cuA [0:23], cuB [0:23];                  // |R-L| (qcu + qcs) at s1 / s2
     reg         p0xd;                                    // p0x at s2
     reg  [47:0] dirq;                                    // dirr delayed (argmin w4 runs one stage after dirr)
-    wire [14:0] cs0 = mnr[0] + {7'd0, cuB[0]};            // lane 0 sum, shared by bs2[0] and c0v
     reg  [14:0] bs2 [0:23];                              // s2: min(sU, sL, sR) = the new M
-    reg  [23:0] ltlr, ltrr;                              // s2: L / R won (masked)
+    wire [23:0] ltlr, ltrr;                              // s2: L / R won (masked)
+    wire [14:0] sel [0:23];
+    localparam [23:0] LATE_LANE = 24'h2f7f74;
+    wire [14:0] late_value[0:23];
+    genvar gsl;
+    generate for (gsl = 0; gsl < 24; gsl = gsl + 1) begin : G_SEL
+`ifdef SCE353_PH3B
+        wire [9:0]  phlo = {1'b0, phl[gsl]} + {2'd0, cuB[gsl]};
+        assign sel[gsl] = {phW[gsl] + {5'd0, phc[gsl] | phlo[9]}, phlo[8:0]};
+`else
+        assign sel[gsl] = winbase[gsl] + {7'd0, cuB[gsl]};
+`endif
+    end endgenerate
+    wire [14:0] cs0 = sel[0];   // lane 0 sum, shared by bs2[0] and c0v
     reg  [14:0] mwn [0:24];
-    // Entries >= 1 of the M line live in a latch file FL (8 slots, slot = push number mod 8). The chunk pushed at the end of cycle c is
-    // copied from ML[0..23] into its slot during the high phase of cycle c + 1 (ICG-gated transparent latch), so the slot written in a
-    // cycle holds entry 8 (never read) and entries 1..7 are closed. tpP is the one-hot read tap per group of 4 lanes of mwn, by slot:
-    // slot = pc + lwR[0] - 1 - e for entry e (lane 24, g = 6: entry e - 1); all 0 for row 1 (row 0 has M = 0)
-    wire [MW-1:0] FL  [0:191];
-    reg  [2:0]  pc;                          // pushes completed mod 8
-    reg  [55:0] tpP;
+    // Entries 1..7 of the M line live in a latch file FL (7 slots; ML is entry 0). In every s3 cycle (push at its end) ML's current
+    // value (entry 0, entry 1 after the push) is spilled into the slot holding entry 7, during the high phase (ICG-gated transparent
+    // latch, D = ML, same discipline as before): the push numbered n spills chunk n - 1 into slot n mod 7. The slot written in a cycle
+    // holds entry 7 (or 0) there, never read: a read in an s3 cycle has tap = nC - 1 - (qav + s1v + s2v + s3v) <= 6 (fl/fl7_model.py,
+    // every fire pattern of 16 cycles x nC 1..8). tpP is the one-hot read tap per group of 4 lanes of mwn, by slot:
+    // slot = P - e mod 7 for entry e at the q0 cycle (P = pushes done; lane 24, g = 6: entry e - 1); all 0 for row 1 (row 0 has M = 0)
+    wire [MW-1:0] FL  [0:167];
+    wire [MW-1:0] MLn [0:23];                // SCE347: next ML (shared D net of ML and the FL FFs)
+    reg  [6:0]  pc;                          // one-hot (P + s3v) mod 7 = the slot the next push spills into (ring)
+    reg  [6:0]  fe;                          // s2v && pc == slot: spill enable (the ICG opens the slot in the high phase of the s3 cycle)
+    wire [6:0]  pc_n = s2v ? {pc[5:0], pc[6]} : pc;
+    reg  [48:0] tpP;
+    reg         n9, n8, n7;                      // SCE347 fl3: q0 flags, fixed M tap (not lk, row != 1, nC = 8 / 7)
     reg  [2:0]  ifl;                         // q0v + qav + s1v + s2v, registered (the sum of last cycle's fd + q0v + qav + s1v)
     wire [2:0]  tap_n = nC[2:0] - 3'd1 - ifl;   // in-flight count one cycle ahead (fire)
+    reg  [2:0]  tap_e;                       // tap_n one cycle early (3-bit wrap)
+    reg  [7:2]  tpo;                         // one-hot tap_n, registered from the same sum (nC is loaded in S_PREP, >= 2 cycles before a fire)
     reg         aL0;                         // s1k != 0
-    reg  [23:0] aRm, pad1, padm;             // s1k == lastk && lane == lastl / s1k == lastk && lane > lastl / same at s2
+    reg         s1lf, s2lf;                  // SCE339 (Fable c): s1k == lastk / s2k == lastk (flags), lanes from lm_eq / lm_gt
+    wire [23:0] aRm = {24{s1lf}} & lm_eq, pad1 = {24{s1lf}} & lm_gt, padm = {24{s2lf}} & lm_gt;
     reg         p0x;                         // s1: chunk 0 of row 127 (column 0 leaves the argmin stream, see argmin)
     reg  [7:0]  czm;
+    wire [7:0]  czd;                         // SCE347 fl3e: czm through DLY1X1 (DC-SDF hold into the gated s1 flops)
     reg         czq;                         // q0: chunk 0 of a row >= 2 (M(row - 1, 0) gets the missing cz)
-    reg  [95:0] lwR;                         // s1v (push at the end of s2), per entry and group of 2 lanes of ML: [12e + lane / 2] (30 loads each: the ML enable path)
-    wire [2:0]  tp_i = pc + {2'd0, lwR[0]} - 3'd1 - tap_n;   // slot of entry tap_n at the q0 cycle
-    wire [2:0]  tp_j = tp_i + 3'd1;                          // lane 24 reads entry e - 1
+    reg  [11:0] lwR;                         // s3v (push at the end of this cycle), per group of 2 lanes of ML: [lane / 2] (30 loads each: the ML enable path)
+    reg         tpS;                         // one tap bit for slot s (rotation of pc by the decoded tap)
+    integer     mt;
     integer     mq;
     integer f0, f1;
 
@@ -507,30 +1276,72 @@ module SCE (                // DO NOT modify interface
 
     always @* begin
         for (f1 = 0; f1 < 25; f1 = f1 + 1) mwn[f1] = 15'd0;
-        for (f0 = 0; f0 < 8; f0 = f0 + 1) begin
-            for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = mwn[f1] | ({MW{tpP[8*(f1 / 4) + f0]}} & FL[24*f0 + f1]);
-            mwn[24] = mwn[24] | ({MW{tpP[48 + f0]}} & FL[24*f0]);
-        end
+        // SCE347 fl3: entry nC - 5 (S3 for nC = 8, S2 for nC = 7); lane 24 = chunk k + 1, one entry nearer (n8 / n7: q0 flags, 0 in row 1)
+        for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = ({MW{n8}} & FL[48 + f1]) | ({MW{n7}} & FL[24 + f1]);
+        mwn[24] = ({MW{n8}} & FL[24]) | ({MW{n7}} & FL[0]);
+`ifdef LSK_TQ   // tpP is all 0 while skt (and tpP[48:42] while skt1): OR terms instead of a mux in front of mwr
+        for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = mwn[f1] | ({MW{skt}} & ML[f1]);
+        mwn[24] = mwn[24] | ({MW{skt}} & bs2[0]);
+`ifdef LSK_WRP
+        mwn[24] = mwn[24] | ({MW{skt1}} & ML[0]);
+        for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = mwn[f1] | ({MW{skt1}} & FL[f1]);   // SCE347 c6: lk tap 1 = S1
+        mwn[24] = mwn[24] | ({MW{n9}} & FL[48]);
+`endif
+`elsif LSK_WRP
+        if (skt) begin for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = ML[f1]; mwn[24] = bs2[0]; end   // left-skip: tap 0 (entry 0 = ML)
+        if (skt1) mwn[24] = ML[0];                                                                   // left-skip: tap 1, lane 24 = entry 0
+`else
+        if (skt) begin for (f1 = 0; f1 < 24; f1 = f1 + 1) mwn[f1] = ML[f1]; mwn[24] = bs2[0]; end   // left-skip: 5-cycle slot
+`endif
     end
 
     // ------------------------------------------------------------------ DP stage 2b: min / direction (s2, M push), dirr (s3)
-    reg  [14:0] best_n [0:23];
     reg  [23:0] ltl_n, ltr_n;
     reg  [1:0]  dir_n  [0:23];
     integer g2;
 
+`ifdef SCE353_PH3B
+    reg ltl, ltr, aL, aR, lru, lrl;
+    reg [5:0] hWL, hWR, hWU; reg hcL, hcR; reg [8:0] hlL, hlR, hlU; reg ul_lt, ul_eq, ur_lt, ur_eq, rl_lt, rl_eq; reg [2:0] kLU, kUR, kRL;
+    always @* begin                         // min(U, L, R), ties U, L, R; pH: split compares of {W + c, low 9}
+        for (g2 = 0; g2 < 24; g2 = g2 + 1) begin
+            aL  = (g2 != 0) || aL0;
+            aR  = !aRm[g2];
+            hWU = sU_r[g2][14:9]; hlU = sU_r[g2][8:0];
+            hWL = (g2 == 0)  ? phuL0  : sU_r[(g2 + 23) % 24][14:9];  hcL = (g2 == 0)  ? 1'b0 : phxL[g2][9];  hlL = phxL[g2][8:0];
+            hWR = (g2 == 23) ? phuR23 : sU_r[(g2 + 1) % 24][14:9];   hcR = (g2 == 23) ? 1'b0 : phxR[g2][9];  hlR = phxR[g2][8:0];
+            kLU = (g2 <= 1)  ? phkc(hWU, hWL) : phkA[g2];            // class of WU - WL (lanes 0, 1: in s2, their uppers come from adders in s1)
+            kUR = (g2 == 23) ? phkc(hWU, hWR) : (g2 == 0) ? phkc(hWR, hWU) : phkA[(g2 + 1) % 24];   // lanes 0..22: class of WR - WU; lane 23: WU - WR
+            kRL = (g2 <= 1 || g2 == 23) ? phkc(hWL, hWR) : phkS[g2];   // class of WL - WR
+            ul_lt = !kLU[2] && !kLU[1] && !(hcL && kLU[0]);                ul_eq = hcL ? (!kLU[2] && kLU[0]) : kLU[1];
+            ur_lt = (g2 == 23) ? (!kUR[2] && !kUR[1] && !(hcR && kUR[0])) : (kUR[2] && !(hcR && kUR[0]));
+            ur_eq = (g2 == 23) ? (hcR ? (!kUR[2] && kUR[0]) : kUR[1])     : (hcR ? (kUR[2] && kUR[0]) : kUR[1]);
+            rl_lt = (hcR == hcL) ? (!kRL[2] && !kRL[1]) : hcR ? (!kRL[2] && !kRL[1] && !kRL[0]) : (!kRL[2] || kRL[1]);
+            rl_eq = (hcR == hcL) ? kRL[1] : hcR ? (!kRL[2] && kRL[0]) : (kRL[2] && kRL[0]);
+            ltl = aL && (ul_lt || (ul_eq && hlL < hlU));
+            lru = aR && (ur_lt || (ur_eq && hlR < hlU));
+            lrl = aR && (!aL || rl_lt || (rl_eq && hlR < hlL));   // !aL: L is no candidate, so R only has to beat U
+            ltr = lru && lrl;                 // = ltl ? lrl : lru (R below both), one AND after the compares
+            phWn[g2] = ltr ? hWR : ltl ? hWL : hWU;  phcn[g2] = ltr ? hcR : ltl ? hcL : 1'b0;  phln[g2] = ltr ? hlR : ltl ? hlL : hlU;
+`else
     reg ltl, ltr, aL, aR, lru, lrl;
     always @* begin                         // min(U, L, R), ties U, L, R, from 2-operand compares of the registered sums
         for (g2 = 0; g2 < 24; g2 = g2 + 1) begin
             aL  = (g2 != 0) || aL0;
             aR  = !aRm[g2];
+`ifdef R370_LTP
+            ltl = aL && r370_lLU[g2];
+            lru = aR && r370_lRU[g2];
+            lrl = aR && (!aL || r370_lRL[g2]);
+`else
             ltl = aL && (sL_r[g2] < sU_r[g2]);
             lru = aR && (sR_r[g2] < sU_r[g2]);
-            lrl = aR && (sR_r[g2] < sL_r[g2]);
-            ltr = ltl ? lrl : lru;
+            lrl = aR && (!aL || (sR_r[g2] < sL_r[g2]));   // !aL: L is no candidate, so R only has to beat U
+`endif
+            ltr = lru && lrl;                 // = ltl ? lrl : lru (R below both), one AND after the compares
+`endif
             ltl_n[g2]  = ltl;
             ltr_n[g2]  = ltr;
-            best_n[g2] = ({15{ltr}} & sR_r[g2]) | ({15{ltl && !ltr}} & sL_r[g2]) | ({15{!ltl && !ltr}} & sU_r[g2]);
             dir_n[g2]  = ltrr[g2] ? 2'd2 : ltlr[g2] ? 2'd1 : 2'd0;
             if (padm[g2]) dir_n[g2] = 2'd0;       // padding lanes (X from the unwritten SRAM cells) (kept: written as defined 0)
         end
@@ -543,6 +1354,15 @@ module SCE (                // DO NOT modify interface
     // (c0v + cz <= the minimum) is registered beside bm (from ycv on an update) and column 0 wins ties (leftmost).
     reg  [14:0] c0v;   reg c0l;
     reg  [5:0]  f4 [0:5];                    // 01 02 03 12 13 23: later lane strictly less
+`ifdef R370_BSC
+    // SCE371 BSC (GPT arcsB final): unsigned x < y from 4/3/8-bit fields, high field first
+    function r370_bslt; input [14:0] x, y;
+        r370_bslt = (x[14:11] < y[14:11]) | ((x[14:11] == y[14:11]) & (x[10:8] < y[10:8])) | ((x[14:11] == y[14:11]) & (x[10:8] == y[10:8]) & (x[7:0] < y[7:0]));
+    endfunction
+`endif
+    reg old_push, late_v;
+    reg [2:0] late_k;
+    reg [47:0] late_dir;
     reg  [3:0]  bvp;         reg [2:0] bkp [0:3];   // bottom-row chunk tag: bvp[i] / bkp[i] = chunk at f4 + i
     reg  [14:0] w4 [0:5];    reg [4:0] w4i [0:5];
     reg  [14:0] f6;                          // pairs (i < j) of w4, row-major
@@ -553,11 +1373,57 @@ module SCE (                // DO NOT modify interface
     reg  [14:0] bm;          reg [4:0] im;      reg [2:0] km;       reg [7:0] cmn;
     reg  [1:0]  w4d [0:5], w6d [0:5], yd, ycd, dm, c0d;   // row-127 step of the candidate (rides with w4 .. bm)
     reg  [1:0]  w4dn [0:5], ydn;
-    wire        upd  = gm && (ycv < bm);   // chunk winner replaces the running minimum
+    // chunk winner replaces the running minimum: upd == gm && (ycv < bm), with the compares registered beside ycv (yv vs every value bm can take
+    // next: the init 7FFF, the S_BT sbm load, ycv on an update, bm held), so the bm loop is a mux of flops (GPT35 #6 + S_BT load)
+    reg         ynz, ylt_y, ylt_b, ylt_s, bmi_q, bms_q, bmu_q;
+`ifdef R370_YV
+    reg         ylt_y_o;   // SCE370: reference (SCE_DBG)
+`endif
+`ifdef R370_SBM
+    wire        upd  = gm && (bmi_q ? ynz : bmu_q ? ylt_y : ylt_b);   // SCE371 SBM (GPT arcsB): ylt_s / bms_q reference only
+`else
+    wire        upd  = gm && (bmi_q ? (bms_q ? ylt_s : ynz) : bmu_q ? ylt_y : ylt_b);
+`endif
+`ifdef R370_BTP
+    // SCE370 BTP: r370_bln / bqn / bcn == the row-127 load values of the current (im, km, cmn, dm), updated with them
+    function [5:0] r370_blf(input [4:0] i, input [1:0] d); reg [5:0] l; begin
+        l = 6'd1 << (i % 5'd6); r370_blf = (d == 2'd1) ? {l[0], l[5:1]} : (d == 2'd2) ? {l[4:0], l[5]} : l; end endfunction
+    function [4:0] r370_bqf(input [4:0] i, input [2:0] k, input [1:0] d); reg [5:0] l; reg [4:0] q; begin
+        l = 6'd1 << (i % 5'd6); q = {k, (i >= 5'd18) ? 2'd3 : (i >= 5'd12) ? 2'd2 : (i >= 5'd6) ? 2'd1 : 2'd0};
+        r370_bqf = (d == 2'd1 && l[0]) ? q - 5'd1 : (d == 2'd2 && l[5]) ? q + 5'd1 : q; end endfunction
+    function [7:0] r370_bcf(input [7:0] c, input [1:0] d); begin
+        r370_bcf = (d == 2'd1) ? c - 8'd1 : (d == 2'd2) ? c + 8'd1 : c; end endfunction
+    reg  [5:0]  r370_bln;   reg [4:0] r370_bqn;   reg [7:0] r370_bcn;
+    wire [5:0]  r370_bld = c0l ? r370_blf(5'd0, c0d) : r370_bln;
+    wire [4:0]  r370_bqd = c0l ? r370_bqf(5'd0, 3'd0, c0d) : r370_bqn;
+    wire [7:0]  r370_bcd = c0l ? r370_bcf(8'd0, c0d) : r370_bcn;
+`endif
     wire [1:0]  d127 = c0l ? c0d : dm;
-    wire [3:0]  h127 = c0l ? 4'd0 : {km, im >= 5'd12};
-    wire [11:0] l127 = c0l ? 12'd1 : 12'd1 << (im % 5'd12);
+    wire [4:0]  q127 = c0l ? 5'd0 : {km, (im >= 5'd18) ? 2'd3 : (im >= 5'd12) ? 2'd2 : (im >= 5'd6) ? 2'd1 : 2'd0};
+    wire [5:0]  l127 = c0l ? 6'd1 : 6'd1 << (im % 5'd6);
     wire [7:0]  c127 = c0l ? 8'd0 : cmn;
+`ifdef CYC_B
+`ifdef R370_BTP
+    wire [4:0]  bqF  = r370_bqd;   // SCE370 BTP
+`else
+    wire [4:0]  bqF  = (d127 == 2'd1 && l127[0]) ? q127 - 5'd1 : (d127 == 2'd2 && l127[5]) ? q127 + 5'd1 : q127;
+`endif
+    wire        pfh  = pfe && (bqF == bq);                                   // DN: the prefetched quarter is the final one
+    wire        pfk  = so[S_DRN] && (dn == DN) && pfe && `RDO;               // DN: a redo kills the prefetched reads (never in an armed pass)
+`ifdef CYC_B_ALL
+    wire        pfa  = !orv && !lk;
+`else
+`ifdef CYC_PF
+`ifdef CYC_PF0
+    wire        pfa  = !orv;                           // non-input, non-skip passes (Astra policy)
+`else
+    wire        pfa  = !orv && (p != 6'd0);            // CYC_PF: + skip passes, input pass excluded
+`endif
+`else
+    wire        pfa  = !orv && !lk && (p != 6'd0);                           // non-input, non-skip passes (Astra policy)
+`endif
+`endif
+`endif
     reg  [3:0]  wsel [0:5];
     reg  [5:0]  ysel;
     reg  [14:0] w4n [0:5];   reg [4:0] w4in [0:5];
@@ -575,7 +1441,7 @@ module SCE (                // DO NOT modify interface
             w4n[q0] = 15'd0; w4in[q0] = 5'd0; w4dn[q0] = 2'd0;
             for (q1 = 0; q1 < 4; q1 = q1 + 1)
                 if (wsel[q0][q1]) begin
-                    w4n[q0] = w4n[q0] | ML[4*q0 + q1]; w4in[q0] = w4in[q0] | (4*q0 + q1); w4dn[q0] = w4dn[q0] | dirq[2*(4*q0 + q1) +: 2];
+                    w4n[q0] = w4n[q0] | (old_push ? FL[4*q0 + q1] : ML[4*q0 + q1]); w4in[q0] = w4in[q0] | (4*q0 + q1); w4dn[q0] = w4dn[q0] | late_dir[2*(4*q0 + q1) +: 2];
                 end
         end
         for (q0 = 0; q0 < 6; q0 = q0 + 1) begin
@@ -604,6 +1470,19 @@ module SCE (                // DO NOT modify interface
     // issue + 2: threshold - chunk base, reduced to what the lane tests need: dlneg = negative, dlbig = >= 32 (never <= a lane),
     // dlfar = < -8 (valid with dlneg; below every fix-lane test since cm - NL >= -NL >= -8), dlo = low 5 bits
     reg  [NL-1:0] dlneg, dlbig, dlfar;
+`ifdef R370_DLB
+    wire [8:0]  r370_qb32 = {1'b0, qbase} + 9'd32;   // SCE370: dlbig threshold
+`ifdef R370_FB_DLB
+    // SCE371 FB_DLB (GPT fb200 release): in units of 8 pixels the bound is 4 + 3 k; its end bits are k[2] and k[0]
+    wire [4:0]  r370_fbld = 5'd4 + {rd_k, 1'b0} + rd_k;
+    reg  [2:0]  r370_fblm;
+    always @(posedge i_clk) r370_fblm <= r370_fbld[3:1];
+    wire [4:0]  r370_fbl = {rdk_p1[2], r370_fblm, rdk_p1[0]};
+    function r370_fbbig; input [7:0] t; input [4:0] l;
+        r370_fbbig = (t[7:5] > l[4:2]) || ((t[7:5] == l[4:2]) && (t[4:3] >= l[1:0]));
+    endfunction
+`endif
+`endif
     reg  [4:0]  dlo [0:NL-1];
     reg  [8:0]  dd;
     integer     c0, ci, cm;
@@ -627,11 +1506,22 @@ module SCE (                // DO NOT modify interface
             fcn_n[cm] = tcnt(tl_f);
         end
     end
+    reg pa1;                                  // pa registered
     always @(posedge i_clk) begin
+        pa1 <= pa;
         for (ci = 0; ci < NL; ci = ci + 1) begin
             thq[ci] <= th[ci];
-            dd = {1'b0, thq[ci]} - {1'b0, qbase};
-            dlneg[ci] <= dd[8]; dlbig[ci] <= !dd[8] && (|dd[7:5]); dlfar[ci] <= dd[7:3] != 5'h1f; dlo[ci] <= dd[4:0];
+            dd = {1'b0, (pa1 ? th[ci] : thq[ci])} - {1'b0, qbase};   // pa + 1: th already holds thl (thq would)
+`ifdef R370_DLB
+`ifdef R370_FB_DLB
+            dlneg[ci] <= dd[8]; dlbig[ci] <= pa1 ? r370_fbbig(th[ci], r370_fbl) : r370_fbbig(thq[ci], r370_fbl);   // SCE371 FB_DLB
+`else
+            dlneg[ci] <= dd[8]; dlbig[ci] <= pa1 ? ({1'b0, th[ci]} >= r370_qb32) : ({1'b0, thq[ci]} >= r370_qb32);
+`endif
+`else
+            dlneg[ci] <= dd[8]; dlbig[ci] <= !dd[8] && (|dd[7:5]);
+`endif
+            dlfar[ci] <= dd[7:3] != 5'h1f; dlo[ci] <= dd[4:0];
         end
         for (c0 = 0; c0 < 24; c0 = c0 + 1) cn_r[c0] <= cn_n[c0];
         for (cm = 0; cm < NL; cm = cm + 1) fcn_r[cm] <= fcn_n[cm];
@@ -656,15 +1546,14 @@ module SCE (                // DO NOT modify interface
     // fire: out chunk fk of row frw is complete in cw this cycle (fv). Read fire: stored chunk fk + 1 is in iqr (fxe), or the last
     // chunk one cycle after its own read when the stored row has no chunk after it (nR == nC); S_IN: the first word of chunk fk + 1
     // is in in_d, or (isw) the cycle after the row's last word. fd: the fire is computed (row >= 1, not S_OUT).
-    reg         fv, fd;   reg [2:0] fk;   reg [6:0] frw;
     always @* begin
         for (e1 = 0; e1 < 24; e1 = e1 + 1) cw[e1 + 1] = sq[e1];
         for (e1 = 24 - NL; e1 < 24; e1 = e1 + 1) if (fxe && fixv[e1 - (24 - NL)]) cw[e1 + 1] = fixq[e1 - (24 - NL)];
         cw[0]  = c0f ? sq[1] : lpv;                       // column 0: L = R, |R-L| = 0 (cz adds the real one later)
         cw[25] = (fxe || inqR[0]) ? cq[0] : 8'd0;          // lane 0 of the next chunk (0 when there is none: keeps X out)
         for (e1 = 0; e1 < 24; e1 = e1 + 1) pw[e1] = 8'd0;
-        for (e0 = 0; e0 < 8; e0 = e0 + 1)
-            for (e1 = 0; e1 < 24; e1 = e1 + 1) pw[e1] = pw[e1] | ({8{tsR[7*e0 + e1 / 4]}} & prv[24*e0 + e1]);
+        for (e0 = 3; e0 < 8; e0 = e0 + 1)
+            for (e1 = 0; e1 < 24; e1 = e1 + 1) pw[e1] = pw[e1] | ({8{utR[5*(e1 / 4) + e0 - 3]}} & pl[24*(e0 - 1) + e1]);
         for (e1 = 0; e1 < 24; e1 = e1 + 1) begin
             Un[e1] = pw[e1]; Lr[e1] = cwr[e1]; Rr[e1] = cwr[e1 + 2];
         end
@@ -679,6 +1568,8 @@ module SCE (                // DO NOT modify interface
     reg  [31:0] mixw, ow;
     reg  [7:0]  mb;
     reg  [7:0]  oC [0:3], oR [0:3], oP [0:3];
+    assign hb = {oC[3], oC[2], oC[1], oC[0]};
+    assign ckq = {oR[3], oR[2], oR[1], oR[0]};
     reg  [1:0]  oh;
     reg  [5:0]  oidx;                       // aligned prv word read this cycle (tsR)
     reg  [5:0]  oidx_n;
@@ -687,19 +1578,19 @@ module SCE (                // DO NOT modify interface
     always @* begin
         for (x0 = 0; x0 < 4; x0 = x0 + 1) begin
             oP[x0] = 8'd0;
-            for (x1 = 0; x1 < 6; x1 = x1 + 1) oP[x0] = oP[x0] | pw[4*x1 + x0];
+            for (x1 = 0; x1 < 6; x1 = x1 + 1) oP[x0] = oP[x0] | ({8{ws[x1]}} & cwr[1 + 4*x1 + x0]);
         end
         for (x0 = 0; x0 < 4; x0 = x0 + 1) begin
             mb = (x0 + oh < 4) ? oC[(x0 + oh) % 4] : oR[(x0 + oh) % 4];
             ow[31 - 8*x0 -: 8] = mb;
             for (x1 = 0; x1 < 4; x1 = x1 + 1)
-                if (x0 >= rem[1:0] && x0 - rem[1:0] == x1) mb = prv[x1];
+                if (x0 >= rem[1:0] && x0 - rem[1:0] == x1) mb = cwr[1 + x1];
             mixw[31 - 8*x0 -: 8] = mb;
         end
         oidx_n = oidx;
         if (st == S_OUT) begin
             if (!cur_vld) begin if (rowin) oidx_n = 6'd2; end
-            else if (rem >= 8'd4) oidx_n = oidx + 6'd1;
+            else if (rg4) oidx_n = oidx + 6'd1;
             else if (rowin) oidx_n = (rem[1:0] == 2'd0) ? 6'd3 : 6'd2;
         end
     end
@@ -713,52 +1604,145 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) begin
         if (rq_p) begin p <= 6'd0; dn <= 4'd0; end
         else begin
+`ifdef CYC_DRN
+            if (st == S_ARG) dn <= {3'd0, (nR > nC)};
+`else
             if (st == S_ARG) dn <= 4'd0;
+`endif
             else if (st == S_DRN) dn <= dn + 4'd1;
             if (bt_done) p <= p + 6'd1;
         end
     end
 
     // registered reset copies (i_rst arrives late: input delay 1.0)
+`ifdef R371_SRC
+    reg rq_s, rq_k;   // rq_c declared with the SRAM pins (SCE371 SRC)
+`else
     reg rq_c, rq_s, rq_k;
+`endif
     // synopsys sync_set_reset "rq_c, rq_s, rq_k"
     // (DC keeps these resets in front of D: otherwise a rebuilt hold mux, e.g. rem[2] ? a : b with a == b, keeps the power-up X in gate sim)
     reg [7:0] seam_q;           // i_seam_num registered at the port
     integer jc;
     always @(posedge i_clk) begin rq_c <= i_rst; rq_s <= i_rst; rq_k <= i_rst; end
-    always @(posedge i_clk) orv <= rq_s ? 1'b0 : orl || (orv && !ovf_go);   // orec pending (see back-pointer SRAM)
+    wire   ov_n = !rq_c && (st == S_OUT) && cur_vld && (rg4 || rowin);   // the S_OUT emit cases of the control block (r12tmv2)
+    DFFHQX8 u_ov (.Q(ov), .D(ov_n), .CK(i_clk));
+    // bm next-value select, one cycle ahead of upd (mirrors the bm writes of the control block: rq_c / S_DRN redo / S_BT load override upd)
+    always @(posedge i_clk) begin
+`ifdef R370_YV
+        ynz <= yv != 15'h7FFF;  ylt_y_o <= yv < ycv;
+`else
+        ynz <= yv != 15'h7FFF;  ylt_y <= yv < ycv;
+`endif
+         ylt_b <= yv < bm;  ylt_s <= yv < sbm;
+        bmi_q <= rq_c || (st == S_DRN && dn == DN && `RDO) || (st == S_BT && bt_done);
+        bms_q <= !rq_c && st == S_BT && bt_done && lk_n;
+        bmu_q <= upd;
+    end
+    // SCE347 fl3: orec is a 2-entry queue (head orec / ovrow / orv, tail orec2 / ovrow2 / orv2); a free bank cycle with nothing
+    // pending still writes the finishing row directly (od_r / oa bypass on !orv, as before)
+    reg         orv2;   reg [31:0] orec2;   reg [6:0] ovrow2;
+    wire        q_pop  = ovf_go && orv;
+    wire        q_push = orl && (orv || !ovf_go);
+    always @(posedge i_clk) begin
+        if (rq_s) begin orv <= 1'b0; orv2 <= 1'b0; end
+        else if (q_pop) begin
+            if (orv2) begin
+                orec <= orec2; ovrow <= ovrow2;
+                if (q_push) begin orec2 <= oaccm; ovrow2 <= s3rm; end else orv2 <= 1'b0;
+            end else if (q_push) begin orec <= oaccm; ovrow <= s3rm; end
+            else orv <= 1'b0;
+        end else if (q_push) begin
+            if (!orv) begin orv <= 1'b1; orec <= oaccm; ovrow <= s3rm; end
+            else if (!orv2) begin orv2 <= 1'b1; orec2 <= oaccm; ovrow2 <= s3rm; end
+        end
+    end   // orec pending (see back-pointer SRAM); a free bank cycle in the orl cycle itself writes the row directly (BT4 needs every row's overflow bits)
 
     // ------------------------------------------------------------------ control
     always @(posedge i_clk) begin
         if (rq_c) begin
-            st <= S_IN; nseam <= 8'd0;
+            `S3ST <= S_IN; nseam <= 8'd0;
             ir <= 7'd0; ic <= 3'd0; il <= 3'd0;
-            w_img <= 8'd188; pend <= 0; pins <= 0; wrp <= 1'b0; wx <= 1'b0; iss <= 1'b0; ra <= 6'd0;
-            tv0 <= 1'b0; tv1 <= 1'b0; tv2 <= 1'b0; tv3 <= 1'b0;
+            w_img <= 8'd188; pend <= 0; `R370PINS <= 0; wrp <= 1'b0; wx <= 1'b0; iss <= 1'b0; ra <= 5'd0; ent <= 2'd0;
+            tv0 <= 1'b0; tv1 <= 1'b0; tv2 <= 1'b0; tvx <= 1'b0; tv3 <= 1'b0;
+`ifdef CYC_B
+            pfe <= 1'b0; pf1 <= 1'b0;
+`endif
             si <= 8'd0; t <= 5'd0; isw <= 1'b0;
-            wdp <= 8'd188; lastj <= 8'd187; nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
-            orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
+            wdp <= 8'd188; lastj <= 8'd187;
+`ifdef R370_LJ6
+            r370_ljd6 <= 5'd31;
+`endif
+            nR <= 4'd8; nC <= 4'd8; lastk <= 3'd7; lastl <= 5'd19;
+`ifdef R370_REM
+            `S3OR <= 8'd0; rbusy <= 1'b0; `R370RT <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem_hi <= 6'd0;
+`else
+            `S3OR <= 8'd0; rbusy <= 1'b0; `R370RT <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
+`endif
             bm <= 15'h7FFF;
-            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; frl_q <= 1'b0; frm_r <= 1'b0; frm_oh <= 7'd0; ifl <= 3'd0; q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; ov <= 1'b0; in_v <= 1'b0;
+            rdv_p1 <= 1'b0; rdv_p2 <= 1'b0; rdv_d <= 1'b0; frl_q <= 1'b0; ofd <= 5'd0; opg <= 3'd0; frm_r <= 1'b0; frm_oh <= 7'd0; ifl <= 3'd0; tpo <= 6'd0;
+`ifdef LSK_WRP
+            tz0 <= 1'b0; tz1 <= 1'b0;
+`endif
+            q0v <= 1'b0; qav <= 1'b0; s1v <= 1'b0; s2v <= 1'b0; s3v <= 1'b0; in_v <= 1'b0;
         end else begin
             rdv_p1 <= img_rd; rdv_p2 <= rdv_p1; rdv_d <= rdv_p2;
-            frl_q <= rdv_p2 && (rdk_p2 == lastk) && (nR == nC);
-            frm_r <= rdv_p1 && (rdk_p1 != 3'd0);
-            for (kq = 0; kq < 7; kq = kq + 1) frm_oh[kq] <= rdv_p1 && (rdk_p1 == kq + 1);
-            q0v   <= fd;
+            ofd   <= {ofd[3:0], so[S_OUT] && rdv_p2 && (rdk_p2 == lastk) && (nR == nC)};
+            frl_q <= so[S_OUT] ? ofd[4] : (rdv_p2 && (rdk_p2 == lastk) && (nR == nC));
+            if (o_r3s || o_r3 || opg == 3'd5) opg <= 3'd0; else opg <= opg + 3'd1;
+            frm_r <= rdv_p1 && (rdk_p1 != 3'd0) && !`DMK(rdk_p1);
+            for (kq = 0; kq < 7; kq = kq + 1) frm_oh[kq] <= rdv_p1 && (rdk_p1 == kq + 1) && !`DMK(rdk_p1);
+            if (adv) q0v <= fd;
             ifl   <= {2'd0, fd} + {2'd0, q0v} + {2'd0, qav} + {2'd0, s1v};
-            qav   <= q0v;
-            s1v   <= qav;
-            s2v   <= s1v;
-            s3v   <= s2v;
+`ifdef LSK_WRP
+            // lk: chunks 4..lastk are the real fires of a row; the dummy chunk-3 fire reads lane 24 = M(i-1, 96) = previous row's chunk 4, one entry deeper
+            `ifdef LSK_C6
+`ifdef CYC_C6D
+            tap_e = (lkA ? lastk - 3'd3 : lkC ? (deep ? 3'd4 : 3'd5) : nC[2:0]) - 3'd1 - ({2'd0, fd} + {2'd0, q0v} + {2'd0, qav} + {2'd0, s1v}) + {2'd0, dmy_n};
+`else
+            tap_e = (lkA ? lastk - 3'd3 : lkC ? lastk - 3'd1 : nC[2:0]) - 3'd1 - ({2'd0, fd} + {2'd0, q0v} + {2'd0, qav} + {2'd0, s1v}) + {2'd0, dmy_n};
+`endif
+`else
+            tap_e = (lk ? lastk - 3'd3 : nC[2:0]) - 3'd1 - ({2'd0, fd} + {2'd0, q0v} + {2'd0, qav} + {2'd0, s1v}) + {2'd0, dmy_n};
+`endif
+            tz0 <= lk && tap_e == 3'd0;   tz1 <= lk && tap_e == 3'd1;
+`else
+            tap_e = nC[2:0] - 3'd1 - ({2'd0, fd} + {2'd0, q0v} + {2'd0, qav} + {2'd0, s1v});
+`endif
+            for (kq = 2; kq < 8; kq = kq + 1) tpo[kq] <= tap_e == kq;
+            if (adv) begin qav <= q0v; s1v <= qav; s2v <= s1v; s3v <= s2v; end
+`ifdef CYC_B
+            tv0   <= issue && !pfk;
+            tv1   <= tv0 && !flush && !pfk && !pmiss;
+            tv2   <= tv1 && !flush && !pfk && !pmiss;
+            tvx   <= tv2 && !flush && !pfk && !pmiss;
+`ifdef CYC_C
+            tv3   <= tv2 && !flush && !pfk && !pmiss;
+`else
+            tv3   <= tvx && !flush && !pfk && !pmiss;
+`endif
+            if (so[S_DRN] && dn == 4'd6) pfe <= pfa; else if (!so[S_DRN]) pfe <= 1'b0;
+            pf1 <= so[S_DRN] && dn == DN && pfe && !`RDO;   pfh_r <= (bqF == bq);
+            if (so[S_DRN] && dn == 4'd6 && pfa) begin ra <= 5'd31; ent <= 2'd1; iss <= 1'b1; end
+`else
             tv0   <= issue;
             tv1   <= tv0 && !flush;
             tv2   <= tv1 && !flush;
+            tvx   <= tv2 && !flush;
+`ifdef CYC_C
             tv3   <= tv2 && !flush;
-            if (issue) begin ra <= ra_i; iss <= iss_i; end
+`else
+            tv3   <= tvx && !flush;
+`endif
+`endif
+            if (issue) begin ra <= ra_i; iss <= iss_i; ent <= 2'd3; end
             // running minimum of the chunk winners, see argmin
-            if (upd) begin bm <= ycv; im <= yci; km <= yck; cmn <= ycc; dm <= ycd; end
-            ov    <= 1'b0;
+            if (upd) begin bm <= ycv; im <= yci; km <= yck; cmn <= ycc; dm <= ycd;
+`ifdef R370_BTP
+                r370_bln <= r370_blf(yci, ycd); r370_bqn <= r370_bqf(yci, yck, ycd); r370_bcn <= r370_bcf(ycc, ycd);
+`endif
+            end
+            if (bmi_q && !lk) bm <= 15'h7FFF;   // SCE331 ECO-equivalent of 4a2c956: one cycle after bt_done, a vetoed skip drops the stale cached prefix
             in_v  <= i_in_valid && (st == S_IN);
             isw   <= (st == S_IN) && in_v && ic == 3'd7 && il == 3'd4;
             case (st)
@@ -767,65 +1751,98 @@ module SCE (                // DO NOT modify interface
                     if (in_v) begin
                         if (ic == 3'd7 && il == 3'd4) begin
                             ic <= 3'd0; il <= 3'd0; ir <= ir + 7'd1;
-                            if (ir == 7'd127) st <= S_TAIL;
+                            if (ir == 7'd127) `S3ST <= S_TAIL;
                         end else if (il == 3'd5) begin
                             il <= 3'd0; ic <= ic + 3'd1;
                         end else il <= il + 3'd1;
                     end
                 end
-                S_TAIL: if (!isw) st <= S_ARG;     // row 127's last chunk fired at isw and is at q0 now
-                S_PREP: begin
-                    wdp   <= pp_wn;
-                    lastj <= pp_wl;
-                    nR    <= pp_nR;   wx <= pp_x;
-                    nC    <= pp_nC;
-                    lastk <= pp_lk[2:0];
-                    lastl <= pp_ll[4:0];
-                    si <= 8'd0; t <= 5'd0;
-                    orow <= 8'd0; rbusy <= 1'b0; rt <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
-                    wrp   <= (pend == NL) && ({2'd0, p} != nseam);
-                    st <= ({2'd0, p} == nseam) ? S_OUT : S_PRE;
-                end
-                S_PRE: begin           // two cycles: slot 0's constants
-                    bm <= 15'h7FFF;                    // argmin minimum (row 127 streams in during the last slot)
-                    t <= (t == 5'd1) ? 5'd0 : t + 5'd1;
-                    if (t == 5'd1) st <= S_DP;
+                S_TAIL: if (!isw) `S3ST <= S_ARG;     // row 127's last chunk fired at isw and is at q0 now
+                S_PREP: begin           // only before the output pass
+`ifdef R370_REM
+                    `S3OR <= 8'd0; rbusy <= 1'b0; `R370RT <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem_hi <= 6'd0;
+`else
+                    `S3OR <= 8'd0; rbusy <= 1'b0; `R370RT <= 4'd0; rowin <= 1'b0; cur_vld <= 1'b0; rem <= 8'd0;
+`endif
+                    `S3ST <= S_OUT;
                 end
                 S_DP: begin
                     t <= slot_end ? 5'd0 : t + 5'd1;
                     if (slot_end) begin
                         si  <= si + 8'd1;
-                        if (last_slot) st <= S_ARG;
+                        if (last_slot) `S3ST <= S_ARG;
                     end
                 end
                 S_ARG: begin
-                    pins <= wrp ? {PW{1'b0}} : pend;
-                    st <= S_DRN;
+                    `R370PINS <= wrp ? {PW{1'b0}} : pend;
+                    `S3ST <= S_DRN;
                 end
                 S_DRN: begin
-                    if (dn == DN) begin st <= S_BT; iss <= 1'b1; ra <= 6'd62; end
+                    if (dn == DN) begin
+                        if (`RDO) begin `S3ST <= S_DP; si <= 8'd1; t <= 5'd0; bm <= 15'h7FFF; end   // left-skip redo
+`ifdef CYC_B
+                        else begin `S3ST <= S_BT; iss <= 1'b1; if (!pfe) begin ra <= 5'd31; ent <= 2'd1; end end   // armed: ra 28 / ent 3, a miss is redirected in BT0 (pmiss)
+`else
+                        else begin `S3ST <= S_BT; iss <= 1'b1; ra <= 5'd31; ent <= 2'd1; end
+`endif
+                    end
+                    if (`RDO) `R370PINS <= pend - 1'b1;
+`ifdef LSK_WRP
+                    if (`RDO && wrp) begin   // wrp skip redo: compaction is done, so 0 pending seams on width wdp
+                        `R370PINS <= {PW{1'b0}};
+                        if (dn == DN) begin wrp <= 1'b0; w_img <= wdp; pend <= {PW{1'b0}}; wx <= 1'b0; end
+                    end
+`endif
                 end
                 S_BT: begin
 `ifdef SCE_DBG
-                    if (dec && up) $display("SEAM p=%0d row=%0d col=%0d", p, {tp3, 1'b0} + 7'd2, {bcol - {7'd0, lft1} + {7'd0, rgt1}});
-                    if (dec && lo) $display("SEAM p=%0d row=%0d col=%0d", p, {tp3, 1'b1}, ncol);
+                    if (dec) $display("SEAM p=%0d g=%0d e=%0d bq=%0d bcol=%0d xin=%0d z0=%0d", p, tg3, te3, bq, bcol, xin, z0L | z0R);
 `endif
-                    if (bt_done) begin if (wrp) w_img <= wdp; pend <= (wrp ? {PW{1'b0}} : pend) + 1'b1; st <= S_PREP; end
+                    if (bt_done) begin
+                        if (wrp) w_img <= wdp; pend <= (wrp ? {PW{1'b0}} : pend) + 1'b1;
+                        wdp   <= pp_wn;
+                        lastj <= pp_wl;
+`ifdef R370_LJ6
+                        r370_ljd6 <= pp_wl / 8'd6;
+`endif
+                        nR    <= pp_nR;   wx <= pp_x;
+                        nC    <= pp_nC;
+                        lastk <= pp_lk[2:0];
+                        lastl <= pp_ll[4:0];
+                        si <= {7'd0, skp}; t <= 5'd0;
+                        wrp   <= pp_wrn;
+                        if (lk_n) begin im <= sbi; km <= sbk; cmn <= sbc; dm <= sbd;
+`ifdef R370_BTP
+                            r370_bln <= r370_blf(sbi, sbd); r370_bqn <= r370_bqf(sbi, sbk, sbd); r370_bcn <= r370_bcf(sbc, sbd);
+`endif
+                        end
+                        bm <= lk_n ? sbm : 15'h7FFF;      // argmin minimum (row 127 streams in during the last slot)
+                        `S3ST <= pn1 ? S_PREP : S_DP;         // the first DP cycle does S_PREP's work (pa)
+                    end
                 end
                 S_OUT: begin
-                    if (!rbusy && !orow[7] && !rowin && (!cur_vld || rem[7:2] == 6'd9)) begin
-                        rbusy <= 1'b1; rt <= 4'd0;
-                    end else if (rbusy) begin
-                        rt <= rt + 4'd1;
-                        if (rt == nR - 4'd1) begin rbusy <= 1'b0; orow <= orow + 8'd1; end
+                    if (o_iss) begin
+                        if (rt == nRm1) begin `R370RT <= 4'd0; `S3OR <= orow + 8'd1; end else `R370RT <= rt + 4'd1;
                     end
                     if (!cur_vld) begin
+`ifdef R370_REM
+                        if (rowin) begin rem_hi <= wdp[7:2]; cur_vld <= 1'b1; rowin <= 1'b0; end
+`else
                         if (rowin) begin rem <= wdp; cur_vld <= 1'b1; rowin <= 1'b0; end
-                    end else if (rem >= 8'd4) begin
-                        ov <= 1'b1; rem <= rem - 8'd4;
+`endif
+                    end else if (rg4) begin
+`ifdef R370_REM
+                        rem_hi <= rem[7:2] - 6'd1;
+`else
+                        rem <= rem - 8'd4;
+`endif
                     end else if (rowin) begin
-                        ov <= 1'b1; rem <= wdp - 8'd4 + {6'd0, rem[1:0]}; rowin <= 1'b0;
-                    end else if (rem == 8'd0 && orow == 8'd128 && !rbusy) st <= S_END;
+`ifdef R370_REM
+                        rem_hi <= (wdp - 8'd4 + {6'd0, rem[1:0]}) >> 2; rowin <= 1'b0;
+`else
+                        rem <= wdp - 8'd4 + {6'd0, rem[1:0]}; rowin <= 1'b0;
+`endif
+                    end else if (rem == 8'd0 && orow == 8'd128) `S3ST <= S_END;
                     if (fv && c0f) rowin <= 1'b1;     // the row being read has its chunk 0 in prv
                 end
                 default: ;
@@ -837,31 +1854,74 @@ module SCE (                // DO NOT modify interface
     // (kept out of the reset block so i_rst does not gate every one of them)
     always @(posedge i_clk) begin
         rdk_p1 <= rd_k;   rdk_p2 <= rdk_p1;   rdk_d <= rdk_p2;   k7p2 <= (rdk_p1 == hk) && !wx;   hk <= nR[2:0] - 3'd1;
-        q0k   <= fk;
-        q0row <= frw;
-        qak   <= q0k;
-        qarow <= q0row;
-        for (mq = 0; mq < 56; mq = mq + 1) tpP[mq] <= (frw != 7'd1) && ((mq / 8 == 6 ? tp_j : tp_i) == mq % 8);   // read at q0 of the chunk firing now
-        s1k   <= qak;
-        s1row <= qarow;
-        s2k   <= s1k;
-        s2row <= s1row;
-        s3row <= s2row;
-        s3k   <= s2k;   s3l <= (s2k == lastk);
-        tp0   <= pair_i;  tl0 <= lo_i;
-        tp1   <= tp0;     tl1 <= tl0;
-        tp2   <= tp1;     tl2 <= tl1;
-        tp3   <= tp2;     tl3 <= tl2;
-        if (st == S_DRN) begin              // row 127's argmin, stepped to row 126 by its direction (d127)
-            bh   <= (d127 == 2'd1 && l127[0]) ? h127 - 4'd1 : (d127 == 2'd2 && l127[11]) ? h127 + 4'd1 : h127;
-            bl   <= (d127 == 2'd1) ? {l127[0], l127[11:1]} : (d127 == 2'd2) ? {l127[10:0], l127[11]} : l127;
-            bcol <= (d127 == 2'd1) ? c127 - 8'd1 : (d127 == 2'd2) ? c127 + 8'd1 : c127;
+        if (adv) begin q0k <= fk; q0row <= frw; qak <= q0k; qarow <= q0row; end
+        // read at q0 of the chunk firing now: slot s holds entry e iff pc[(s + e) % 7] (pc = P at the q0 cycle); tpo = one-hot tap_n (2..7)
+        for (mq = 0; mq < 49; mq = mq + 1) begin
+            tpS = 1'b0;
+            for (mt = 2; mt < 8; mt = mt + 1) tpS = tpS | (tpo[mt] && pc[(mq % 7 + mt - (mq / 7 == 6 ? 1 : 0)) % 7]);
+`ifdef LSK_WRP
+            tpP[mq] <= (frw != 7'd1) && (tpS || (tz1 && mq / 7 < 6 && pc[(mq % 7 + 1) % 7]));   // tap 1: FL entry 1 (lanes 0..23)
         end
-        if (st == S_BT && dec) begin bh <= nh; bl <= bl_n; bcol <= ncol; end
+        skt <= lk && (frw != 7'd1) && tz0;   skt1 <= lk && (frw != 7'd1) && tz1;
+`else
+            tpP[mq] <= (frw != 7'd1) && tpS && !lk;
+        end
+        if (adv) skt <= lk && (frw != 7'd1);
+`endif
+        if (adv) begin
+            s1k <= qak; s1row <= qarow; s2k <= s1k; s2row <= s1row; s3row <= s2row; s3k <= s2k; s3l <= (s2k == lastk); s3rm <= s2row - 7'd1;
+            n9 <= lk && (frw != 7'd1) && tpo[4];   // SCE347 c6: dummy fire, lane 24 = entry 3 (S3)
+            n8 <= (frw != 7'd1) && (lk ? tpo[3] : nC == 4'd8);   n7 <= (frw != 7'd1) && (lk ? tpo[2] : nC == 4'd7);   // SCE347 c6: lk taps 2 / 3
+        end
+        tg0 <= grp_i; te0 <= te_i; qs0 <= q_i; qs1 <= qs0;
+        tg1 <= tg0;  te1 <= te0;
+        tg2 <= tg1;  te2 <= te1;
+        tgx <= tg2;  tex <= te2;
+`ifdef CYC_C
+        tg3 <= tg2;  te3 <= te2;
+`else
+        tg3 <= tgx;  te3 <= tex;
+`endif
+`ifdef CYC_B
+        if (st == S_DRN && !`RDO && !(pfe && (dn == 4'd7 || dn == 4'd8))) bq <= bqF;   // (b): bq holds the guess through dn 6..8
+        if (st == S_DRN && !`RDO) begin      // row 127's argmin, stepped to row 126 by its direction (d127)
+`else
+        if (st == S_DRN && !`RDO) begin      // row 127's argmin, stepped to row 126 by its direction (d127)
+            bq   <= (d127 == 2'd1 && l127[0]) ? q127 - 5'd1 : (d127 == 2'd2 && l127[5]) ? q127 + 5'd1 : q127;
+`endif
+`ifdef R370_XR_C
+`ifdef SCE_DBG
+            r370_bl_o <= (d127 == 2'd1) ? {l127[0], l127[5:1]} : (d127 == 2'd2) ? {l127[4:0], l127[5]} : l127;
+`endif
+`else
+            bl   <= (d127 == 2'd1) ? {l127[0], l127[5:1]} : (d127 == 2'd2) ? {l127[4:0], l127[5]} : l127;
+`endif
+`ifdef R370_BTP
+            bcol <= r370_bcd;   // SCE370 BTP
+`else
+            bcol <= (d127 == 2'd1) ? c127 - 8'd1 : (d127 == 2'd2) ? c127 + 8'd1 : c127;
+`endif
+        end
+        if (st == S_BT && dec) begin bq <= bq_n; `ifdef R370_XR_C `ifdef SCE_DBG r370_bl_o <= bl_n; `endif `else bl <= bl_n; `endif bcol <= bcol_n; end
+        if (rq_s) bq <= 5'd0;   // gate sim: DC shares bq-derived logic with the load-phase bank-22 / PTR address, so an X bq corrupts load writes
         in_d  <= i_in_data;
+`ifdef H365_OD
+`ifdef SCE_DBG
         if (st == S_OUT && cur_vld) begin
-            if (rem >= 8'd4) od <= ow;
+            if (rg4) od <= ow;
             else if (rowin) od <= mixw;
+        end
+`endif
+`else
+        if (st == S_OUT && cur_vld) begin
+            if (rg4) od <= ow;
+            else if (rowin) od <= mixw;
+        end
+`endif
+        if (st != S_OUT) begin
+            if (dfr1) {oC[3], oC[2], oC[1], oC[0]} <= {cw[4], cw[3], cw[2], cw[1]};
+            if ((push && s3k == 3'd3 && (ckpe || (wrp && ckv))) || c6cap)
+                {oR[3], oR[2], oR[1], oR[0]} <= ckw;
         end
         // output gearbox (see output word)
         if (rq_s) begin oidx <= 6'd0; oh <= 2'd0; end
@@ -869,14 +1929,14 @@ module SCE (                // DO NOT modify interface
             oidx <= oidx_n;
             if (st == S_OUT) begin
                 if (!cur_vld) begin
-                    if (rowin) begin oh <= 2'd0; for (x2 = 0; x2 < 4; x2 = x2 + 1) begin oC[x2] <= prv[x2]; oR[x2] <= prv[4 + x2]; end end
-                end else if (rem >= 8'd4) begin
+                    if (rowin) begin oh <= 2'd0; for (x2 = 0; x2 < 4; x2 = x2 + 1) begin oC[x2] <= cwr[1 + x2]; oR[x2] <= cwr[5 + x2]; end end
+                end else if (rg4) begin
                     for (x2 = 0; x2 < 4; x2 = x2 + 1) begin oC[x2] <= oR[x2]; oR[x2] <= oP[x2]; end
                 end else if (rowin) begin
                     oh <= 2'd0 - rem[1:0];
                     for (x2 = 0; x2 < 4; x2 = x2 + 1)
-                        if (rem[1:0] == 2'd0) begin oC[x2] <= prv[4 + x2]; oR[x2] <= prv[8 + x2]; end
-                        else                  begin oC[x2] <= prv[x2];     oR[x2] <= prv[4 + x2]; end
+                        if (rem[1:0] == 2'd0) begin oC[x2] <= cwr[5 + x2]; oR[x2] <= cwr[9 + x2]; end
+                        else                  begin oC[x2] <= cwr[1 + x2]; oR[x2] <= cwr[5 + x2]; end
                 end
             end
         end
@@ -887,7 +1947,13 @@ module SCE (                // DO NOT modify interface
     // (SCE_DBG checks the two agree) so the wide-fanout selects (prv, idat, T) can be flops instead of decodes of st / t.
     reg  [3:0]  st_n;   reg [4:0] t_n;   reg [7:0] si_n;   reg rw_n, cv_n, rb_n;   reg [7:0] rem_n;   reg [3:0] rt_n;
     reg  [2:0]  ic_n, il_n;   reg [7:0] orow_n;
-    wire        o_go = !rbusy && !orow[7] && !rowin && (!cur_vld || rem[7:2] == 6'd9);   // S_OUT: start reading the next row
+    wire        o_s01 = !cur_vld && !rowin && rt[3:1] == 3'd0;                  // start: reads 0, 1 of row 0
+    assign      o_r3s = !cur_vld && rowin && rt == 4'd2;                        // start: read 2 at the first row's load
+    assign      o_r3  = cur_vld && rem != 8'd0 && rem <= 8'd4 && rt == 4'd2;    // read 2 at the row switch
+    wire        o_r1  = cur_vld && rem[7:2] == 6'd6 && rt == 4'd0;              // reads 0 / 1 of the next row
+    wire        o_r2  = cur_vld && rem[7:2] == 6'd5 && rt == 4'd1;
+    wire        o_pc  = rt >= 4'd3 && opg == 3'd5;                              // reads 3.. : one per 6 words
+    assign      o_iss = so[S_OUT] && !orow[7] && (o_s01 || o_r3s || o_r3 || o_r1 || o_r2 || o_pc);
     always @* begin
         st_n = st; t_n = t; si_n = si; rw_n = rowin; cv_n = cur_vld; rem_n = rem; rb_n = rbusy; rt_n = rt;
         ic_n = ic; il_n = il; orow_n = orow;
@@ -903,45 +1969,93 @@ module SCE (                // DO NOT modify interface
             S_TAIL: if (!isw) st_n = S_ARG;
             S_PREP: begin
                 si_n = 8'd0; t_n = 5'd0; rb_n = 1'b0; rt_n = 4'd0; rw_n = 1'b0; cv_n = 1'b0; rem_n = 8'd0; orow_n = 8'd0;
-                st_n = ({2'd0, p} == nseam) ? S_OUT : S_PRE;
+                st_n = S_OUT;
             end
-            S_PRE:  begin t_n = (t == 5'd1) ? 5'd0 : t + 5'd1; if (t == 5'd1) st_n = S_DP; end
             S_DP:   begin t_n = slot_end ? 5'd0 : t + 5'd1; if (slot_end) begin si_n = si + 8'd1; if (last_slot) st_n = S_ARG; end end
             S_ARG:  st_n = S_DRN;
-            S_DRN:  if (dn == DN) st_n = S_BT;
-            S_BT:   if (bt_done) st_n = S_PREP;
+            S_DRN:  if (dn == DN) begin if (`RDO) begin st_n = S_DP; si_n = 8'd1; t_n = 5'd0; end else st_n = S_BT; end
+            S_BT:   if (bt_done) begin st_n = pn1 ? S_PREP : S_DP; si_n = {7'd0, skp}; t_n = 5'd0; end
             S_OUT: begin
-                if (o_go) begin rb_n = 1'b1; rt_n = 4'd0; end
-                else if (rbusy) begin
-                    rt_n = rt + 4'd1;
-                    if (rt == nR - 4'd1) begin rb_n = 1'b0; orow_n = orow + 8'd1; end
+                if (o_iss) begin
+`ifdef R370_RTQ
+                    if (r370_rteq) begin rt_n = 4'd0; orow_n = orow + 8'd1; end else rt_n = rt + 4'd1;   // SCE370 RTQ: == (rt == nRm1)
+`else
+                    if (rt == nRm1) begin rt_n = 4'd0; orow_n = orow + 8'd1; end else rt_n = rt + 4'd1;
+`endif
                 end
                 if (!cur_vld) begin
                     if (rowin) begin rem_n = wdp; cv_n = 1'b1; rw_n = 1'b0; end
-                end else if (rem >= 8'd4) rem_n = rem - 8'd4;
+                end else if (rg4) rem_n = rem - 8'd4;
                 else if (rowin) begin rem_n = wdp - 8'd4 + {6'd0, rem[1:0]}; rw_n = 1'b0; end
-                else if (rem == 8'd0 && orow == 8'd128 && !rbusy) st_n = S_END;
+                else if (rem == 8'd0 && orow == 8'd128) st_n = S_END;
                 if (fv && c0f) rw_n = 1'b1;
             end
             default: ;
         endcase
     end
     // next-phase flags from the one-hot so and flops (== st_n == S_*, checked under SCE_DBG); pnq = (p == nseam), registered from p's next value
+`ifdef R370_REM
+    // Subtracting four leaves bits 1:0 unchanged. Only the row handoff
+    // accumulates wdp[1:0], or loads the first row. Factor bit 1 as one XOR.
+    wire rem_live = !rq_c && st != S_PREP;
+    wire rem_first = st == S_OUT && rowin && !cur_vld;
+    wire rem_cross = st == S_OUT && rowin && cur_vld && !rg4;
+    wire rem_flip0 = rem_cross && wdp[0];
+    wire rem_base1 = rem_lo[1] ^ (rem_cross && wdp[1]);
+    wire rem_carry0 = rem_lo[0] && rem_flip0;
+    wire [1:0] rem_step = {rem_base1 ^ rem_carry0, rem_lo[0] ^ rem_flip0};
+    wire [1:0] rem_lo_d = rem_step & {2{rem_live && !rem_first}}
+                        | (wdp[1:0] & {2{rem_live && rem_first}});
+    DFFHQX4 u_rem_lo_0 (.CK(i_clk), .Q(rem_lo[0]), .D(rem_lo_d[0]));
+    DFFHQX4 u_rem_lo_1 (.CK(i_clk), .Q(rem_lo[1]), .D(rem_lo_d[1]));
+`endif
     reg        pnq;
     always @(posedge i_clk) pnq <= ({2'd0, p + {5'd0, bt_done}} == nseam);
-    reg  [46:0] inpos;   reg irl;          // one-hot ic * 6 + il (ic 7 il 5 is never reached), ir == 127 (registered, set >= 47 cycles before use)
+`ifdef R_INP
+    reg  [46:0] inposR;   reg irl;
+    wire [46:0] inpos = 47'd1 << ({3'd0, ic} * 6 + {3'd0, il});   // SCE360: decoded (only read in S_IN)
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (st == S_IN && inpos != inposR) $display("INP MISMATCH @%0t", $time);
+`endif
+`else
+    reg  [46:0] inpos;   reg irl;
+`endif
+                                            // one-hot ic * 6 + il (ic 7 il 5 is never reached), ir == 127 (registered, set >= 47 cycles before use)
     wire [46:0] inpos_n = in_v ? {inpos[45:0], inpos[46]} : inpos;
     wire       in_end = in_v && inpos[46] && irl;
-    wire       dp_n   = (so[S_PRE] && t[0]) || (so[S_DP] && !(slot_end && last_slot));
-    wire       pre_n  = (so[S_PREP] && !pnq) || (so[S_PRE] && !t[0]);
-    wire       prep_n = bt_done;
+    wire       dp_n   = (bt_done && !pn1) || rdg || (so[S_DP] && !(slot_end && last_slot));
+    wire       pre_n  = 1'b0;
+    wire       prep_n = bt_done && pn1;
     wire       in_n   = so[S_IN] && !in_end;
     // == (st_n == S_OUT), written from the flops (the st_n case pulls t's compares into the tsR / cpR selects)
-    wire       os_inc = so[S_OUT] && cur_vld && rem >= 8'd4;                       // oidx_n = oidx + 1
-    wire       os_ld3 = so[S_OUT] && cur_vld && rem < 8'd4 && rowin && rem[1:0] == 2'd0;   // oidx_n = 3
-    wire       os_ld2 = so[S_OUT] && rowin && (!cur_vld || (rem < 8'd4 && rem[1:0] != 2'd0));   // oidx_n = 2
+    wire       os_inc = so[S_OUT] && cur_vld && rg4;                       // oidx_n = oidx + 1
+    wire       os_ld3 = so[S_OUT] && cur_vld && !rg4 && rowin && rem[1:0] == 2'd0;   // oidx_n = 3
+    wire       os_ld2 = so[S_OUT] && rowin && (!cur_vld || (!rg4 && rem[1:0] != 2'd0));   // oidx_n = 2
     wire       os_hold = !(os_inc || os_ld3 || os_ld2);                              // oidx_n = oidx
-    wire       out_n  = (so[S_PREP] && pnq) || (so[S_OUT] && !(cur_vld && !rowin && rem == 8'd0 && orow == 8'd128 && !rbusy));
+    wire       out_n  = so[S_PREP] || (so[S_OUT] && !(cur_vld && !rowin && rem == 8'd0 && orow == 8'd128));
+`ifdef R370_RG4
+    // SCE371 RG4 (GPT walls7): rem and rg4 are reset together; rg4 == |rem[7:2] after every update. A four-byte step leaves at
+    // least four bytes iff rem was at least eight; (wdp + rem[1:0] - 4) mod 256 is below four iff the low-byte sum is 4..7.
+    wire r370_rge4 = |rem[7:2], r370_rge8 = |rem[7:3];
+    wire r370_rlc = (wdp[1] && rem[1]) || ((wdp[1] || rem[1]) && wdp[0] && rem[0]);
+    wire r370_rcx = (|wdp[7:3]) || (wdp[2] == r370_rlc);
+    reg  r370_rgn;
+    always @* begin
+        r370_rgn = r370_rge4;
+        case (st)
+            S_PREP: r370_rgn = 1'b0;
+            S_OUT: if (!cur_vld) begin if (rowin) r370_rgn = |wdp[7:2]; end
+                   else r370_rgn = r370_rge8 || (!r370_rge4 && rowin && r370_rcx);
+        endcase
+    end
+    wire r370_rg4d = !rq_c && r370_rgn;
+    always @(posedge i_clk) rg4 <= r370_rg4d;
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (^{rem_n, rq_c} !== 1'bx && r370_rg4d !== (!rq_c && (rem_n >= 8'd4))) $display("R370 MISMATCH rg4 %b rem_n %0d @%0t", r370_rg4d, rem_n, $time);
+`endif
+`else
+    always @(posedge i_clk) rg4 <= !rq_c && (rem_n >= 8'd4);   // rem's writes: rq_c reset (0) and the S_PREP / S_OUT cases mirrored by rem_n
+`endif
 `ifdef SCE_DBG
     always @(posedge i_clk) if (!rq_c && out_n != (st_n == S_OUT)) $display("OUT_N MISMATCH st %0d @%0t", st, $time);
 `endif
@@ -950,76 +2064,124 @@ module SCE (                // DO NOT modify interface
     // tN / siN / dpL are flops holding t_n / si_n / dp_n (the next cycle's t, si, ...); rk / wk are the chunks of the read / write
     // in the next cycle (counted from the slot start). Their own next values are the shadow's next-next state: seN (slot_end in the
     // next cycle) replaces se_r; n_* are stable from t = 4 up to slot_end (a_se >= 6). Checked against the shadow under SCE_DBG.
-    reg  [4:0] tN, tN_d;   reg [7:0] siN, siN_d;   reg [6:0] siN1, siNm1;   reg dpL;   reg [2:0] rk, wk;
-    reg  [15:0] S_se, S_rd, S_wr;
+`ifdef R370_SN
+    reg  [4:0] tN_o, tN_d; wire [4:0] tN;   reg [7:0] siN_o, siN_d; wire [7:0] siN;   reg [6:0] siN1, siNm1;   reg dpL_o; wire dpL;   reg [2:0] rk;
+`define R370TN tN_o
+`define R370SN siN_o
+`define R370DP dpL_o
+`define R370RL rklast_o
+`else
+    reg  [4:0] tN, tN_d;   reg [7:0] siN, siN_d;   reg [6:0] siN1, siNm1;   reg dpL;   reg [2:0] rk;
+`define R370TN tN
+`define R370SN siN
+`define R370DP dpL
+`define R370RL rklast
+`endif
+`ifdef R_SI   // siN holds the next si except in the bt_done / rdg cycle (si <= skp / 1 there)
+    always @(posedge i_clk) si7 <= !(bt_done || rdg) && siN[7];
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (dp && si7 != si[7]) $display("SI7 MISMATCH %b %0d @%0t", si7, si, $time);
+`endif
+`endif
+`ifdef R_T     // t < 2, from tN (the next t) except in the bt_done / rdg cycle (t <= 0 there)
+    reg        tl2;
+    always @(posedge i_clk) tl2 <= bt_done || rdg || (tN < 5'd2);
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (dp && tl2 != (t < 5'd2)) $display("TL2 MISMATCH %b %0d @%0t", tl2, t, $time);
+`endif
+`endif
+    // Dynamic schedule: a write-back of chunk c of row r is issued in the fire cycle of that chunk (D = cwr in the cycle after), when
+    // c >= knx(r) in a write-back pass; a read yields to it. wfm_q / wfl_q are the registered pre-decodes (frm / frl fire next cycle and
+    // its chunk is changed by the seam), compared at the p1 stage against tk (thermometer of knx, taken in t = 0..1 from th[0]).
+    reg  [7:0]  rot_pre;                     // rotR two cycles ahead, one flop per 2 rotR flops
     wire       seN;
     wire       iswN  = so[S_IN] && in_v && inpos[46];
     wire [4:0] nR5_n = {1'b0, so[S_PREP] ? pp_nR : nR};
+    reg        nRC;                         // nR == nC: no stored chunk after the last one
+    reg  [6:0] rdr_p1, rdr_p2, rdr_d;       // row of the read in flight (with rdv_p1 / rdv_p2 / rdv_d)
+    reg        wfm_q, wfl_q, kl1;           // write at the next cycle: frm / frl fire (c >= knx)
+    reg  [9:0] wram_q;                      // {row, chunk} of the frm fire / row of the frl fire (from rdr_d)
+    reg  [7:0] tk;                          // tk[j] = (j >= knx)
+`ifdef R370_SN
+    reg        rklast_o; wire rklast;        // rk == nR - 1
+`else
+    reg        rklast;                      // rk == nR - 1
+`endif
+`ifdef CYC_A
+    wire       wf_n   = dpL && (wfm_q || (wfl_q && !wfd_q));   // SCE342 (a): a deferred tail write takes no slot
+`else
+    wire       wf_n   = dpL && (wfm_q || wfl_q);
+`endif
+    wire       rd_n   = dpL && !siN[7] && !wf_n;
+    wire       se128  = dpL && siN[7] && (tN == 5'd4);
     always @* begin
         tN_d = tN;
         if (dpL)         tN_d = seN ? 5'd0 : tN + 5'd1;
         else if (pre_n)  tN_d = (tN == 5'd1) ? 5'd0 : tN + 5'd1;
-        else if (prep_n) tN_d = 5'd0;
+        else if (bt_done || rdg) tN_d = {4'd0, !pn1 || rdg};
         siN_d = siN;
-        if (prep_n)                siN_d = 8'd0;
+        if (bt_done || rdg)        siN_d = {7'd0, skp || rdg};
         else if (dpL && seN)       siN_d = siN + 8'd1;
     end
     always @(posedge i_clk) begin
         // rq_k (a sync_set_reset signal), not an rqx copy: DC folded rqx[6] into tN[4]'s next-state AOI with tN[4] as an input,
         // so the power-up X survived reset in gate sim and hung it
         if (rq_k) begin
-            tN <= 5'd0; siN <= 8'd0; siN1 <= 7'd1; siNm1 <= 7'h7F; dpL <= 1'b0; rk <= 3'd0; wk <= 3'd0;
+            `R370TN <= 5'd0; `R370SN <= 8'd0; siN1 <= 7'd1; siNm1 <= 7'h7F; `R370DP <= 1'b0; rk <= 3'd0; `R370RL <= 1'b0;
         end else begin
-            tN  <= tN_d;
-            siN <= siN_d;
-            if (prep_n) begin siN1 <= 7'd1; siNm1 <= 7'h7F; end
+            `R370TN  <= tN_d;
+            `R370SN <= siN_d;
+            if (bt_done || rdg) begin siN1 <= (skp || rdg) ? 7'd2 : 7'd1; siNm1 <= (skp || rdg) ? 7'd0 : 7'h7F; end
             else if (dpL && seN) begin siN1 <= siN1 + 7'd1; siNm1 <= siNm1 + 7'd1; end
-            dpL <= (pre_n && tN == 5'd1) || (dpL && !(seN && siN[7]));
-            rk  <= (!dpL || seN) ? 3'd0 : rk + {2'd0, S_rd[0]};
-            wk  <= seN ? n_knx : wk + {2'd0, dpL && S_wr[0]};
+            `R370DP <= ld0 || (dpL && !(seN && siN[7]));
+            `ifdef LSK_C6
+`ifdef CYC_C6D
+            rk  <= ld0 ? (lkL ? (cw6 ? aftercut : 3'd4) : 3'd1) : (!dpL || seN) ? (lkA ? 3'd3 : lkC ? cutchunk : 3'd0) : rk + {2'd0, rd_n};
+`else
+            rk  <= ld0 ? (lkL ? (cw6 ? 3'd2 : 3'd4) : 3'd1) : (!dpL || seN) ? (lkA ? 3'd3 : lkC ? 3'd1 : 3'd0) : rk + {2'd0, rd_n};
+`endif
+`else
+            rk  <= ld0 ? (lkL ? 3'd4 : 3'd1) : (!dpL || seN) ? (lk ? 3'd3 : 3'd0) : rk + {2'd0, rd_n};
+`endif             // ld0: slot 0 chunk 0 is read from bt_done
+            `R370RL <= ld0 ? (!rdg && pp_nR == 4'd2 && !lkL) : (!dpL || seN) ? (nRm1 == 4'd0 && !lk) : rd_n ? ({1'b0, rk} == nRm2) : rklast;
         end
     end
-    // ------------------------------------------------------------------ slot event vectors (bit j = the event at t == j of a slot, t <= 15)
-    // V_* = next slot, decoded from n_* (registered: valid from t = 5, used at t = a_se - 1 >= 5); P_* = slot 0, from nR (registered in S_PREP,
-    // used in the first S_PRE cycle). S_* are the active vectors in the lookahead domain: S_x[j] = event at t_n + j; loaded with V at seN
-    // (t_n is the last cycle of the slot) or P when t_n is the second S_PRE cycle, shifted right otherwise.
-    reg  [15:0] V_se, V_wr, P_rd;
-    reg         V_nls;                       // !n_ls: V_rd = V_nls & !V_wr; P_se[j] = !P_rd[j + 1] (j < 15)
-    wire [15:0] V_rd = {16{V_nls}} & ~V_wr;
-    wire [15:0] P_se = {1'b1, ~P_rd[15:1]};   // nR5_n <= 8: jv + 1 >= nR5_n holds at jv = 15
-    reg  [3:0]  nRm1, nRm2;
-    reg  [7:0]  rot_pre;                     // rotR two cycles ahead, one flop per 2 rotR flops
-    integer     jv;
     always @(posedge i_clk) begin
-        for (jv = 0; jv < 16; jv = jv + 1) begin
-            V_se[jv]  <= (jv >= n_se);
-            V_wr[jv]  <= (jv >= n_wst) && (jv < n_wend);
-            P_rd[jv]  <= (jv < nR5_n);
-        end
-        V_nls <= !n_ls;
-        nRm1 <= nR - 4'd1;
-        nRm2 <= nR - 4'd2;
+        nRm1 <= (bt_done ? pp_nR : nR) - 4'd1;   // nR loads pp_nR at bt_done: DP t0 needs nRm2 already
+        nRm2 <= (bt_done ? pp_nR : nR) - 4'd2;
     end
-    wire       ld0 = pre_n && tN[0];
-    assign     seN = dpL && S_se[0];
-    always @(posedge i_clk) begin
-        if (rqx[7]) begin
-            S_se <= 16'd0; S_rd <= 16'd0; S_wr <= 16'd0;
-        end else begin
-            S_se  <= ld0 ? P_se  : seN ? V_se  : {1'b0, S_se[15:1]};
-            S_rd  <= ld0 ? P_rd  : seN ? V_rd  : {1'b0, S_rd[15:1]};
-            S_wr  <= ld0 ? 16'd0 : seN ? V_wr  : {1'b0, S_wr[15:1]};
-        end
-    end
-    wire [2:0] rdk_n = dpL ? rk : rt_n[2:0];
-    wire [6:0] rdr_n = dpL ? siN[6:0] : orow_n[6:0];
-    wire       ord_n = so[S_OUT] && ((rbusy && rt < nRm1) || o_go);   // out_n && rb_n && rt_n < nR
+    assign     seN = (rd_n && rklast) || se128;
+    // fire two cycles ahead (comb inputs of wfm_q / the kl1 flop): the write at c + 2
+    wire [6:0] wfm_oh;
+    wire       wfm_d, kl1_d;
+    genvar gw;
+    generate for (gw = 0; gw < 7; gw = gw + 1) begin : g_wfm
+        assign wfm_oh[gw] = rdv_p1 && (rdk_p1 == gw + 1) && tk[gw];
+    end endgenerate
+    reg  kl1_c; integer jw;
+    always @* begin kl1_c = 1'b0; for (jw = 0; jw < 8; jw = jw + 1) if (rdk_p1 == jw && lastk == jw && tk[jw]) kl1_c = 1'b1; end
+    assign wfm_d = wrp && (|wfm_oh);
+    assign kl1_d = wrp && rdv_p1 && nRC && kl1_c;
+`ifdef CYC_A
+    wire   wf2   = wfm_d || (kl1 && !kd);
+`else
+    wire   wf2   = wfm_d || kl1;
+`endif
+    `ifdef LSK_C6
+`ifdef CYC_C6D
+    wire [2:0] rdk_n = dpL ? rk : (ld0 && lkL) ? (cw6 ? cutchunk : 3'd3) : rt[2:0];
+`else
+    wire [2:0] rdk_n = dpL ? rk : (ld0 && lkL) ? (cw6 ? 3'd1 : 3'd3) : rt[2:0];
+`endif
+`else
+    wire [2:0] rdk_n = dpL ? rk : (ld0 && lkL) ? 3'd3 : rt_n[2:0];
+`endif
+    wire [6:0] rdr_n = dpL ? siN[6:0] : {orow[6:1], orow[0] | (ld0 && (skp || rdg))};   // s0n: the first read is row 1
+    wire       ord_n = o_iss;
     integer    k0, kf, kg;
     always @(posedge i_clk) rqx <= {8{i_rst}};
     // fire lookahead (see stream chunk): the fire of the next cycle from the read pipeline / input position flops
-    reg  [6:0] rdr_p1, rdr_p2, rdr_d;       // row of the read in flight (with rdv_p1 / rdv_p2 / rdv_d)
-    reg        nRC;                         // nR == nC: no stored chunk after the last one
-    wire       frm_n = rdv_p2 && (rdk_p2 != 3'd0);                 // stored chunk rdk_p2 lands: chunk rdk_p2 - 1 fires
+    wire       frm_n = rdv_p2 && (rdk_p2 != 3'd0) && !`DMK(rdk_p2);                 // stored chunk rdk_p2 lands: chunk rdk_p2 - 1 fires
     wire       frl_n = frl_q;                                      // the last chunk landed with nothing after it
     // fim_q: a word 6 kf is next in S_IN (in_end only ever precedes word 0); the fire itself waits for i_in_valid, but the chunk
     // selects (fk / rpz / tsR / c0f) take fic_n from fim_q alone so the 1 ns input delay only reaches the enables
@@ -1043,6 +2205,9 @@ module SCE (                // DO NOT modify interface
     end
     wire       fire_n = frm_n || frl_n || fim_n || iswN;
     wire [2:0] fk_n   = frm_n ? rdk_p2 - 3'd1 : (fim_q && !frl_n) ? fic_n : lastk;
+`ifdef LSK_WRP
+    assign     dmy_n  = `DMK(fk_n);
+`endif
     wire       fim_qA = fimA && so[S_IN], fim_qB = fimB && so[S_IN];                  // fim_q for in_v = 0 / 1
     wire [2:0] fk_nA  = frm_n ? rdk_p2 - 3'd1 : (fim_qA && !frl_n) ? ficA : lastk;   // fk_n for in_v = 0 / 1
     wire [2:0] fk_nB  = frm_n ? rdk_p2 - 3'd1 : (fim_qB && !frl_n) ? ficB : lastk;
@@ -1062,69 +2227,111 @@ module SCE (                // DO NOT modify interface
     reg  [2:0] lastk1;                                              // lastk + 1 (lastk is stable long before use)
     wire       fkl_n  = frm_n ? (rdk_p2 == lastk1) : (fim_q && !frl_n) ? (fic_n == lastk) : 1'b1;   // fk_n == lastk without the decrement
     wire [6:0] frw_n  = frm_n ? rdr_p2 : frl_n ? rdr_d : ir;
+`ifdef R370_SOD
+    wire        r370_btn = (so[S_DRN] && dn == DN && !`RDO) || (so[S_BT] && !bt_done);
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (!rqx[0] && r370_btn !== (st_n == S_BT)) $display("R370 MISMATCH sod %b st_n %0d @%0t", r370_btn, st_n, $time);
+`endif
+`endif
     always @(posedge i_clk) begin
         if (rqx[0]) begin
             so <= 10'd1 << S_IN; se_r <= 1'b0; finR <= 7'h7F; frd <= 1'b0; fwr <= 1'b0; rdA <= 10'd0;
         end else begin
             so    <= 10'd1 << st_n;
+`ifdef R370_SOD
+            so[S_BT] <= r370_btn;   // SCE370: direct decode (== st_n == S_BT)
+`endif
             se_r  <= seN;
             finR  <= {7{in_n}};
-            frd   <= (dpL && S_rd[0]) || ord_n;
-            fwr   <= dpL && S_wr[0];
+            frd   <= ld0 || rd_n || ord_n;   // ld0: slot 0 chunk 0 (rdA = {orow_n, rt_n} = 0 outside S_OUT)
+            fwr   <= wf_n;
             rdA   <= {rdr_n, rdk_n};
         end
-        wra <= {siNm1, wk};   wk_d <= wk;
-        for (k0 = 0; k0 < 48; k0 = k0 + 1) wpR[k0] <= (wk_d == k0 / 6);   // one cycle after wra: D is not registered
+`ifdef CYC_A
+        wra <= (wfl_q && !wfd_q) ? {rdr_d, lastk} : wram_q;
+`else
+        wra <= wfl_q ? {rdr_d, lastk} : wram_q;
+`endif
+        wram_q <= {rdr_p1, rdk_p1 - 3'd1};
+        if (rqx[0]) begin wfm_q <= 1'b0; wfl_q <= 1'b0; kl1 <= 1'b0; end
+        else begin wfm_q <= wfm_d; kl1 <= kl1_d; wfl_q <= kl1; end
+`ifdef M_T
+        if (rqx[1]) begin tupG <= 0; end
+        else begin tupG <= {`NT{(so[S_DRN] && dn == DN) || (dec && lo)}}; end
+`else
         if (rqx[1]) begin tupR <= 16'd0; end
-        else begin tupR <= {16{(so[S_DRN] && dn == DN) || (dec && lo)}}; end
+        else begin tupR <= {16{dec && !xin}}; end
+`endif
         // rot_pre = rotR of the next cycle: DP the slot end of slots 0..127 (t_n + 1 == a_se without a slot end), or S_OUT rt == nR after a burst
         if (rqx[2]) begin rot_pre <= 8'd0; rotR <= 16'd0; end
         else begin
-            rot_pre <= {8{(dpL && !seN && !siN[7] && S_se[1]) || (so[S_OUT] && rbusy && rt == nRm2)}};
+            rot_pre <= {8{(pa && dpL && !wrp) || (dpL && !seN && !siN[7] && !wf2 && (rd_n ? ({1'b0, rk} == nRm2) : rklast)) || (so[S_OUT] && cur_vld && rem[7:2] == 6'd8)}};
             for (k0 = 0; k0 < 16; k0 = k0 + 1) rotR[k0] <= rot_pre[k0 / 2];
         end
         ivR <= i_in_valid;
+`ifdef M_CP
+        if (rqx[3]) begin cpAg <= 8'd0; cpBg <= 8'd0; end
+        else for (k0 = 0; k0 < 8; k0 = k0 + 1) begin
+            cpAg[k0] <= (frm_n || frl_n || iswN) && (in_v ? fkoB[k0] : fkoA[k0]);
+            cpBg[k0] <= in_v ? (fim_qB && fkoB[k0]) : (fim_qA && fkoA[k0]);
+        end
+`else
         if (rqx[3]) begin cpA <= 24'd0; cpB <= 24'd0; end
         else for (k0 = 0; k0 < 24; k0 = k0 + 1) begin   // in_v selects last: fk_n per in_v value (fk_nA / fk_nB)
             cpA[k0] <= (frm_n || frl_n || iswN) && (in_v ? fkoB[k0 / 3] : fkoA[k0 / 3]);
             cpB[k0] <= in_v ? (fim_qB && fkoB[k0 / 3]) : (fim_qA && fkoA[k0 / 3]);
         end
+`endif
         if (rqx[4]) begin
-            ldA <= 6'd0; inqR <= 6'd0; inpos <= 47'd1; irl <= 1'b0; fv <= 1'b0; fd <= 1'b0; fxe <= 1'b0;
+`ifdef R_INP
+            inposR <= 47'd1;
+`else
+            inpos <= 47'd1;
+`endif
+            ldA <= 6'd0; inqR <= 6'd0; irl <= 1'b0; fv <= 1'b0; fd <= 1'b0; fxe <= 1'b0;
         end else begin
             for (k0 = 0; k0 < 6; k0 = k0 + 1) ldA[k0] <= rdv_p2 || (i_in_valid && in_n && ilg_n[k0]);
             inqR <= {6{i_in_valid && in_n}};
+`ifdef R_INP
+            if (so[S_IN]) inposR <= in_v ? {inposR[45:0], inposR[46]} : inposR;
+`else
             if (so[S_IN]) inpos <= inpos_n;
+`endif
             irl <= (ir == 7'd127);
             fv  <= fire_n;
-            fd  <= fire_n && !out_n && (frw_n != 7'd0);
+            fd  <= fire_n && !out_n && (frw_n != 7'd0) && !`DMK(fk_n);
             fxe <= frm_n;
         end
         lastk1 <= lastk + 3'd1;
         fk  <= fk_n;   frw <= frw_n;   c0f <= (fk_n == 3'd0);
         rdr_p1 <= rdA[9:3];   rdr_p2 <= rdr_p1;   rdr_d <= rdr_p2;
         nRC <= (nR == nC);
-        if (rqx[5]) pc <= 3'd0; else pc <= pc + {2'd0, lwR[0]};
-        if (rqx[5]) lwR <= 96'd0;
-        else lwR <= {96{s2v}};
+        pc  <= rqx[5] ? 7'd1 : pc_n;
+        fe  <= rqx[5] ? 7'd0 : {7{s1v}} & pc_n;
+        if (rqx[5]) lwR <= 12'd0;
+        else lwR <= {12{s2v}};
         // oidx_n == c without the incrementer: oidx + 1 == c is oidx == c - 1 (the selects come from rem / rowin / cur_vld flops, one AND-OR level)
-        for (k0 = 0; k0 < 56; k0 = k0 + 1) tsR[k0] <= out_n ? (k0 % 7 != 6 && (
-              (os_inc  && oidx == (6 * (k0 / 7) + k0 % 7 + 63) % 64)
-           || (os_hold && oidx == 6 * (k0 / 7) + k0 % 7)
-           || (os_ld3  && 6 * (k0 / 7) + k0 % 7 == 3)
-           || (os_ld2  && 6 * (k0 / 7) + k0 % 7 == 2))) : (in_v ? fkoB[k0 / 7] : fkoA[k0 / 7]);
-        for (k0 = 0; k0 < 24; k0 = k0 + 1) begin
-            rpz[k0]  <= fkl_n && lm_eq[k0];
-            aRm[k0]  <= (qak == lastk) && lm_eq[k0];
-            pad1[k0] <= (qak == lastk) && lm_gt[k0];
-            padm[k0] <= pad1[k0];
-        end
-        aL0 <= (qak != 3'd0);
-        p0x <= qav && (qak == 3'd0) && (qarow == 7'd127);
+        if (rqx[4]) ws <= 6'd1;
+        else ws <= os_inc ? {ws[4:0], ws[5]} : os_ld3 ? 6'b001000 : os_ld2 ? 6'b000100 : ws;
+`ifdef CYC_C6D
+        utx <= lkA ? lastk - 3'd3 : lkC ? (deep ? 3'd4 : 3'd5) : lastk;        // fires per row - 1 (chunks 3.. / 1.. / 0.. lastk)
+`else
+        utx <= lkA ? lastk - 3'd3 : lkC ? lastk - 3'd1 : lastk;        // fires per row - 1 (chunks 3.. / 1.. / 0.. lastk)
+`endif
+        for (k0 = 0; k0 < 30; k0 = k0 + 1) utR[k0] <= (utx == (k0 % 5) + 3);
+        rpzf <= fkl_n;
+        if (adv) begin s1lf <= (qak == lastk); s2lf <= s1lf; end
+        if (adv) begin aL0 <= (qak != 3'd0); p0x <= qav && (qak == 3'd0) && (qarow == 7'd127); end
     end
     always @(posedge i_clk) begin
         seam_q <= i_seam_num;
+`ifdef H365_RDY
+`ifdef SCE_DBG
+        rdy_ref <= rq_s ? 1'b1 : in_n;
+`endif
+`else
         rdy    <= rq_s ? 1'b1 : in_n;
+`endif
     end
 `ifdef SCE_DBG
     reg [3:0] st_c; reg [4:0] t_c; reg [7:0] si_c; reg rw_c, cv_c, rb_c; reg [7:0] rem_c; reg [3:0] rt_c; reg chk_on;
@@ -1134,7 +2341,7 @@ module SCE (                // DO NOT modify interface
             $display("SHADOW MISMATCH st %0d/%0d t %0d/%0d si %0d/%0d rw %b/%b cv %b/%b rb %b/%b rem %0d/%0d rt %0d/%0d @%0t", st, st_c, t, t_c, si, si_c, rowin, rw_c, cur_vld, cv_c, rbusy, rb_c, rem, rem_c, rt, rt_c, $time);
     end
 `endif
-`ifdef SCE_DBG
+`ifdef SCE_DBG_CTL   // stale control model (a_ls / a_wst / a_se were removed upstream); kept out of SCE_DBG
     // reference decodes of the flags above (from st / t / a_* and the current pipeline flops), checked every cycle
     wire       r_dp  = (st == S_DP);
     wire       r_rd  = (r_dp && !a_ls && ((t < a_wst) || (t >= a_wend))) || ((st == S_OUT) && rbusy);
@@ -1169,7 +2376,7 @@ module SCE (                // DO NOT modify interface
         if (r_wr && (wra != {si[6:0] - 7'd1, r_wk[2:0]})) cbad = 1'b1;
         if ((in_v && st == S_IN) && rdv_d) cbad = 1'b1;
         if (rdv_d && (rdr_d != rdA_d3[9:3] || rdk_d != rdA_d3[2:0])) cbad = 1'b1;
-        if (st == S_PREP && (pp_wn != w_img - pend || pp_wl != pp_wn - 8'd1 || pp_nR != nck(w_img + 8'd4) - {3'd0, pp_x} || pp_nC != nck(pp_wn) ||
+        if (bt_done && (pp_wn != pp_w - pp_pe || pp_wl != pp_wn - 8'd1 || pp_nR != nck(pp_w + 8'd4) - {3'd0, pp_x} || pp_nC != nck(pp_wn) ||
             {1'b0, pp_lk, 4'd0} + {2'd0, pp_lk, 3'd0} + {4'd0, pp_ll} != {1'b0, pp_wl} || pp_ll >= 8'd24)) cbad = 1'b1;
         if (fv != r_fv || (r_fv && (fk != r_fk || frw != r_frw || fxe != r_fx || fd != (st != S_OUT && r_frw != 7'd0) || c0f != (r_fk == 3'd0)))) cbad = 1'b1;
         for (kd = 0; kd < 24; kd = kd + 1) begin
@@ -1181,345 +2388,1035 @@ module SCE (                // DO NOT modify interface
         for (kd = 0; kd < 6; kd = kd + 1) if (ldA[kd] != (rdv_d || (in_v && st == S_IN && il == kd))) cbad = 1'b1;
         for (kd = 0; kd < 48; kd = kd + 1) begin
             if (r_wrq && wpR[kd] != (r_wkq == kd / 6)) cbad = 1'b1;
-            if (lwR[kd] != s3v || lwR[kd + 48] != s3v) cbad = 1'b1;
+            if (kd < 12 && lwR[kd] != s3v) cbad = 1'b1;
         end
         for (kd = 0; kd < 56; kd = kd + 1)
             if ((st == S_OUT) ? tsR[kd] != (kd % 7 != 6 && oidx == 6 * (kd / 7) + kd % 7) : (r_fv && tsR[kd] != (r_fk == kd / 7))) cbad = 1'b1;
         if (s1v && aL0 != (s1k != 3'd0)) cbad = 1'b1;
         if (s1v && p0x != (s1k == 3'd0 && s1row == 7'd127)) cbad = 1'b1;
-        if (rotR != {16{(r_dp && !si[7] && t == a_se) || r_ro2}}) cbad = 1'b1;
+        if (rotR != {16{(r_dp && !si[7] && t == a_se) || r_ro2 || xr}}) cbad = 1'b1;
         if (st == S_IN && inpos != (47'd1 << (ic * 6 + il))) cbad = 1'b1;
         if (inqR != {6{in_v && st == S_IN}} || (inqR[0] && rdv_d)) cbad = 1'b1;
         if (r_dp && t > 5'd15) cbad = 1'b1;
         if (siN1 != siN[6:0] + 7'd1 || siNm1 != siN[6:0] - 7'd1) cbad = 1'b1;
-        if (tN != t_n || siN != si_n || dpL != dp_n) cbad = 1'b1;
+        if (!bt_done && !rdg && (tN != t_n || siN != si_n || dpL != dp_n)) cbad = 1'b1;   // bt_done is combinational: ld0 loads DP t0 directly
         if (dp_n != (st_n == S_DP) || pre_n != (st_n == S_PRE) || prep_n != (st_n == S_PREP) || in_n != (st_n == S_IN)) cbad = 1'b1;
         if (cbad) $display("CTL MISMATCH st %0d t %0d si %0d @%0t", st, t, si, $time);
     end
-    // row tags: prv chunk c holds row ptag[c]; sq lanes 4g.. hold (qtr[g], qtk[g]). A fire must find the row above in prv, the stream
-    // chunk complete in sq; a write must find its row in prv; the gearbox must read its row from prv.
-    reg [7:0] ptag [0:7];   reg [7:0] qtr [0:5];   reg [2:0] qtk [0:5];   reg [7:0] grow;   integer kt;
+`endif
+`ifdef SCE_DBG
+    // cR: line tags. ltg[m] = {row, chunk} of stage m (0 = cwr); a computed fire must find the chunk above at the U tap, a write its
+    // chunk in cwr, and the gearbox its chunk in cwr
+    reg [10:0] ltg [0:7];   reg [7:0] grow;   reg [5:0] gwd;   integer kt;
     always @(posedge i_clk) begin
-        if (rq_s) begin
-            for (kt = 0; kt < 8; kt = kt + 1) ptag[kt] <= 8'hFF;
-            grow <= 8'hFF;
-        end else begin
-            if (fv) begin
-                if (fd && ptag[fk] != {1'b0, frw} - 8'd1) $display("TAG HAZARD U row %0d chunk %0d has %0d @%0t", frw, fk, ptag[fk], $time);
-                for (kt = 0; kt < 6; kt = kt + 1)
-                    if ((fk != lastk || 4 * kt <= lastl) && (qtr[kt] != {1'b0, frw} || qtk[kt] != fk))
-                        $display("TAG HAZARD sq row %0d chunk %0d group %0d has %0d/%0d @%0t", frw, fk, kt, qtr[kt], qtk[kt], $time);
-                ptag[fk] <= {1'b0, frw};
-            end
-            if (fwr && ptag[wra[2:0]] != {1'b0, wra[9:3]}) $display("TAG HAZARD write row %0d chunk %0d has %0d @%0t", wra[9:3], wra[2:0], ptag[wra[2:0]], $time);
-            if (st == S_OUT) begin
-                if (!cur_vld && rowin || cur_vld && rem < 8'd4 && rowin) begin
-                    if (ptag[0] != grow + 8'd1) $display("TAG HAZARD gearbox start row %0d has %0d @%0t", grow + 8'd1, ptag[0], $time);
-                    grow <= grow + 8'd1;
-                end
-                if (cur_vld && rem >= 8'd8 && 4 * oidx < wdp && ptag[oidx / 6] != grow)
-                    $display("TAG HAZARD gearbox row %0d word %0d has %0d @%0t", grow, oidx, ptag[oidx / 6], $time);
-            end
-            if (so[S_PREP]) grow <= 8'hFF;
+        if (fv) begin
+            ltg[0] <= {1'b0, frw, fk};
+            for (kt = 1; kt < 8; kt = kt + 1) ltg[kt] <= ltg[kt - 1];
+            if (fd && !(frw == 7'd1 && !wrp) && ltg[utx] !== {1'b0, frw - 7'd1, fk}) $display("LINE HAZARD U row %0d chunk %0d tap %0d has %0d/%0d @%0t", frw, fk, utx, ltg[utx][9:3], ltg[utx][2:0], $time);
         end
-        for (kt = 0; kt < 6; kt = kt + 1)
-            if (ldA[kt]) begin
-                qtr[kt] <= rdv_d ? {1'b0, rdr_d} : {1'b0, ir};
-                qtk[kt] <= rdv_d ? rdk_d : ic;
+        if (rq_s || pa) begin grow <= 8'hFF; gwd <= 6'd0; end
+        else if (st == S_OUT) begin
+            if (!cur_vld) begin if (rowin) begin grow <= grow + 8'd1; gwd <= 6'd2; end end
+            else if (rg4) begin
+                gwd <= gwd + 6'd1;
+                if (4 * gwd < wdp && ltg[0][2:0] !== gwd / 6) $display("LINE HAZARD gearbox row %0d word %0d has %0d/%0d @%0t", grow, gwd, ltg[0][9:3], ltg[0][2:0], $time);
+            end else if (rowin) begin
+                grow <= grow + 8'd1; gwd <= (rem[1:0] == 2'd0) ? 6'd3 : 6'd2;
+                if (ltg[0] !== {1'b0, grow[6:0] + 7'd1, 3'd0}) $display("LINE HAZARD gearbox switch to row %0d has %0d/%0d @%0t", grow + 8'd1, ltg[0][9:3], ltg[0][2:0], $time);
             end
+            if (cur_vld && !rg4 && !rowin && !(rem == 8'd0 && orow == 8'd128)) $display("LINE HAZARD gearbox stall rem %0d @%0t", rem, $time);
+        end
     end
 `endif
 
     // ------------------------------------------------------------------ slot constants (see slot control)
+    integer tki;
     always @(posedge i_clk) begin
-        if (rq_k) begin
-            knx <= 4'd0;
-            A_Wn <= 5'd0; A_J <= 5'd0; A_ls <= 1'b0;
-            B_Wn <= 5'd0; B_wst <= 5'd0; B_wend <= 5'd0; B_ls <= 1'b0;
-            n_wst <= 5'd0; n_wend <= 5'd0; n_se <= 5'd0; n_knx <= 3'd0; n_ls <= 1'b0;
-            a_wst <= 5'd0; a_wend <= 5'd0; a_se <= 5'd0; a_knx <= 3'd0; a_ls <= 1'b0;
-        end else begin
-            if (dp && t < 5'd2) knx <= div24(th[0]);
-            // A: from knx / nR / nC / wrp / si
-            A_Wn  <= (wrp && {1'b0, knx} < {1'b0, nC}) ? {1'b0, nC} - {1'b0, knx} : 5'd0;
-            A_J   <= ({1'b0, knx} + 5'd5 > {1'b0, nR}) ? {1'b0, knx} + 5'd5 - {1'b0, nR} : 5'd0;
-            A_ls  <= (si == 8'd127);
-            // B
-            B_Wn   <= A_Wn; B_ls <= A_ls;
-            B_wst  <= A_J;
-            B_wend <= A_J + A_Wn;
-            // C: the schedule of the next slot
-            n_wst  <= B_wst;
-            n_wend <= B_wend;
-            n_ls   <= B_ls;
-            n_knx  <= knx[2:0];
-            n_se   <= B_ls ? ((B_wend > 5'd5) ? B_wend - 5'd1 : 5'd4) : {1'b0, nR} + B_Wn - 5'd1;
-            if (st == S_PRE) begin          // slot 0: no write-back
-                a_wst <= 5'd0; a_wend <= 5'd0; a_se <= {1'b0, nR} - 5'd1; a_knx <= 3'd0; a_ls <= 1'b0;
-            end else if (slot_end) begin
-                a_wst <= n_wst; a_wend <= n_wend; a_se <= n_se; a_knx <= n_knx; a_ls <= n_ls;
-            end
-        end
+        if (rq_k) tk <= 8'd0;
+`ifdef R_T
+        else if (dp && tl2) for (tki = 0; tki < 8; tki = tki + 1)
+`else
+        else if (dp && t < 5'd2) for (tki = 0; tki < 8; tki = tki + 1)
+`endif
+            // pa: thl[7:0] <= K without the tinm compare (thl[7:0] = pend == 0 || pmg[0] ? 255 : min(pmk[0] ? th[0] : 255, bcol))
+            tk[tki] <= pa ? (pend != 0 && !pmg[0] && ((pmk[0] && th[0] <= 24 * tki + 23) || bcol <= 24 * tki + 23)) : (th[0] <= 24 * tki + 23);
     end
 
     // ------------------------------------------------------------------ datapath registers
     integer j0, j1;
-    reg [TW-1:0]   tnew;                    // row entry leaving T[127] with the new seam's step in slot pins (higher slots cleared)
-    reg [1:0]      tdd;                     // step of the row being pushed: 1 = lft, 2 = rgt
-    reg            rq_t, prep_d;
+    reg  [1:0]     tdd [0:3];               // step of row 4g + e of the group g being pushed: 1 = lft, 2 = rgt
+    reg            rq_t, prep_d, xr;
+    reg            thfx;   // SCE331: skip pass, rotate right after xr came before the th sort pipeline settled -> reload th one cycle later
     reg  [1:0]     tsd [0:NL-1];
-    reg  [1:0]     tm3 [0:NG-1];            // per group of T[127]: % 3 / % 9, registered from the value T[127] takes at this edge
-    reg  [3:0]     tm9 [0:NG-1];
-    reg  [1:0]     tddB;                    // step of the second row pushed in a two-row push
-    reg [TW-1:0]   tnewB;                   // same as tnew for the entry leaving T[126]
-    reg  [1:0]     tm3b [0:NG-1];           // per group of T[126]
-    reg  [3:0]     tm9b [0:NG-1];
-    // T[124..127] hold power-up X during the first backtrace (rows pushed up from below, T[0] / T[1] reset); every read of them is
-    // masked by pins there, but a reconverging gate mapping lets the X through (tsd X with so[S_PREP] = 0). tok (0 until the first
-    // S_PREP) zeroes them at the read; from the first S_PREP on (T[126] / T[127] = the reset zeros) the masks are transparent.
-    reg            tok;
-    wire [TW-1:0]  Tm124 = T[124] & {TW{tok}}, Tm125 = T[125] & {TW{tok}}, Tm126 = T[126] & {TW{tok}}, Tm127 = T[127] & {TW{tok}};
-    wire [TW-1:0]  tnx127 = tupR[15] ? Tm125 : rotR[15] ? T[0]  : Tm127;
-    wire [TW-1:0]  tnx126 = tupR[15] ? Tm124 : rotR[15] ? Tm127 : Tm126;
+    // SCE339 T planes. Plane k = the steps of pending slot k, 32 words x 8 bits (word w = rows 4w..4w+3, row 4w+e at bits 2e +: 2;
+    // 1 = col+1, 2 = col-1 going down). A backtrace pushes one group per decode (groups 31 down to 0, 32 pushes): only plane pins
+    // shifts (word 0 takes {tdd[3..0]}, word w takes word w-1), so after the backtrace word g holds group g; the other planes hold.
+    // This is the old T (rotated by 4 per push / by 1 per row, base-3 re-encode of the other slots) in absolute row order:
+    // T[j] = row ar + j, so T[1] = row ar + 1 (gsel / rsel) and, at pa, T[124] (row 0's entry before the last push) = row 0.
+    // Each plane is clocked through 16 hand ICGs (TLATNCAX12, 16 flops each) with the shared enable pps[k], no hold mux.
+`ifdef SCE353_TRING
+    reg  [4*NL-1:0] pps4;                   // SCE353: ring r of plane k is pushed at the next edge (bit 4k + r: tupR, pins == k, tg3 % 4 == r)
+`else
+    reg  [NL-1:0]  pps;                     // plane k shifts at the next edge (tupR with pins == k), registered with tupR
+`endif
+    reg  [NL-1:0]  pact;                    // slot k < pend, registered: masks reads of planes not yet written (power-up X)
+`ifdef SCE353_TRING
+    reg  [4:0]     gx;                      // SCE353: (ar + 1) / 4, the group of the row whose step the next rotate applies
+`else
+    reg  [31:0]    gsel;                    // one-hot (ar + 1) / 4: group of the row whose step the next rotate applies
+`endif
+    reg  [3:0]     rsel;                    // one-hot (ar + 1) % 4
+    wire [255:0]   pv [0:NL-1];             // plane k, row r at bits 2r +: 2
+    wire [7:0]     pw0 = {tdd[3], tdd[2], tdd[1], tdd[0]};
+    // tdd is consumed only at the edge after a decode (push / pa), both in S_BT: clock it from a TLATNCAX12 with E = bt so it
+    // launches with the same CK->ECK delay as the plane flops that capture it (DC-SDF hold; SCE347 ff4 pattern)
+    wire           gtd; `ifdef R370_NOICG wire gtd_en; `endif
+    `ifdef R370_NOICG assign gtd_en = (bt); `else TLATNCAX12 u_tdcg (.ECK(gtd), .E(bt), .CK(i_clk)); `endif
+    `ifdef R370_NOICG always @(posedge i_clk) if (gtd_en) `else always @(posedge gtd) `endif begin
+        tdd[3] <= (te3 == 2'd3) ? stp3 : tsv3;
+        tdd[2] <= te3[1]        ? stp2 : tsv2;
+        tdd[1] <= (te3 != 2'd0) ? stp1 : tsv1;
+        tdd[0] <= stp0;
+    end
+`ifdef SCE353_TRING
+    // SCE353 T rings. Plane k = 4 rings of 8 words (word = 4 rows x 2 bits, row 4g + e at bits 2e +: 2); ring r holds groups
+    // r, r + 4, .., r + 28. Push (backtrace, groups 31 down to 0, one per decode): ring tg3 % 4 of plane pins shifts up
+    // (W[0] <= tdd, W[i + 1] <= W[i]), so after the 32 pushes W[i] of ring r = group r + 4i. Read: group g at W[0] of ring
+    // g % 4 (no 32:1 mux). Ring r of every plane rotates up (W[0] <= W[7]) while trp[r] (up-rotations mod 8) differs from
+    // ttg[r] = -(index of the first group of ring r at or after gx) mod 8: a passed group's ring moves on (7 rotations, >= 12
+    // rows ahead of its use) and every ring is home (trp 0) whenever gx = 0 (pa, redo, backtrace).
+    reg  [2:0]     trp [0:3];
+    wire [2:0]     ttg [0:3];
+    wire [3:0]     trq;                     // ring r rotates at the next edge
+    wire [7:0]     tw0 [0:4*NL-1];          // W[0] of ring r of plane k at 4k + r
+    genvar gk, grr, grc;
+    generate for (grr = 0; grr < 4; grr = grr + 1) begin : G_TT
+        assign ttg[grr] = 3'd0 - (gx[4:2] + {2'd0, (gx[1:0] > grr)});
+        assign trq[grr] = trp[grr] != ttg[grr];
+        always @(posedge i_clk) trp[grr] <= rq_t ? 3'd0 : trp[grr] + {2'd0, trq[grr]};
+    end endgenerate
+    generate for (gk = 0; gk < NL; gk = gk + 1) begin : G_PL
+        for (grr = 0; grr < 4; grr = grr + 1) begin : r
+            wire        psh = pps4[4*gk + grr];
+            wire        ren = psh | trq[grr];
+            wire [63:0] w;                  // W[i] at 8i +: 8
+`ifdef R_RING
+            for (grc = 0; grc < 2; grc = grc + 1) begin : c   // SCE360: 32 / 32 flops per TLATNCAX12
+                wire gck; `ifdef R370_NOICG wire gck_en; `endif
+                `ifdef R370_NOICG assign gck_en = (ren); `else TLATNCAX12 u_rcg (.ECK(gck), .E(ren), .CK(i_clk)); `endif
+                reg [31:0] q;
+                if (grc == 0) begin : w0
+                    `ifdef R370_NOICG always @(posedge i_clk) if (gck_en) `else always @(posedge gck) `endif q <= {w[23:0], psh ? pw0 : w[63:56]};
+                end else begin : w4
+                    `ifdef R370_NOICG always @(posedge i_clk) if (gck_en) `else always @(posedge gck) `endif q <= w[55:24];
+                end
+                assign w[32*grc +: 32] = q;
+            end
+`else
+            for (grc = 0; grc < 3; grc = grc + 1) begin : c   // 24 / 24 / 16 flops per TLATNCAX12
+                wire gck; `ifdef R370_NOICG wire gck_en; `endif
+                `ifdef R370_NOICG assign gck_en = (ren); `else TLATNCAX12 u_rcg (.ECK(gck), .E(ren), .CK(i_clk)); `endif
+                if (grc == 0) begin : w0
+                    reg [23:0] q;
+                    `ifdef R370_NOICG always @(posedge i_clk) if (gck_en) `else always @(posedge gck) `endif q <= {w[15:0], psh ? pw0 : w[63:56]};
+                    assign w[23:0] = q;
+                end else if (grc == 1) begin : w3
+                    reg [23:0] q;
+                    `ifdef R370_NOICG always @(posedge i_clk) if (gck_en) `else always @(posedge gck) `endif q <= w[39:16];
+                    assign w[47:24] = q;
+                end else begin : w6
+                    reg [15:0] q;
+                    `ifdef R370_NOICG always @(posedge i_clk) if (gck_en) `else always @(posedge gck) `endif q <= w[55:40];
+                    assign w[63:48] = q;
+                end
+            end
+`endif
+            assign tw0[4*gk + grr] = w[7:0];
+        end
+    end endgenerate
+    wire [1:0]     prd [0:NL-1];            // plane k at row ar1 / row 0, masked
+    wire [1:0]     pr0 [0:NL-1];
+    wire [3:0]     gxr = {gx[1:0] == 2'd3, gx[1:0] == 2'd2, gx[1:0] == 2'd1, gx[1:0] == 2'd0};
+    generate for (gk = 0; gk < NL; gk = gk + 1) begin : G_PR
+        wire [7:0] sw = ({8{gxr[0]}} & tw0[4*gk]) | ({8{gxr[1]}} & tw0[4*gk + 1]) | ({8{gxr[2]}} & tw0[4*gk + 2]) | ({8{gxr[3]}} & tw0[4*gk + 3]);
+        assign prd[gk] = {2{pact[gk]}} & (({2{rsel[0]}} & sw[1:0]) | ({2{rsel[1]}} & sw[3:2]) | ({2{rsel[2]}} & sw[5:4]) | ({2{rsel[3]}} & sw[7:6]));
+        assign pr0[gk] = {2{pact[gk]}} & tw0[4*gk][1:0];
+    end endgenerate
+`ifdef SCE_DBG
+    reg trdy_d; integer trk;
+    always @(posedge i_clk) begin
+        trdy_d <= !trq[gx[1:0]];
+        if (!rq_t && (|pps4) && (trp[0] != 3'd0 || trp[1] != 3'd0 || trp[2] != 3'd0 || trp[3] != 3'd0 || (|trq)))
+            $display("TRING PUSH NOT HOME t=%0t trp=%0d%0d%0d%0d", $time, trp[3], trp[2], trp[1], trp[0]);
+        if (!rq_t && pa && (trp[0] != 3'd0 || (|trq)))
+            $display("TRING PA NOT HOME t=%0t gx=%0d trp0=%0d", $time, gx, trp[0]);
+        if (!rq_t && !pa && !prep_d && rotR[0] && !trdy_d)
+            $display("TRING TAP NOT READY t=%0t ar=%0d gx=%0d", $time, ar, gx);
+    end
+`endif
+`else
+    genvar gk, gpc;
+    generate for (gk = 0; gk < NL; gk = gk + 1) begin : G_PL
+        for (gpc = 0; gpc < 16; gpc = gpc + 1) begin : c
+            wire gck; `ifdef R370_NOICG wire gck_en; `endif
+            `ifdef R370_NOICG assign gck_en = (pps[gk]); `else TLATNCAX12 u_pcg (.ECK(gck), .E(pps[gk]), .CK(i_clk)); `endif
+            reg [15:0] q;
+            if (gpc == 0) begin : w0
+                `ifdef R370_NOICG always @(posedge i_clk) if (gck_en) `else always @(posedge gck) `endif q <= {pv[gk][7:0], pw0};
+            end else begin : wn
+                `ifdef R370_NOICG always @(posedge i_clk) if (gck_en) `else always @(posedge gck) `endif q <= pv[gk][16*gpc - 8 +: 16];
+            end
+            assign pv[gk][16*gpc +: 16] = q;
+        end
+    end endgenerate
+    wire [1:0]     prd [0:NL-1];            // plane k at row ar1 / row 0, masked
+    wire [1:0]     pr0 [0:NL-1];
+    generate for (gk = 0; gk < NL; gk = gk + 1) begin : G_PR
+        reg [7:0] sw; integer w;
+        always @* begin sw = 8'd0; for (w = 0; w < 32; w = w + 1) sw = sw | ({8{gsel[w]}} & pv[gk][8*w +: 8]); end
+        assign prd[gk] = {2{pact[gk]}} & (({2{rsel[0]}} & sw[1:0]) | ({2{rsel[1]}} & sw[3:2]) | ({2{rsel[2]}} & sw[5:4]) | ({2{rsel[3]}} & sw[7:6]));
+        assign pr0[gk] = {2{pact[gk]}} & pv[gk][1:0];
+    end endgenerate
+`endif
     integer        g1;
     integer        k1;
-    reg  [7:0]     plq_n, plq;              // the row's last pixel (lane lastl = cw[lastl + 1] at the fire), registered with Lr for q0
+    reg  [7:0]     plq_n;   reg [7:0] plq;              // the row's last pixel (lane lastl = cw[lastl + 1] at the fire), registered with Lr for q0
     integer        kp;
     always @* begin
         plq_n = 8'd0;
         for (kp = 0; kp < 24; kp = kp + 1) if (lm_eq[kp]) plq_n = plq_n | cw[kp + 1];
     end
     reg  [14:0]    c0s;                     // c0v + cz, registered (both settle long before the final merge)
+    // SCE331: the th write chain below (rq_t / pa / rotate without xr / redo) writes th this cycle; thfx reloads th only where it does not
+    wire           th_w = rq_t || pa || (!prep_d && rotR[0] && !xr) || (!prep_d && !rotR[0] && so[S_DRN] && `RDO);
 
+    wire [7:0]  cwr_n [0:25];                 // SCE347: next cwr (shared D net of cwr and the prv FFs)
+    genvar      gjn;
+    generate for (gjn = 0; gjn < 26; gjn = gjn + 1) begin : G_CWRN
+        if (gjn >= 2) begin : a assign cwr_n[gjn] = rpz[(gjn + 22) % 24] ? p0r : cw[gjn]; end
+        else begin : b assign cwr_n[gjn] = cw[gjn]; end
+    end endgenerate
+    // SCE359: p0r launches on its own TLATNCAX12 (matched to the fv-gated cwr capture; ungated p0r raced it on prop hold)
+`ifdef R370_P0R
+`ifdef LSK_C6
+`ifndef CYC_C6D
+    // rdv_d/rdk_d and the two skip modes all update on this edge. Form
+    // their next p0rd together so p0r's D and enable use a registered select.
+    reg         p0rd;
     always @(posedge i_clk) begin
-        for (j0 = 0; j0 < 26; j0 = j0 + 1) cwr[j0] <= (j0 >= 2 && j0 < 26 && rpz[(j0 + 22) % 24]) ? p0r : cw[j0];
-        for (j0 = 0; j0 < 24; j0 = j0 + 1) begin
-            Ur[j0] <= Un[j0];
-            {qcs[j0], qcu[j0]} <= sgx({1'b0, Rr[j0]} - {1'b0, Lr[j0]});   // straight from the q0 registers (no mux in front)
-            {qls[j0], qdl[j0]} <= sgx({1'b0, Ur[j0]} - {1'b0, Lr[j0]});
-            {qrs[j0], qdr[j0]} <= sgx({1'b0, Ur[j0]} - {1'b0, Rr[j0]});
-            sU_r[j0] <= (j0 == 0) ? mwr[0] + {7'd0, czm} : mwr[j0];
-            sL_r[j0] <= ((j0 == 0) ? msave : (j0 == 1) ? mwr[0] + {7'd0, czm} : mwr[j0 - 1]) + {7'd0, qdl[j0]} + {14'd0, qls[j0]};
-            sR_r[j0] <= mwr[j0 + 1] + {7'd0, qdr[j0]} + {14'd0, qrs[j0]};
-            cuA[j0] <= qcu[j0] + {7'd0, qcs[j0]};  cuB[j0] <= cuA[j0];
-            mnr[j0] <= best_n[j0];
-            bs2[j0]  <= ((j0 == 0) ? cs0 : mnr[j0] + {7'd0, cuB[j0]}) | {15{padm[j0] || (j0 == 0 && p0xd)}};
-        end
-        for (j0 = 0; j0 < 24; j0 = j0 + 1) dirr[2*j0 +: 2] <= dir_n[j0];
+        if (rq_c) p0rd <= 1'b0;
+        else if (bt_done)
+            p0rd <= rdv_p2 && lkL &&
+                    ((!cw6 && rdk_p2 == 3'd3) || (cw6 && rdk_p2 == 3'd1));
+        else if (rdg) p0rd <= 1'b0;
+        else p0rd <= rdv_p2 && `DMK(rdk_p2);
+    end
+`else
+    wire        p0rd = rdv_d && `DMK(rdk_d);
+`endif
+`else
+    wire        p0rd = rdv_d && `DMK(rdk_d);
+`endif
+`else
+    wire        p0rd = rdv_d && `DMK(rdk_d);
+`endif
+    wire        p0ck; `ifdef R370_NOICG wire p0ck_en; `endif
+    `ifdef R370_NOICG assign p0ck_en = ((fv && c0f) || p0rd); `else TLATNCAX12  u_p0cg (.ECK(p0ck), .E((fv && c0f) || p0rd), .CK(i_clk)); `endif
+    `ifdef R370_NOICG always @(posedge i_clk) if (p0ck_en) `else always @(posedge p0ck) `endif p0r <= p0rd ? iqr[7:0] : sq[0];
+    always @(posedge i_clk) begin
+        old_push <= push;
+        late_v <= !rqx[5] && push && s3row == 7'd127;
+        late_k <= s3k;
+        late_dir <= dirq;
+    end
+    always @(posedge i_clk) begin
+        // SCE347 fl3: the DP datapath registers (cwr .. bs2, dirr, mwr, czm, plq, msave) are in g_dp, clocked by hand ICGs (E = adv)
         // argmin stages (see argmin)
         for (j0 = 0; j0 < 6; j0 = j0 + 1) begin
-            f4[j0] <= {bs2[4*j0 + 3] < bs2[4*j0 + 2], bs2[4*j0 + 3] < bs2[4*j0 + 1], bs2[4*j0 + 2] < bs2[4*j0 + 1],
-                       bs2[4*j0 + 3] < bs2[4*j0],     bs2[4*j0 + 2] < bs2[4*j0],     bs2[4*j0 + 1] < bs2[4*j0]};
+            f4[j0] <= {ML[4*j0 + 3] < ML[4*j0 + 2], ML[4*j0 + 3] < ML[4*j0 + 1], ML[4*j0 + 2] < ML[4*j0 + 1],
+                       ML[4*j0 + 3] < ML[4*j0],     ML[4*j0 + 2] < ML[4*j0],     ML[4*j0 + 1] < ML[4*j0]};
             w4[j0] <= w4n[j0]; w4i[j0] <= w4in[j0]; w4d[j0] <= w4dn[j0];
             w6[j0] <= w4[j0];  w6i[j0] <= w4i[j0];  w6d[j0] <= w4d[j0];
         end
+`ifdef R370_BSC
+        f4[2][1] <= r370_bslt(ML[10], ML[8]);    // SCE371 BSC (GPT arcsB): == ML[10] < ML[8]
+        f4[4][5] <= r370_bslt(ML[19], ML[18]);   // == ML[19] < ML[18]
+`endif
         // (v1 = bs2 one stage on is ML[0..23]: the row-127 chunk is pushed at the same edge, the next push comes after w4 reads it)
         for (j0 = 0; j0 < 6; j0 = j0 + 1)
             for (j1 = j0 + 1; j1 < 6; j1 = j1 + 1) f6[fidx(j0, j1)] <= w4[j1] < w4[j0];
-        yv <= yvn; yi <= yin; yd <= ydn;
+`ifndef R370_XR_A
+        yv <= yvn;
+`endif
+        yi <= yin; yd <= ydn;
         // bvp / gm reset: gm must be 0 when rq_c releases bm (the first argmin follows S_TAIL, not S_PRE)
-        bvp <= rqx[5] ? 4'd0 : {bvp[2:0], s3v && s3row == 7'd127}; bkp[0] <= s3k; for (j0 = 1; j0 < 4; j0 = j0 + 1) bkp[j0] <= bkp[j0 - 1];
-        ycv <= yv; yci <= yi; ycd <= yd; yck <= bkp[3]; ycc <= {bkp[3], 4'd0} + {1'b0, bkp[3], 3'd0} + {3'd0, yi};
+        bvp <= rqx[5] ? 4'd0 : {bvp[2:0], late_v}; bkp[0] <= late_k; for (j0 = 1; j0 < 4; j0 = j0 + 1) bkp[j0] <= bkp[j0 - 1];
+`ifndef R370_XR_A
+        ycv <= yv;
+`endif
+        yci <= yi; ycd <= yd; yck <= bkp[3]; ycc <= {bkp[3], 4'd0} + {1'b0, bkp[3], 3'd0} + {3'd0, yi};
         gm <= !rqx[5] && bvp[3];
-        p0xd <= p0x; dirq <= dirr;
+        if (adv) p0xd <= p0x;   dirq <= dirr;
         if (p0xd) begin c0v <= cs0; c0d <= ltrr[0] ? 2'd2 : ltlr[0] ? 2'd1 : 2'd0; end
-        c0s  <= c0v + {7'd0, cz};   plq <= plq_n;
+        c0s  <= c0v + {7'd0, cz};
         c0l  <= upd ? (c0s <= ycv) : (c0s <= bm);
-        ltlr <= ltl_n; ltrr <= ltr_n;
-        for (j0 = 1; j0 < 25; j0 = j0 + 1) mwr[j0] <= mwn[j0];
-        mwr[0] <= mwn[0];   czm <= czq ? cz : 8'd0;           // M(i-1, 0) was stored without its |R-L| (cz of row i-1): czm is added in s1
-        czq <= fd && (fk == 3'd0) && (frw != 7'd1);
+        if (adv) czq <= fd && (fk == 3'd0) && (frw != 7'd1);
         // column 0's missing |R-L|: |p1 - plast| once the last chunk is at q0 (plast = lane lastl = Lr[lastl + 1], or Rr[22] for lane 23)
-        if (q0v && q0k == lastk) cz <= absn({1'b0, plq} - {1'b0, p1r});
-        if (qav) msave <= mwr[23];
+        if (q0v && q0k == lastk && !lk) cz <= absn({1'b0, plq} - {1'b0, p1r});
         // a firing chunk replaces the row above in prv (after the DP read it as U); the stream chunk loads as chunks land
         if (fv) lpv <= cw[24];
-        if (fv && c0f) begin p0r <= sq[0]; p1r <= sq[1]; end
-        for (j0 = 0; j0 < 128; j0 = j0 + 1)
-            if (tupR[j0 / 8])      T[j0] <= (j0 == 0) ? tnewB : (j0 == 1) ? tnew : T[(j0 + 126) % 128];
-            else if (rotR[j0 / 8]) T[j0] <= T[(j0 + 1) % 128];
-        // T[0] / T[1] cleared at reset: the first pass pushes 63 times before S_PREP, so these power-up entries are T[126] / T[127]
-        // at the first S_PREP (read by tsd / tnewB / tm3b before ever being written; logically masked by pins, but a reconverging gate
-        // mapping turns the X into tsd X, p19e). T[1] is also read by tsd before the first push.
-        if (rq_s) begin T[0] <= {TW{1'b0}}; T[1] <= {TW{1'b0}}; end
+        if (fv && c0f) p1r <= sq[1];
+`ifdef SCE353_TRING
+        for (k1 = 0; k1 < NL; k1 = k1 + 1) pps4[4*k1 +: 4] <= {4{!rqx[1] && dec && !xin && pins == k1}} & (4'd1 << tg3[1:0]);   // SCE353: = tupR, plane pins, ring tg3 % 4
+`else
+        pps <= rqx[1] ? {NL{1'b0}} : ({NL{dec && !xin}} & ({{(NL-1){1'b0}}, 1'b1} << pins));   // = tupR, for plane pins only
+`endif
+        for (k1 = 0; k1 < NL; k1 = k1 + 1) pact[k1] <= (k1 < pend);
         // seam trajectories: the push of row r (cycle after its dec) stores col(r) - col(r + 1) as a trit; row 127 stores 0.
-        // Two rows decoded: the first (tdd, from T[127]) is pushed to T[1], the second (tddB, from T[126]) to T[0]
-        // S_DRN's last cycle pushes {row 128 (0), row 127 (d127)}; a decode pushes {row 2m + 2, row 2m + 1}, an upper-row
-        // crossing pushes nothing (its step waits in tsv for the re-read of row 2m + 1)
-        tdd  <= !dec ? 2'd0 : up ? {rgt1, lft1} : tsv;
-        tddB <= dec ? {rgt0, lft0} : d127;
-        if (rq_s) tsv <= 2'd0; else if (dec && xh1) tsv <= {rgt1, lft1};
+        // S_DRN preloads {row 128 (0), row 127 (d127)}; a decode pushes the four rows of its group; steps of rows above the decode's
+        // entry come from tsv (saved when an earlier decode of the group left the quarter)
+        if (st == S_DRN) begin tsv3 <= 2'd0; tsv2 <= d127; end
+        else if (dec) begin
+            if (te3 == 2'd3) tsv3 <= stp3;
+            if (te3[1])      tsv2 <= stp2;
+            if (te3 != 2'd0) tsv1 <= stp1;
+        end
         // tanc[k] is read (masked by k < pend) before seam k writes it: cleared at reset
         if (rq_s) for (k1 = 0; k1 < NL; k1 = k1 + 1) tanc[k1] <= 8'd0;
-        else if (so[S_PREP]) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= bcol;   // bcol = row 0 of the new seam
+        else if (pa) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= bcol;   // bcol = row 0 of the new seam
         rq_t <= i_rst;
-        tok  <= rq_s ? 1'b0 : (tok || so[S_PREP]);
-        prep_d <= !rq_t && so[S_PREP];
-        // decoded steps for the next tc update: in S_PREP those of row 0's entry being pushed (tnewB), else those of T[1]
+        pa     <= !rq_t && (bt_done || rdg);
+        prep_d <= !rq_t && pa;
+        xr     <= prep_d && dpL && !wrp;
+        `ifdef LSK_C6
+`ifdef CYC_C6D
+        thfx   <= !rq_t && !pa && !prep_d && rotR[0] && !xr && (lkA || (lkC && deep)) && ar == 7'd1 && !wrp;
+`else
+        thfx   <= !rq_t && !pa && !prep_d && rotR[0] && !xr && lkA && ar == 7'd1 && !wrp;
+`endif
+`else
+        thfx   <= !rq_t && !pa && !prep_d && rotR[0] && !xr && lk && ar == 7'd1 && !wrp;
+`endif   // s0n: the replayed slot-0 rotate (rotR at pa + 2)
+        // decoded steps for the next tc update: in S_PREP those of row 0's entry being pushed (tdd[0]), else those of T[1]
         // (stable for >= 7 cycles before a rotate, and row 1's entry from the first S_PRE cycle on)
         for (k1 = 0; k1 < NL; k1 = k1 + 1)
-            if (!so[S_PREP])             tsd[k1] <= trit(tfld(T[1], k1 / 3), k1 % 3);
-            else if (pins == k1)         tsd[k1] <= tddB;
+            if (!pa        )             tsd[k1] <= prd[k1];
+            else if (rdp)                tsd[k1] <= pr0[k1];   // redo: row 0
+            else if (pins == k1)         tsd[k1] <= tdd[0];    // row 0 of plane pins is pushed at this edge
             else if (pins < k1)          tsd[k1] <= 2'd0;
-            else if (pins / 3 > k1 / 3)  tsd[k1] <= trit(tfld(Tm126, k1 / 3), k1 % 3);   // row 0's entry is built from T[126] (tnewB)
-            else if (k1 % 3 == 0)        tsd[k1] <= tm3b[k1 / 3];
-            else                         tsd[k1] <= trit({1'b0, tm9b[k1 / 3]}, 2'd1);
+            else                         tsd[k1] <= pr0[k1];
         hs[1] <= h1n;
         for (k1 = 2; k1 <= NL - 2; k1 = k1 + 1) hs[k1] <= tins(hs[k1 - 1], tc[k1], k1);
         // tc: next row's columns. S_PREP: row 0, then + step(T[0]) = row 1 (first S_PRE cycle, before any rotate); rotate: + step(T[1]); rows 128 / 129 wrap to rows 0 / 1
+`ifdef SCE353_TRING
         if (rq_t) begin
-            ar <= 7'd0; a126 <= 1'b0; a127 <= 1'b0;
-            for (k1 = 0; k1 < NL; k1 = k1 + 1) begin tc[k1] <= 8'd255; th[k1] <= 8'd255; end
-        end else if (so[S_PREP]) begin
-            ar <= 7'd0; a126 <= 1'b0; a127 <= 1'b0;
+            ar <= 7'd0; gx <= 5'd0; rsel <= 4'b0010; a126 <= 1'b0; a127 <= 1'b0;
+`else
+        if (rq_t) begin
+            ar <= 7'd0; gsel <= 32'd1; rsel <= 4'b0010; a126 <= 1'b0; a127 <= 1'b0;
+`endif
+            for (k1 = 0; k1 < NL; k1 = k1 + 1) begin `S3TC[k1] <= 8'd255; th[k1] <= 8'd255; end
+`ifdef SCE353_TRING
+        end else if (pa) begin
+            ar <= 7'd0; gx <= 5'd0; rsel <= 4'b0010; a126 <= 1'b0; a127 <= 1'b0;
+`else
+        end else if (pa) begin
+            ar <= 7'd0; gsel <= 32'd1; rsel <= 4'b0010; a126 <= 1'b0; a127 <= 1'b0;
+`endif
             for (k1 = 0; k1 < NL; k1 = k1 + 1) begin
-                th[k1] <= (k1 < pend) ? th0[8*k1 +: 8] : 8'd255;
-                tc[k1] <= (k1 >= pend) ? 8'd255 : (pins == k1) ? bcol : tanc[k1];   // row 0; stepped to row 1 next cycle (row 0's entry is pushed at this edge)
+                th[k1] <= thl[8*k1 +: 8];
+                `S3TC[k1] <= (k1 >= pend) ? 8'd255 : (pins == k1) ? bcol : tanc[k1];   // row 0; stepped to row 1 next cycle (row 0's entry is pushed at this edge)
             end
         end else if (prep_d) begin
-            for (k1 = 0; k1 < NL; k1 = k1 + 1) if (k1 < pend) tc[k1] <= tstep(tc[k1], tsd[k1]);
+            for (k1 = 0; k1 < NL; k1 = k1 + 1) if (k1 < pend) `S3TC[k1] <= tstep(tc[k1], tsd[k1]);
         end else if (rotR[0]) begin
-            ar <= ar + 7'd1; a126 <= (ar == 7'd125); a127 <= a126;
+`ifdef SCE353_TRING
+            ar <= ar + 7'd1; rsel <= {rsel[2:0], rsel[3]}; if (rsel[3]) gx <= gx + 5'd1; a126 <= (ar == 7'd125); a127 <= a126;
+`else
+            ar <= ar + 7'd1; rsel <= {rsel[2:0], rsel[3]}; if (rsel[3]) gsel <= {gsel[30:0], gsel[31]}; a126 <= (ar == 7'd125); a127 <= a126;
+`endif
             for (k1 = 0; k1 < NL; k1 = k1 + 1) begin
-                th[k1] <= thn[8*k1 +: 8];
+                if (!xr) th[k1] <= thn[8*k1 +: 8];   // xr: th = thl is already row 1's (row 0's entry steps nothing)
                 if (k1 < pend)
-                    tc[k1] <= a126 ? tanc[k1] : tstep(a127 ? tanc[k1] : tc[k1], tsd[k1]);
+                    `S3TC[k1] <= a126 ? tanc[k1] : tstep(a127 ? tanc[k1] : tc[k1], tsd[k1]);
+            end
+        end else if (so[S_DRN] && `RDO) begin
+            for (k1 = 0; k1 < NL; k1 = k1 + 1) th[k1] <= thS[k1];   // redo: th as the skip pass's pa found it
+        end
+        if (thfx) for (k1 = 0; k1 < NL; k1 = k1 + 1) th[k1] <= thn[8*k1 +: 8];   // SCE331 fix: reload row 2's thresholds (now settled); thfx never coincides with another th writer (TH HAZARD THFX CONFLICT)
+    end
+    // ------------------------------------------------------------------ left-skip (Fable F3 V2)
+    // A pass whose new seam stays at columns >= 98 (and off the last column) leaves M and the pointers of columns 0..95 unchanged
+    // as long as M(i, 95) is unchanged in every row. Capture pass: {M(i,95), dir R, overflow bits of chunks 0..3} per row go to
+    // banks 16..19 of the row's chunk-7 word. Skip pass: each row reads chunks 3..7 (chunk 3 is a dummy fire: pixel context and
+    // the R candidate of column 95 from the new M(i-1, 96)), checks it against the checkpoint and restores msave / oacc from it.
+    // A failed check or a seam left of column 98 sets rdo: the pass is redone in full from S_DRN.
+    // previous seam on the last column (model 'lastcol'): the skip pass would redo, so do not speculate
+`ifdef LSK_TQ
+    // bcol_n == lastj without the bcol_n adder/select: bcol_n is cq0 - 1 (xL), cq0 + 6 (xR) or cq0 + ck of lane cp's one-hot
+    // cB0[cp] (cq0 = 6 bq), and lastj = 6 ljq + ljr (registered once lastj settles), so every term is register-only
+    reg  [4:0] ljq;  reg [5:0] ljro;  reg ljr0, ljr5;  integer kbh;
+`ifdef R370_BHQ
+    // SCE370 BHQ: r370_bh == {bq == ljq, bq == ljq + 1, bq + 1 == ljq} every cycle
+    function [2:0] r370_bhf(input [4:0] b, input [4:0] l); r370_bhf = {b == l, b == l + 5'd1, b + 5'd1 == l}; endfunction
+    reg  [2:0] r370_bh;
+`ifdef R370_LJ6
+    wire [4:0] r370_ljqn = r370_ljd6;   // SCE370 LJ6: registered lastj / 6 (no divider in the bq/ljq loop)
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (^lastj !== 1'bx && r370_ljd6 !== lastj / 8'd6) $display("R370 MISMATCH lj6 %0d lastj %0d @%0t", r370_ljd6, lastj, $time);
+`endif
+`else
+    wire [4:0] r370_ljqn = lastj / 8'd6;
+`endif
+    always @(posedge i_clk) begin
+        r370_bh <= r370_bhf(bq, r370_ljqn);
+        if (st == S_DRN && !`RDO && !(pfe && (dn == 4'd7 || dn == 4'd8))) r370_bh <= r370_bhf(bqF, r370_ljqn);
+        if (st == S_BT && dec) r370_bh <= xL ? r370_bhf(bqm1, r370_ljqn) : xR ? r370_bhf(bqp1, r370_ljqn) : r370_bhf(bq, r370_ljqn);
+        if (rq_s) r370_bh <= r370_bhf(5'd0, r370_ljqn);
+    end
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (^{bq, ljq} !== 1'bx && r370_bh !== r370_bhf(bq, ljq)) $display("R370 MISMATCH bhq %b bq %0d ljq %0d @%0t", r370_bh, bq, ljq, $time);
+`endif
+`endif
+    always @(posedge i_clk) begin
+        ljq <= lastj / 8'd6;   ljr0 <= (lastj % 8'd6) == 8'd0;   ljr5 <= (lastj % 8'd6) == 8'd5;
+        for (kbh = 0; kbh < 6; kbh = kbh + 1) ljro[kbh] <= (lastj % 8'd6) == kbh;
+    end
+    reg    bhit;
+    always @* begin
+        bhit = 1'b0;
+        for (kbh = 0; kbh < 6; kbh = kbh + 1) bhit = bhit | (bl[kbh] && |(cB0[kbh] & ljro));
+`ifdef R370_BHQ
+        bhit = (bhit && r370_bh[2]) || (xL && ljr5 && r370_bh[1]) || (xR && ljr0 && r370_bh[0]);   // SCE370 BHQ
+`else
+        bhit = (bhit && bq == ljq) || (xL && ljr5 && bq == ljq + 5'd1) || (xR && ljr0 && bq + 5'd1 == ljq);
+`endif
+    end
+    wire   bclN   = bcl || (so[S_BT] && (bcol == lastj || (dec && bhit)));
+`else
+    wire   bclN   = bcl || (so[S_BT] && (bcol == lastj || (dec && bcol_n == lastj)));
+`endif
+    wire   lkN    = lk_n && !bclN;
+    assign lkL    = bt_done && lkN;
+    assign rdg    = so[S_DRN] && (dn == DN) && `RDO;
+`ifdef LSK_CUTA
+    // cut (a): pass 4 (write-back) seeds the checkpoint. Its chunk-7 image read carries real pixels in lanes 16..19 (width 188),
+    // so it cannot be stolen; instead the next row's tail write lends banks 16..19 (cols 184..187, past width 184, garbage)
+    // to the pending checkpoint row ckrw (the DP lags the read by one row); the last row goes out in S_DRN as usual.
+    assign ckg    = ckhv && ((!wrp && img_rd && `R370K7) || so[S_DRN]);
+`ifdef CYC_A   // SCE342 (a): in pass 16 the tail read (banks 0..7 only) carries the checkpoint instead of the deferred tail write
+    assign ckt    = wrp && ckhv && ((dp_wr && !img_rd && (wra[2:0] == 3'd7)) || (pm && img_rd && `R370K7));
+`else
+    assign ckt    = wrp && ckhv && dp_wr && !img_rd && (wra[2:0] == 3'd7);
+`endif
+`else
+    assign ckg    = ckhv && ((img_rd && `R370K7) || so[S_DRN]);
+    assign ckt    = 1'b0;
+`endif
+    assign ckmask = ckv && dp_wr && !img_rd && (wra[2:0] == 3'd7);
+    assign ckw    = {bs2[23], dirr[47:46] == 2'd2, oaccm[27:24], oaccm[19:16], oaccm[11:8], oaccm[3:0]};
+`ifdef LSK_CUTB   // cut (b): pass 22 (width 168) seeds the checkpoint through its dummy chunk-7 read (lanes 16..19 = cols 184..187), pass 23 may skip
+    wire   lkwin  = ((pp_w >= 8'd172) && (pp_w <= 8'd184)) || (p == 6'd22);   // p = upcoming pass - 1 at bt_done
+    wire   ckwin  = ((pp_w >= 8'd172) && (pp_w <= 8'd184)) || (p == 6'd21);
+`else
+    wire   lkwin  = (pp_w >= 8'd172) && (pp_w <= 8'd184);
+    wire   ckwin  = lkwin;
+`endif
+`ifdef CYC_C6D
+    reg prefix_chunk;
+    always @(posedge i_clk) prefix_chunk <= bkp[3] == (c6m ? cutchunk : 3'd3);
+`endif
+`ifdef R370_FB_R95
+    // SCE371 FB_R95 (GPT fb200 release): independent 4/5/6-bit slices of nR95 vs ckR[31:17]; the highest unequal slice orders the words
+    wire r370_r95elo = nR95[3:0] == ckR[20:17], r370_r95emi = nR95[8:4] == ckR[25:21], r370_r95ehi = nR95[14:9] == ckR[31:26];
+    wire r370_r95llo = nR95[3:0] <  ckR[20:17], r370_r95lmi = nR95[8:4] <  ckR[25:21], r370_r95lhi = nR95[14:9] <  ckR[31:26];
+    wire r370_r95lt  = (r370_r95llo & r370_r95emi & r370_r95ehi) | (r370_r95lmi & r370_r95ehi) | r370_r95lhi;
+    wire r370_r95ne  = ~(r370_r95elo & r370_r95emi & r370_r95ehi);
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (^{nR95, ckR[31:17]} !== 1'bx && {r370_r95lt, r370_r95ne} !== {nR95 < ckR[31:17], nR95 != ckR[31:17]})
+        $display("R370 MISMATCH r95 lt %b ne %b nR95 %0d ck %0d @%0t", r370_r95lt, r370_r95ne, nR95, ckR[31:17], $time);
+`endif
+`endif
+    integer k9;
+    always @(posedge i_clk) begin
+        // data (no reset)
+        if (push && s3k == 3'd3 && (ckpe || (wrp && ckv))) begin ckrw <= s3row; end
+`ifdef LSK_C6
+        else if (c6cap) begin ckrw <= s3row; end
+`endif
+        if (rdv_d && rdk_d == 3'd7) begin ckR <= iqr[159:128]; ckRr <= rdr_d; end
+`ifdef LSK_C6
+        else if (c6q3) begin ckR <= pqr; ckRr <= c6r - 7'd1; end
+`endif
+`ifdef SCE353_PH3B
+        if (dmS) nR95 <= {phuR23, phxR[23][8:0]} + {7'd0, cuA[23]};
+`else
+        if (dmS) nR95 <= sR_r[23] + {7'd0, cuA[23]};
+`endif
+        if (pa) mprev <= 15'd0; else if (dmM) mprev <= ckR[31:17];
+        if (pa && lk) for (k9 = 0; k9 < NL; k9 = k9 + 1) thS[k9] <= th[k9];
+        `ifdef LSK_C6
+`ifdef CYC_C6D
+        if (gm && prefix_chunk && !lk) begin
+`else
+        if (gm && yck == (c6m ? 3'd1 : 3'd3) && !lk) begin
+`endif
+`else
+        if (gm && yck == 3'd3 && !lk) begin
+`endif
+`ifdef R370_XR_A
+`ifdef SCE_DBG
+            r370_sbm_o <= upd ? ycv : bm;   // reference
+`endif
+`else
+            sbm <= upd ? ycv : bm;
+`endif
+            sbi <= upd ? yci : im;   sbk <= upd ? yck : km;   sbc <= upd ? ycc : cmn;   sbd <= upd ? ycd : dm;
+        end
+`ifdef R370_SBR
+        if (rq_c) begin sbi <= 5'd0; sbk <= 3'd0; sbc <= 8'd0; sbd <= 2'd0; end   // SCE370 R370_SBR: X-safe sb* (gate X-pessimism)
+`endif
+        if (rq_c) begin
+`ifdef LSK_WRP
+            hw <= 1'b0; hwD <= 1'b0; dmW <= 1'b0;
+`endif
+            `ifdef LSK_C6
+            lkA <= 1'b0; lkC <= 1'b0; c6m <= 1'b0; c6pe <= 1'b0; hv6 <= 1'b0; ck6v <= 1'b0; c6lost <= 1'b0; bqlo6 <= 1'b0;
+`endif
+            lk <= 1'b0; lk_n <= 1'b0; dmQ <= 1'b0; dmA <= 1'b0; dmS <= 1'b0; dmC <= 1'b0; dmM <= 1'b0;
+            ckhv <= 1'b0; ckpe <= 1'b0; ckv <= 1'b0; ckc <= 1'b0; ckbad <= 1'b0; rdo <= 1'b0; rdp <= 1'b0;
+            hl <= 1'b0; hlD <= 1'b0; bqmin <= 5'd31; bcl <= 1'b0;
+`ifdef RDO_THR
+            rdn <= 2'd0;
+`endif
+`ifdef LSK_TQ
+            bqlo <= 1'b0; rdoT <= 1'b0; rdoM <= 1'b0;
+`endif
+        end else begin
+`ifdef LSK_WRP
+            dmQ <= fv && `DMK(fk) && (frw != 7'd0);   dmA <= dmQ;   dmS <= dmA;   dmM <= dmC;
+`ifdef R_DM
+            dmRq <= frw;   dmRa <= dmRq;   dmRs <= dmRa;
+`else
+            dmRq <= frw;   dmRa <= dmRq;   dmRs <= dmRa;   if (dmS) dmRw <= dmRs;
+`endif
+            // compare when ckR holds the same row's checkpoint word (fixed timing without write stalls)
+`ifdef R_DM
+            if (dmS) dmRw <= s1row;
+`ifdef CYC_C6D
+            dmC <= !pa && ((lkC && deep && dmS) || ((dmS || dmW) && (((rdv_d && rdk_d == 3'd7) ? rdr_d : ckRr) == (dmS ? s1row : dmRw))));
+            dmW <= !pa && !(lkC && deep) && (dmS || dmW) && (((rdv_d && rdk_d == 3'd7) ? rdr_d : ckRr) != (dmS ? s1row : dmRw));
+`else
+            dmC <= !pa && (dmS || dmW) && (((rdv_d && rdk_d == 3'd7) ? rdr_d : ckRr) == (dmS ? s1row : dmRw));
+            dmW <= !pa && (dmS || dmW) && (((rdv_d && rdk_d == 3'd7) ? rdr_d : ckRr) != (dmS ? s1row : dmRw));
+`endif
+`else
+`ifdef CYC_C6D
+            dmC <= !pa && ((lkC && deep && dmS) || ((dmS || dmW) && (((rdv_d && rdk_d == 3'd7) ? rdr_d : ckRr) == (dmS ? dmRs : dmRw))));
+            dmW <= !pa && !(lkC && deep) && (dmS || dmW) && (((rdv_d && rdk_d == 3'd7) ? rdr_d : ckRr) != (dmS ? dmRs : dmRw));
+`else
+            dmC <= !pa && (dmS || dmW) && (((rdv_d && rdk_d == 3'd7) ? rdr_d : ckRr) == (dmS ? dmRs : dmRw));
+            dmW <= !pa && (dmS || dmW) && (((rdv_d && rdk_d == 3'd7) ? rdr_d : ckRr) != (dmS ? dmRs : dmRw));
+`endif
+`endif
+`else
+            dmQ <= fv && lk && (fk == 3'd3);   dmA <= dmQ;   dmS <= dmA;   dmC <= dmS;   dmM <= dmC;
+`endif
+            rdp <= rdg;
+`ifdef RDO_THR
+            if (rdg && !rdp && !rdn[1]) rdn <= rdn + 2'd1;   // SCE354 redo throttle: count redos (2-bit saturating at 2)
+`endif
+`ifdef LSK_WRP
+`define LKW (pp_wrn ? !(hw || hwD) : 1'b1)
+            if (!wrp && so[S_DP] && !pa && tc[pins] < 8'd97) hwD <= 1'b1;   // wrp skip: the group's pending seams stay at cols >= 97
+`ifdef LSK_FORCE_WRP_MISS
+            if (dmC && wrp && dmRw == 7'd64) rdo <= 1'b1;
+`endif
+`else
+`define LKW !pp_wrn
+`endif
+`ifdef LSK_TQ
+            `ifdef LSK_C6
+`ifdef RDO_THR
+`ifdef CYC_C6D
+            lk_n <= !rdn[1] && ((ckv && `LKW && lkwin && !(hl || hlD) && !bqlo && !pn1) || (ck6v && !pp_wrn && cw6 && !(hl || hlD) && !(deep ? low71 : bqlo6) && !pn1));   // SCE354: no speculation after 2 redos
+`else
+            lk_n <= !rdn[1] && ((ckv && `LKW && lkwin && !(hl || hlD) && !bqlo && !pn1) || (ck6v && !pp_wrn && cw6 && !(hl || hlD) && !bqlo6 && !pn1));   // SCE354: no speculation after 2 redos
+`endif
+`else
+`ifdef CYC_C6D
+            lk_n <= (ckv && `LKW && lkwin && !(hl || hlD) && !bqlo && !pn1) || (ck6v && !pp_wrn && cw6 && !(hl || hlD) && !(deep ? low71 : bqlo6) && !pn1);
+`else
+            lk_n <= (ckv && `LKW && lkwin && !(hl || hlD) && !bqlo && !pn1) || (ck6v && !pp_wrn && cw6 && !(hl || hlD) && !bqlo6 && !pn1);
+`endif
+`endif
+            if (so[S_DRN]) bqlo6 <= 1'b0; else if (so[S_BT] && bq < 5'd11) bqlo6 <= 1'b1;   // C6: some quarter < 11 (col < 66)
+`else
+            lk_n <= ckv && `LKW && lkwin && !(hl || hlD) && !bqlo && !pn1;   // SCE331: hlD = this pass's older-hole flag (as LKW's hwD)
+`endif
+            if (so[S_DRN]) bqlo <= 1'b0; else if (so[S_BT] && (!bq[4] || !(bq[3] | bq[2]))) bqlo <= 1'b1;   // some bq < 20
+`else
+            lk_n <= ckv && `LKW && lkwin && !hl && (bqmin >= 5'd20) && !pn1;
+            if (so[S_DRN]) bqmin <= 5'd31; else if (so[S_BT] && bq < bqmin) bqmin <= bq;
+`endif
+            if (so[S_DRN]) bcl <= 1'b0; else bcl <= bclN;
+            // checkpoint capture (non-skip capture pass) / write-out
+            if (push && s3k == 3'd3 && ckpe) ckhv <= 1'b1; else if (ckg || ckt) ckhv <= 1'b0;
+            // V2: a write-back pass verifies the checkpoint row by row
+            if (wrp && ckv && push && s3k == 3'd3 && s3row != 7'd0) ckc <= 1'b1; else if (ckc && ckRr == ckrw) ckc <= 1'b0;
+            if (ckc && ckRr == ckrw && ckq != ckR) ckbad <= 1'b1;
+            if (so[S_ARG]) ckv <= ckpe ? 1'b1 : lk ? ckv : (wrp && ckv) ? !ckbad : 1'b0;
+`ifdef LSK_C6
+            else if (bt_done && cs6) ckv <= 1'b0;   // the seed pass is not a regime-A V2 pass (its capture uses ckq)
+            if (so[S_ARG]) ck6v <= c6pe ? !c6lost : lk ? ck6v : 1'b0;
+            hv6 <= c6cap ? 1'b1 : c6w ? 1'b0 : hv6;
+            if (bt_done) c6lost <= 1'b0; else if (c6cap && hv6 && !c6w) c6lost <= 1'b1;
+`endif
+            // speculation checks
+`ifdef LSK_TQ   // the two set conditions land in pulse flops; RDO = rdo | rdoT | rdoM is the old flop, cycle for cycle
+            `ifdef LSK_C6
+            rdoT <= lk && so[S_DP] && !pa && ((lkC ? `S3TP < 8'd50 : `S3TP < 8'd98) || `S3TP == lj1) && !rdg;
+`else
+            rdoT <= lk && so[S_DP] && !pa && (`S3TP < 8'd98 || `S3TP == lj1) && !rdg;
+`endif
+`ifdef R370_FB_R95
+            rdoM <= dmC && !rdg && (ckR[16] ? r370_r95ne : r370_r95lt);   // SCE371 FB_R95 (GPT fb200 release)
+`else
+            rdoM <= dmC && (ckR[16] ? (nR95 != ckR[31:17]) : (nR95 < ckR[31:17])) && !rdg;
+`endif
+`ifdef CYC_C6D
+            if (rdoT || rdoM || (pa && lkC && deep && low71)) rdo <= 1'b1;
+`else
+            if (rdoT || rdoM) rdo <= 1'b1;
+`endif
+            lj1 <= lastj + 8'd1;
+`else
+            if (lk && so[S_DP] && !pa && (tc[pins] < 8'd98 || tc[pins] == lastj + 8'd1)) rdo <= 1'b1;
+            if (dmC && (ckR[16] ? (nR95 != ckR[31:17]) : (nR95 < ckR[31:17]))) rdo <= 1'b1;
+`endif
+`ifdef LSK_HL4   // hold rule of the replay (lsk.py: older pending holes not in stored cols 0..3) instead of cols 0..95
+            if (!wrp && so[S_DP] && !pa && tc[pins] < 8'd4) hlD <= 1'b1;
+`else
+            if (!wrp && so[S_DP] && !pa && tc[pins] < 8'd96) hlD <= 1'b1;
+`endif
+            if (bt_done) begin
+                lk <= lkN;
+`ifdef LSK_C6
+                lkC <= lkN && cw6;   lkA <= lkN && !cw6;   c6m <= cw6 || cs6;   c6pe <= cs6 && !pn1;
+`endif
+`ifdef LSK_CUTA   // cut (a): seed the checkpoint in pass 4 (p == 3 here), so pass 5 (width 184) can skip
+`ifdef LSK_V3   // V3: the pass-16 write-back (p == 15 here) also seeds via the lent tail write, so pass 17 can skip
+                ckpe <= !lkN && !pn1 && (pp_wrn ? (p == 6'd3 || p == 6'd15) : ckwin);
+`else
+                ckpe <= !lkN && !pn1 && (pp_wrn ? (p == 6'd3) : ckwin);
+`endif
+`else
+                ckpe <= !lkN && !pp_wrn && ckwin && !pn1;
+`endif
+                hl <= wrp ? 1'b0 : (hl | hlD);   hlD <= 1'b0;
+`ifdef LSK_WRP
+                hw <= wrp ? 1'b0 : (hw | hwD);   hwD <= 1'b0;
+`endif
+                ckbad <= 1'b0;
+            end else if (rdg) begin
+`ifdef LSK_C6
+                lk <= 1'b0; rdo <= 1'b0; ckpe <= !lkC; lkA <= 1'b0; lkC <= 1'b0;
+`else
+                lk <= 1'b0; rdo <= 1'b0; ckpe <= 1'b1;
+`endif
             end
         end
-        // remainders of the entry that will sit in T[127] after this edge (for the push re-encode)
-        for (g1 = 0; g1 < NG; g1 = g1 + 1) begin tm3[g1] <= tfld(tnx127, g1) % 5'd3; tm9[g1] <= tfld(tnx127, g1) % 5'd9; end
-        for (g1 = 0; g1 < NG; g1 = g1 + 1) begin tm3b[g1] <= tfld(tnx126, g1) % 5'd3; tm9b[g1] <= tfld(tnx126, g1) % 5'd9; end
     end
-    reg [4:0] tng, tngB;
-    always @* begin
-        tnew = {TW{1'b0}}; tnewB = {TW{1'b0}};
-        for (g1 = 0; g1 < NG; g1 = g1 + 1) begin
-            if (pins / 3 > g1)       begin tng = tfld(Tm127, g1); tngB = tfld(Tm126, g1); end
-            else if (pins / 3 < g1)  begin tng = 5'd0; tngB = 5'd0; end
-            else case (pins % 3)
-                0:       begin tng = {3'd0, tdd};                          tngB = {3'd0, tddB}; end
-                1:       begin tng = {3'd0, tm3[g1]} + 5'd3 * {3'd0, tdd};  tngB = {3'd0, tm3b[g1]} + 5'd3 * {3'd0, tddB}; end
-                default: begin tng = {1'd0, tm9[g1]} + 5'd9 * {3'd0, tdd};  tngB = {1'd0, tm9b[g1]} + 5'd9 * {3'd0, tddB}; end
-            endcase
-            tnew  = tnew  | ({{TW{1'b0}}, tng}  << (5 * g1));
-            tnewB = tnewB | ({{TW{1'b0}}, tngB} << (5 * g1));
-        end
+`ifdef LSK_C6
+`ifdef CYC_C6D
+    always @(posedge i_clk) begin
+        if (rq_c) deep <= 1'b0;
+        else if (bt_done && cs6) deep <= !bqlo6;
+        if (so[S_DRN]) low71 <= 1'b0;
+        else if (so[S_BT] && bq < 5'd13) low71 <= 1'b1;
     end
+    `ifdef SCE_DBG
+    always @(posedge i_clk) if (lkC && deep && !low71 && so[S_DP] && !pa && `S3TP < 8'd74)
+        $display("RESEARCH BOUND FAIL %0d",`S3TP);
+    `endif
+    assign c6cap = c6pe && push && (s3k == cutchunk);           // seed pass: row s3row's checkpoint is complete at s3 of chunk 1
+`else
+    assign c6cap = c6pe && s3v && (s3k == 3'd1);           // seed pass: row s3row's checkpoint is complete at s3 of chunk 1
+`endif
+    `ifdef CYC_B
+    assign c6w   = hv6 && !pwr && !btp;                       // (merge: never during the S_DRN BT prefetch)
+`else
+    assign c6w   = hv6 && !pwr && !bt;
+`endif
+    //                        // seed pass: free pointer cycle writes it
+    assign c6rd  = lkC && (pa || c6y);                        // skip pass: read row c6r's word (pa: row 1; dummy s3: next row)
+`ifdef CYC_C6D
+    `ifdef SCE_DBG
+    always @(posedge i_clk) if (lkC && dmC && ckRr !== dmRw)
+        $display("RESEARCH TAG FAIL %0d %0d",ckRr,dmRw);
+    `endif
+`endif
+    assign c6a   = hv6 ? ckrw : c6r;
+    always @(posedge i_clk) begin
+        cw6 <= (pp_w >= 8'd160) && (pp_w <= 8'd164);           // next pass stores 164 / 160 (C6 window)
+        cs6 <= pp_wrn && (pp_w >= 8'd164) && (pp_w <= 8'd168); // next pass writes back into 164 / 160 (seed)
+        c6x <= lkC && dmS;   c6y <= c6x;                      // dummy at s2 / s3 (no pointer write in that cycle)
+        c6q1 <= c6rd;   c6q2 <= c6q1;   c6q3 <= c6q2;          // read issued / SRAM / pq / pqr
+        if (bt_done) c6r <= 7'd1; else if (c6rd) c6r <= c6r + 7'd1;
+    end
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (!rq_c) begin
+        if (c6rd && pwr) $display("C6 PTR CONFLICT @%0t", $time);
+        if (c6rd && hv6) $display("C6 RD WHILE HV @%0t", $time);
+        if (c6cap && hv6 && !c6w) $display("C6 CK LOST row %0d @%0t", ckrw, $time);
+        if (bt && hv6) $display("C6 HV IN BT @%0t", $time);
+`ifdef CYC_C6D
+        if (lkL && cw6) $display("C6 deep=%b",deep);
+`endif
+        if (lkL && cw6) $display("C6 skip p=%0d w=%0d @%0t", p, pp_w, $time);
+`ifdef CYC_C6D
+        if (c6q3 && dmS && (!deep || (c6r - 7'd1) !== s1row)) $display("C6 CK LATE @%0t", $time);
+`else
+        if (c6q3 && dmS) $display("C6 CK LATE @%0t", $time);
+`endif
+    end
+`endif
+`endif
+`ifdef SCE_DBG
+    always @(posedge i_clk) begin
+        if (s3v && s3k == 3'd3 && ckpe && ckg) $display("LSK CK RACE @%0t", $time);
+        if (wrp && ckhv && !ckt && s3v && s3k == 3'd3) $display("LSK CK LOST row %0d @%0t", ckrw, $time);   // a new capture before the old one went out
+        if (lkL) $display("LSK skip p=%0d w=%0d @%0t", p, pp_w, $time);
+`ifdef LSK_TQ
+        if (dec && bhit != (bcol_n == lastj)) $display("LSK BHIT MISMATCH bcol_n=%0d lastj=%0d @%0t", bcol_n, lastj, $time);
+        if (skt && |tpP) $display("LSK SKT TPP @%0t", $time);
+`ifdef LSK_WRP
+        if (skt1 && |tpP[48:42]) $display("LSK SKT TPP @%0t", $time);
+`endif
+`endif
+        if (rdg) $display("LSK REDO p=%0d wrp=%0d @%0t", p, wrp, $time);
+`ifdef LSK_WRP
+        if (lkL && pp_wrn) $display("LSK WRP skip p=%0d w=%0d @%0t", p, pp_w, $time);
+        if (lk && wrp && so[S_DP] && !pa && (tc[0] < 8'd97 || tc[1] < 8'd97 || tc[2] < 8'd97 || tc[3] < 8'd97 || th[0] < 8'd97))
+            $display("LSK WRP HOLE tc %0d %0d %0d %0d th0 %0d @%0t", tc[0], tc[1], tc[2], tc[3], th[0], $time);
+        if (dmS && dmW) $display("LSK DM OVERRUN row %0d @%0t", dmRs, $time);
+`ifdef R_DM
+        if (dmS && s1row != dmRs) $display("DMR MISMATCH %0d %0d @%0t", s1row, dmRs, $time);
+`endif
+        if (dmW && !wrp) $display("LSK DM LATE row %0d @%0t", dmRw, $time);   // only write stalls may delay the witness
+        if (dmW && rdv_d && rdk_d == 3'd7 && rdr_d > dmRw) $display("LSK DM SKIPPED row %0d @%0t", dmRw, $time);
+`endif
+        if (ckc && ckRr == ckrw && ckq != ckR) $display("LSK CKBAD row %0d @%0t", ckrw, $time);
+        if (dmC && (ckR[16] ? (nR95 != ckR[31:17]) : (nR95 < ckR[31:17]))) $display("LSK MISS row %0d @%0t", ckRr, $time);
+    end
+`endif
+
 `ifdef SCE_DBG
     // the threshold pipeline must have settled from tc when th loads it at a rotate
     reg [8*NL-1:0] thref; integer tq0;
     always @* begin thref = {8*NL{1'b1}}; for (tq0 = 0; tq0 < NL; tq0 = tq0 + 1) thref = tins(thref, tc[tq0], tq0); end
-    always @(posedge i_clk) if (!rq_t && rotR[0] && !so[S_PREP] && !prep_d && thn != thref) $display("TH HAZARD ar %0d @%0t", ar, $time);
+`ifdef CYC_C6D
+    always @(posedge i_clk) if (!rq_t && rotR[0] && !pa && !prep_d && !xr && !((lkA || (lkC && deep)) && ar == 7'd1 && !wrp) && thn != thref) $display("TH HAZARD ar %0d @%0t", ar, $time);   // SCE331: lk && ar 1 is reloaded by thfx
+`else
+    always @(posedge i_clk) if (!rq_t && rotR[0] && !pa && !prep_d && !xr && !(`DMK(3'd3) && ar == 7'd1 && !wrp) && thn != thref) $display("TH HAZARD ar %0d @%0t", ar, $time);   // SCE331: lk && ar 1 is reloaded by thfx
+`endif
+    reg [8*NL-1:0] thref_d;  always @(posedge i_clk) thref_d <= thref;   // thfx reloads what th should have taken at the rotate (tc has stepped since)
+    always @(posedge i_clk) if (thfx && thn != thref_d) $display("TH HAZARD thfx still unsettled @%0t", $time);
+    always @(posedge i_clk) if (thfx && th_w) $display("TH HAZARD THFX CONFLICT @%0t", $time);
+    reg [8*NL-1:0] thcur; integer tq1;
+    always @* for (tq1 = 0; tq1 < NL; tq1 = tq1 + 1) thcur[8*tq1 +: 8] = th[tq1];
+    always @(posedge i_clk) if (xr && thcur != thref) $display("XR TH HAZARD @%0t", $time);
 `endif
 
 `ifdef SCE_DBG
     // M loop check: every read must see the previous row's chunk k at the tap (and chunk k+1 next to it); the line carries row/chunk tags.
     // Argmin check: every row-127 chunk has been reduced (and none is still in flight) when S_DRN registers the result.
-    reg [6:0] lrow [0:7]; reg [2:0] lchk [0:7]; integer mk, tp, ntp;
+    reg [6:0] lrow [0:7]; reg [2:0] lchk [0:7]; integer mk, tp, ntp, tlk;
     reg [41:0] tpR;   // logical one-hot tap (the tpP before the slot mapping)
     always @(posedge i_clk) for (mk = 0; mk < 42; mk = mk + 1) tpR[mk] <= (frw != 7'd1) && (tap_n == mk % 6 + 2);
     // shadow shift line: mwn must equal the tpR-selected entries of a plain 8-entry shift register
     reg [MW-1:0] shd [0:191]; reg [MW-1:0] shx; integer sk, sj;
-    always @(posedge i_clk) if (lwR[0]) begin
+    always @(posedge i_clk) if (push) begin
         for (sk = 191; sk >= 24; sk = sk - 1) shd[sk] <= shd[sk - 24];
         for (sk = 0; sk < 24; sk = sk + 1) shd[sk] <= bs2[sk];
     end
-    always @(posedge i_clk) if (q0v) begin
+    always @(posedge i_clk) if (q0v && adv && !lk) begin   // fl3: mwr samples mwn at adv; entry nC - 5 (lane 24: nC - 6), 0 in row 1
         for (sk = 0; sk < 25; sk = sk + 1) begin
-            shx = {MW{1'b0}};
-            for (sj = 0; sj < 6; sj = sj + 1) shx = shx | ({MW{tpR[6*(sk / 4) + sj]}} & (sk < 24 ? shd[24*(sj + 2) + sk] : shd[24*(sj + 1)]));
+            shx = (q0row == 7'd1) ? {MW{1'b0}} : (sk < 24 ? shd[24*(nC - 5) + sk] : shd[24*(nC - 6)]);
             if (shx !== mwn[sk]) $display("M LATCH MISMATCH lane %0d @%0t", sk, $time);
         end
     end
     reg [14:0] bs2_d [0:23];
     always @(posedge i_clk) for (mk = 0; mk < 24; mk = mk + 1) bs2_d[mk] <= bs2[mk];
     always @(posedge i_clk) begin
-        if (s3v) begin
+        if (push) begin
             for (mk = 7; mk > 0; mk = mk - 1) begin lrow[mk] <= lrow[mk - 1]; lchk[mk] <= lchk[mk - 1]; end
             lrow[0] <= s3row; lchk[0] <= s3k;
         end
         tp = 0; ntp = 0;
         for (mk = 0; mk < 6; mk = mk + 1) begin if (tpR[mk]) tp = tp | (mk + 2); if (tpR[36 + mk]) ntp = ntp | (mk + 1); end
-        for (mk = 6; mk < 36; mk = mk + 1) if (q0v && tpR[mk] != tpR[mk % 6]) $display("M TAP SPLIT @%0t", $time);
-        if (q0v && q0row >= 7'd2 && (tp != {nC} - 1 - qav - s1v - s2v - s3v || ntp != tp - 1 || lrow[tp] != q0row - 7'd1 || lchk[tp] != q0k ||
+        tp = nC - 5;
+        if (q0v && adv && !lk && q0row >= 7'd2 && (!(qav && s1v && s2v && s3v) || lrow[tp] != q0row - 7'd1 || lchk[tp] != q0k ||
             (q0k < lastk && (lrow[tp - 1] != q0row - 7'd1 || lchk[tp - 1] != q0k + 3'd1))))
             $display("M HAZARD row %0d chunk %0d @%0t", q0row, q0k, $time);
-        if (q0v && q0row == 7'd1 && tpR != 42'd0) $display("M HAZARD row 1 not zero @%0t", $time);
+`ifdef LSK_WRP
+        // lk: entry tL = lastk - 4 - in flight holds the previous row's chunk q0k, lane 24 = chunk q0k + 1 (entry tL - 1, or bs2 at s3)
+        if (q0v && lk && q0row >= 7'd2) begin
+`ifdef LSK_C6
+`ifdef CYC_C6D
+            tlk = lastk - (lkC ? (deep ? 3 : 2) : 4) - qav - s1v - s2v - s3v;
+`else
+            tlk = lastk - (lkC ? 2 : 4) - qav - s1v - s2v - s3v;
+`endif
+            if (!wrp && !lkC && tlk != 0) $display("LSK M TAP %0d non-wrp @%0t", tlk, $time);
+`else
+            tlk = lastk - 4 - qav - s1v - s2v - s3v;
+            if (!wrp && tlk != 0) $display("LSK M TAP %0d non-wrp @%0t", tlk, $time);
+`endif
+            if (tlk < 0 || lrow[tlk] != q0row - 7'd1 || lchk[tlk] != q0k || (tlk == 0) != skt || (tlk == 1) != skt1 ||
+                (q0k < lastk && (tlk == 0 ? (!s3v || s3row != q0row - 7'd1 || s3k != q0k + 3'd1) : (lrow[tlk - 1] != q0row - 7'd1 || lchk[tlk - 1] != q0k + 3'd1))))
+                $display("LSK M HAZARD tap %0d row %0d chunk %0d @%0t", tlk, q0row, q0k, $time);
+            for (sk = 0; sk < 24; sk = sk + 1) if (mwn[sk] !== shd[24*tlk + sk]) $display("LSK M MISMATCH lane %0d tap %0d @%0t", sk, tlk, $time);
+            if (q0k < lastk && mwn[24] !== (tlk == 0 ? bs2[0] : shd[24*(tlk - 1)])) $display("LSK M MISMATCH lane 24 tap %0d @%0t", tlk, $time);
+        end
+        // dummy chunk 3 (dmQ = its q0 slot): lane 24 = previous row's chunk 4, at s3 (bs2) or entry lastk - 4 - in flight
+        if (dmQ && q0row >= 7'd2) begin   // row 1 reads the boundary row 0
+`ifdef LSK_C6
+`ifdef CYC_C6D
+            tlk = lastk - (lkC ? (deep ? 3 : 2) : 4) - qav - s1v - s2v - s3v;
+            if (tlk < 0 ? (!s3v || s3row != q0row - 7'd1 || s3k != (lkC ? aftercut : 3'd4) || mwn[24] !== bs2[0])
+                        : (lrow[tlk] != q0row - 7'd1 || lchk[tlk] != (lkC ? aftercut : 3'd4) || mwn[24] !== shd[24*tlk]))
+`else
+            tlk = lastk - (lkC ? 2 : 4) - qav - s1v - s2v - s3v;
+            if (tlk < 0 ? (!s3v || s3row != q0row - 7'd1 || s3k != (lkC ? 3'd2 : 3'd4) || mwn[24] !== bs2[0])
+                        : (lrow[tlk] != q0row - 7'd1 || lchk[tlk] != (lkC ? 3'd2 : 3'd4) || mwn[24] !== shd[24*tlk]))
+`endif
+                $display("LSK M DUMMY tap %0d row %0d @%0t", tlk, q0row, $time);
+            if (!wrp && !lkC && tlk >= 0) $display("LSK M DUMMY TAP %0d non-wrp @%0t", tlk, $time);
+`else
+            tlk = lastk - 4 - qav - s1v - s2v - s3v;
+            if (tlk < 0 ? (!s3v || s3row != q0row - 7'd1 || s3k != 3'd4 || mwn[24] !== bs2[0])
+                        : (lrow[tlk] != q0row - 7'd1 || lchk[tlk] != 3'd4 || mwn[24] !== shd[24*tlk]))
+                $display("LSK M DUMMY tap %0d row %0d @%0t", tlk, q0row, $time);
+            if (!wrp && tlk >= 0) $display("LSK M DUMMY TAP %0d non-wrp @%0t", tlk, $time);
+`endif
+        end
+`endif
         // bm / c0l must be final in DN (both registered from the last update one cycle earlier)
         if (st == S_DRN && dn >= DN && (bvp != 4'd0 || gm || q0v || qav || s1v || s2v || s3v)) $display("M HAZARD argmin @%0t", $time);
-        if (bvp[0] && (ML[0] != bs2_d[0] || ML[23] != bs2_d[23])) $display("M HAZARD v1 @%0t", $time);
+        if (late_v && (ML[0] != bs2_d[0] || ML[23] != bs2_d[23])) $display("M HAZARD v1 @%0t", $time);
     end
     integer nbot;
     always @(posedge i_clk) begin
-        if (rq_c || st == S_PRE) nbot = 0;   // (row 127 streams in during S_IN in the input pass)
+        if (rq_c || bt_done || rdg) nbot = 0;   // (row 127 streams in during S_IN in the input pass)
         if (gm) nbot = nbot + 1;
-        if (st == S_DRN && dn == DN && nbot != nC) $display("M HAZARD argmin count %0d @%0t", nbot, $time);
+        if (st == S_DRN && dn == DN && !lk && nbot != nC) $display("M HAZARD argmin count %0d @%0t", nbot, $time);
     end
     integer dq;
     always @(posedge i_clk) begin
-        if (s3v && s3row == 7'd1 && p == 6'd0) begin
+        if (push && s3row == 7'd1 && p == 6'd0) begin
             $write("M1K%0d", s3k); for (dq = 0; dq < 24; dq = dq + 1) $write(" %0d/%0d", bs2[dq], dirr[2*dq +: 2]); $write("\n");
         end
     end
 `endif
 `ifdef SCE_DBG
-    // pointer pairing: every word the backtrace reads was written in this pass, each written word holds rows {2m + 2, 2m + 1}
-    integer opass [0:127];
-    integer wpass [0:1023]; integer wi; reg [6:0] rg0 [0:1023], rg1 [0:1023]; reg [5:0] wm;
-    initial for (wi = 0; wi < 1024; wi = wi + 1) wpass[wi] = -1;
-    initial for (wi = 0; wi < 128; wi = wi + 1) opass[wi] = -1;
+    // pointer shadow: every lane-pair direction the stage-3 composite sees equals what the s3 write stored for that row / column
+    reg [1:0] psd [0:128*192-1]; reg [4:0] qsd; integer shc, shl, shn; initial shn = 0;
+    always @(posedge i_clk) begin
+        qsd <= qs1;
+        if (pwr && shn < 2 && s3row > 120) $display("PWR row %0d k %0d dirr %h @%0t", s3row, s3k, dirr, $time);
+        if (pwr) for (shl = 0; shl < 24; shl = shl + 1) psd[s3row*192 + 24*s3k + shl] = dirr[2*shl +: 2];
+        if (bt && tv2 && shn < 30) for (shc = 0; shc < 4; shc = shc + 1) if (enj[shc]) for (shl = 0; shl < 6; shl = shl + 1)
+            if ({rRj[shc][shl], rLj[shc][shl]} !== psd[(4*tg2 + 1 + shc)*192 + 6*qsd + shl]) begin
+                shn = shn + 1;
+                $display("PSH p=%0d g=%0d j=%0d q=%0d l=%0d got=%0d want=%0d by=%h ro=%b ks=%b pqr=%h pqo=%h @%0t", p, tg2, shc, qsd, shl,
+                         {rRj[shc][shl], rLj[shc][shl]}, psd[(4*tg2 + 1 + shc)*192 + 6*qsd + shl], by, ro, ks, pqr, pqo, $time);
+            end
+    end
+    integer wi;
     always @(posedge i_clk) if (!rq_c) begin
-        if (!bt && pwr) begin
-            wm = s3row[0] ? s3row[6:1] : s3row[6:1] - 6'd1;
-            wpass[{wm, s3k, 1'b0}] = p;  wpass[{wm, s3k, 1'b1}] = p;
-            rg0[{wm, s3k, s3row[0]}] = s3row;  rg1[{wm, s3k, !s3row[0]}] = s3row;
-        end
         if (bt && s3v) $display("PW WRITE IN BT @%0t", $time);
-        if (issue && wpass[{pair_i, half_i}] != p) $display("PW STALE pair %0d half %0d @%0t", pair_i, half_i, $time);
-        // group g = half % 2 holds row 2m + 2, the other group row 2m + 1 (the old pair-pairing check, now per group)
-        if (issue && wpass[{pair_i, half_i}] == p && ((half_i[0] ? rg1[{pair_i, half_i}] : rg0[{pair_i, half_i}]) != {pair_i, 1'b0} + 7'd2 ||
-                                                       (half_i[0] ? rg0[{pair_i, half_i}] : rg1[{pair_i, half_i}]) != {pair_i, 1'b0} + 7'd1))
-            $display("PW ROW MISMATCH pair %0d half %0d @%0t", pair_i, half_i, $time);
-        if (ovf_go) opass[ovrow] = p;
-        if (issue && (opass[orow_i] != p || opass[orow_i2] != p)) $display("PW STALE nibble row %0d/%0d @%0t", orow_i, orow_i2, $time);
-        if (orl && orv && !ovf_go) $display("PW OVF FULL row %0d @%0t", s3row, $time);
+        if (q_push && !q_pop && orv && orv2) $display("PW OVF DROP row %0d @%0t", s3row, $time);
+        if (bt && (orv || orv2)) $display("PW OVF UNDRAINED @%0t", $time);
         if (bt && (orv || img_rd || dp_wr || finR[6])) $display("PW IMG BUSY IN BT @%0t", $time);
         for (wi = 0; wi < 12; wi = wi + 1) if (s3v && dirr[4*wi +: 2] == 2'd2 && dirr[4*wi + 2 +: 2] == 2'd1) $display("PW RL pair row %0d chunk %0d lane %0d @%0t", s3row, s3k, 2*wi, $time);
     end
 `endif
 
+    // SCE347 fl3: drain mode from the last fire of row 127 (S_IN or a DP pass) until pa
+    always @(posedge i_clk) if (rq_c || pa) tail <= 1'b0; else if (fv && frw == 7'd127 && fk == lastk) tail <= 1'b1;
+
     // hold-mux registers as scan flops: D = Q (hold), SI = new value, SE = load enable (SDFFQX1 [lib value] um^2 < DFFQX1 + AO22XL [lib value])
     localparam SD_ML = 0, SD_PRV = 0, SD_SQ = 0;   // 0: inferred enable flops, clock-gated by DC (-gate_clock)
     genvar sg, sb;
     generate
-        for (sg = 0; sg < 24; sg = sg + 1) begin : g_ML
-            wire [MW-1:0] nv = bs2[sg];
-            wire        se = lwR[sg / 2];
-            reg [MW-1:0] r; always @(posedge i_clk) if (se) r <= nv; assign ML[sg] = r;
+        // SCE347 fl3: M line = ML (entry 0) -> S1 -> S2 -> S3 (FL[0..71]), shifted on push; hand ICG per stage and 2 lanes (30 flops)
+        for (sg = 0; sg < 12; sg = sg + 1) begin : g_ML
+            wire gm; `ifdef R370_NOICG wire gm_en; `endif `ifdef R370_NOICG assign gm_en = (push); `else TLATNCAX12 u_mcg (.ECK(gm), .E(push), .CK(i_clk)); `endif
+            reg [MW-1:0] r0, r1; `ifdef R370_NOICG always @(posedge i_clk) if (gm_en) `else always @(posedge gm) `endif begin r0 <= bs2[2*sg]; r1 <= bs2[2*sg + 1]; end
+            assign ML[2*sg] = r0; assign ML[2*sg + 1] = r1; assign MLn[2*sg] = bs2[2*sg]; assign MLn[2*sg + 1] = bs2[2*sg + 1];
         end
-        // latch file: one hand ICG per slot and group of 2 lanes; enable = push at the end of this cycle into this slot (pc), the latch opens
-        // in the high phase of the next cycle. The Q delay only matters in zero-delay RTL sim (the slot opening at the edge is read by flops
-        // sampling at the same edge: real hold margin = ICG + latch delay); synthesis ignores it.
-        for (sg = 0; sg < 8; sg = sg + 1) begin : g_FL
+        for (sg = 0; sg < 3; sg = sg + 1) begin : g_FL
             for (sb = 0; sb < 12; sb = sb + 1) begin : g
-                wire gc;
-                TLATNCAX2 u_fcg (.ECK(gc), .E(lwR[12*sg + sb] && (pc == sg)), .CK(i_clk));
+                wire gc; `ifdef R370_NOICG wire gc_en; `endif
+                `ifdef R370_NOICG assign gc_en = (push); `else TLATNCAX12 u_fcg (.ECK(gc), .E(push), .CK(i_clk)); `endif
                 reg [MW-1:0] la, lb;
-                always @* if (gc) la = ML[2*sb];
-                always @* if (gc) lb = ML[2*sb + 1];
-                assign #0.2 FL[24*sg + 2*sb]     = la;
-                assign #0.2 FL[24*sg + 2*sb + 1] = lb;
+                if (sg == 0) begin : s0 `ifdef R370_NOICG always @(posedge i_clk) if (gc_en) `else always @(posedge gc) `endif begin la <= ML[2*sb]; lb <= ML[2*sb + 1]; end end
+                else begin : sn `ifdef R370_NOICG always @(posedge i_clk) if (gc_en) `else always @(posedge gc) `endif begin la <= FL[24*(sg - 1) + 2*sb]; lb <= FL[24*(sg - 1) + 2*sb + 1]; end end
+                assign FL[24*sg + 2*sb]     = la;
+                assign FL[24*sg + 2*sb + 1] = lb;
             end
         end
-        for (sg = 0; sg < 192; sg = sg + 1) begin : g_prv
-            wire [7:0] nv = cw[sg % 24 + 1];
-            wire       se = cpR[sg / 8];
-            if (SD_PRV) begin : s
-                for (sb = 0; sb < 8; sb = sb + 1) begin : b
-                    SDFFQX1 u_sd (.Q(prv[sg][sb]), .D(prv[sg][sb]), .SI(nv[sb]), .SE(se), .CK(i_clk));
+        // SCE347 fl3: DP datapath registers, advance on adv; hand ICG (TLATNCAX12, E = adv) per <= 31 flops of one lane
+        for (sg = 0; sg < 24; sg = sg + 1) begin : g_dp
+`ifdef SCE353_PH3B
+            wire c0, c1, c2, c3, c4, c6; `ifdef R370_NOICG wire c0_en, c1_en, c2_en, c3_en, c4_en, c6_en; `endif
+`else
+            wire c0, c1, c2, c3, c4, c5, c6; `ifdef R370_NOICG wire c0_en, c1_en, c2_en, c3_en, c4_en, c5_en, c6_en; `endif
+`endif
+            `ifdef R370_NOICG assign c0_en = (fv); `else TLATNCAX12 u_d0 (.ECK(c0), .E(fv), .CK(i_clk)); `endif    // cR: cwr / Ur load on a fire only (cwr is the line's stage 0)
+            `ifdef R370_NOICG assign c1_en = (adv); `else TLATNCAX12 u_d1 (.ECK(c1), .E(adv), .CK(i_clk)); `endif
+            `ifdef R370_NOICG assign c2_en = (adv); `else TLATNCAX12 u_d2 (.ECK(c2), .E(adv), .CK(i_clk)); `endif
+            `ifdef R370_NOICG assign c3_en = (adv); `else TLATNCAX12 u_d3 (.ECK(c3), .E(adv), .CK(i_clk)); `endif
+            `ifdef R370_NOICG assign c4_en = (adv); `else TLATNCAX12 u_d4 (.ECK(c4), .E(adv), .CK(i_clk)); `endif
+`ifdef SCE353_PH3B
+// (removed)
+`else
+            `ifdef R370_NOICG assign c5_en = (adv); `else TLATNCAX12 u_d5 (.ECK(c5), .E(adv), .CK(i_clk)); `endif
+`endif
+`ifdef SCE353_ICG
+`ifdef SCE353_PH3B
+            if (sg == 23) begin : d6 `ifdef R370_NOICG assign c6_en = (adv); `else TLATNCAX12 u_d6 (.ECK(c6), .E(adv), .CK(i_clk)); `endif end   // lane 23 c6 also holds phuR23
+            else begin : d6 assign c6 = c0; `ifdef R370_NOICG assign c6_en = c0_en; `endif end   // SCE353 ICG: bs2 (15) shares the cwr / Ur ICG (16)
+`else
+            assign c6 = c0; `ifdef R370_NOICG assign c6_en = c0_en; `endif   // SCE353 ICG: bs2 (15) shares the cwr / Ur ICG (16)
+`endif
+`else
+`ifdef R_DP6
+            assign c6 = c5; `ifdef R370_NOICG assign c6_en = c5_en; `endif   // SCE360: bs2 shares the winbase ICG (both E = adv)
+`else
+            `ifdef R370_NOICG assign c6_en = (adv); `else TLATNCAX12 u_d6 (.ECK(c6), .E(adv), .CK(i_clk)); `endif
+`endif
+`endif
+            reg       r_qcs, r_qls, r_qrs, r_ltl, r_ltr;   reg [1:0] r_dir;
+            assign qcs[sg] = r_qcs; assign qls[sg] = r_qls; assign qrs[sg] = r_qrs; assign ltlr[sg] = r_ltl; assign ltrr[sg] = r_ltr;
+            assign dirr[2*sg +: 2] = r_dir;
+            `ifdef R370_NOICG always @(posedge i_clk) if (c0_en) `else always @(posedge c0) `endif begin cwr[sg + 1] <= cwr_n[sg + 1]; Ur[sg] <= Un[sg]; end                                   // q0: 16
+            `ifdef R370_NOICG always @(posedge i_clk) if (c1_en) `else always @(posedge c1) `endif begin                                                                                          // qa: 27
+                {r_qcs, qcu[sg]} <= sgx({1'b0, Rr[sg]} - {1'b0, Lr[sg]});
+                {r_qls, qdl[sg]} <= sgx({1'b0, Ur[sg]} - {1'b0, Lr[sg]});
+                {r_qrs, qdr[sg]} <= sgx({1'b0, Ur[sg]} - {1'b0, Rr[sg]});
+            end
+            `ifdef R370_NOICG always @(posedge i_clk) if (c2_en) `else always @(posedge c2) `endif begin mwr[sg] <= mwn[sg]; cuA[sg] <= qcu[sg] + {7'd0, qcs[sg]}; cuB[sg] <= cuA[sg]; end       // 31
+`ifdef SCE353_PH3B
+            wire [14:0] m0c  = mwr[0] + {7'd0, czd};
+            wire [14:0] bUl  = (sg == 1) ? m0c : mwr[(sg + 23) % 24];
+            wire [14:0] sL0f = msave + {7'd0, qdl[sg]} + {14'd0, qls[sg]};          // lane 0 only
+            wire [14:0] sR23f = mwr[sg + 1] + {7'd0, qdr[sg]} + {14'd0, qrs[sg]};    // lane 23 only
+            `ifdef R370_NOICG always @(posedge i_clk) if (c3_en) `else always @(posedge c3) `endif begin                                                                                          // s1: 25
+                sU_r[sg] <= (sg == 0) ? m0c : mwr[sg];
+                phxL[sg]   <= (sg == 0) ? {1'b0, sL0f[8:0]} : {1'b0, bUl[8:0]} + {2'd0, qdl[sg]} + {9'd0, qls[sg]};
+            end
+            `ifdef R370_NOICG always @(posedge i_clk) if (c4_en) `else always @(posedge c4) `endif begin                                                                                          // 30
+                phxR[sg]   <= (sg == 23) ? {1'b0, sR23f[8:0]} : {1'b0, mwr[sg + 1][8:0]} + {2'd0, qdr[sg]} + {9'd0, qrs[sg]};
+                r_ltl <= ltl_n[sg];  r_ltr <= ltr_n[sg];  r_dir <= dir_n[sg];
+                phW[sg] <= phWn[sg];  phc[sg] <= phcn[sg];  phl[sg] <= phln[sg];
+            end
+            wire [5:0] nWc = (sg == 0) ? m0c[14:9] : mwr[sg][14:9];                 // upper bits sU_r[sg] takes
+            wire [5:0] nWl = (sg == 0) ? sL0f[14:9] : (sg == 1) ? m0c[14:9] : mwr[(sg + 23) % 24][14:9];
+            wire [5:0] nWr = (sg == 23) ? sR23f[14:9] : mwr[sg + 1][14:9];
+            if (sg >= 2) begin : hkA `ifdef R370_NOICG always @(posedge i_clk) if (c3_en) `else always @(posedge c3) `endif phkA[sg] <= phkc(nWc, nWl); end
+            if (sg >= 2 && sg <= 22) begin : hkS `ifdef R370_NOICG always @(posedge i_clk) if (c3_en) `else always @(posedge c3) `endif phkS[sg] <= phkc(nWl, nWr); end
+            if (sg == 0)  begin : hl0  `ifdef R370_NOICG always @(posedge i_clk) if (c3_en) `else always @(posedge c3) `endif phuL0  <= sL0f[14:9];  end
+            if (sg == 23) begin : hr23 `ifdef R370_NOICG always @(posedge i_clk) if (c6_en) `else always @(posedge c6) `endif phuR23 <= sR23f[14:9]; end
+`else
+`ifdef R370_LTP
+            wire [14:0] r370_nU = (sg == 0) ? mwr[0] + {7'd0, czd} : mwr[sg];
+            wire [14:0] r370_nL = ((sg == 0) ? msave : (sg == 1) ? mwr[0] + {7'd0, czd} : mwr[(sg + 23) % 24]) + {7'd0, qdl[sg]} + {14'd0, qls[sg]};
+            wire [14:0] r370_nR = mwr[sg + 1] + {7'd0, qdr[sg]} + {14'd0, qrs[sg]};
+            reg r370_qLU, r370_qRU, r370_qRL;
+            assign r370_lLU[sg] = r370_qLU; assign r370_lRU[sg] = r370_qRU; assign r370_lRL[sg] = r370_qRL;
+`ifdef SCE_DBG
+            always @(posedge i_clk) if (^{sU_r[sg], sL_r[sg], sR_r[sg]} !== 1'bx && {r370_qLU, r370_qRU, r370_qRL} !== {sL_r[sg] < sU_r[sg], sR_r[sg] < sU_r[sg], sR_r[sg] < sL_r[sg]})
+                $display("R370 MISMATCH ltp lane %0d @%0t", sg, $time);
+`endif
+            `ifdef R370_NOICG always @(posedge i_clk) if (c3_en) `else always @(posedge c3) `endif begin                                                                                          // s1: 30 + 1
+                sU_r[sg] <= r370_nU;
+                sL_r[sg] <= r370_nL;
+                r370_qLU <= r370_nL < r370_nU;
+            end
+            `ifdef R370_NOICG always @(posedge i_clk) if (c4_en) `else always @(posedge c4) `endif begin                                                                                          // 25 + 2
+                sR_r[sg] <= r370_nR;
+                r370_qRU <= r370_nR < r370_nU;  r370_qRL <= r370_nR < r370_nL;
+`else
+            `ifdef R370_NOICG always @(posedge i_clk) if (c3_en) `else always @(posedge c3) `endif begin                                                                                          // s1: 30
+                sU_r[sg] <= (sg == 0) ? mwr[0] + {7'd0, czd} : mwr[sg];
+                sL_r[sg] <= ((sg == 0) ? msave : (sg == 1) ? mwr[0] + {7'd0, czd} : mwr[(sg + 23) % 24]) + {7'd0, qdl[sg]} + {14'd0, qls[sg]};
+            end
+            `ifdef R370_NOICG always @(posedge i_clk) if (c4_en) `else always @(posedge c4) `endif begin                                                                                          // 25
+                sR_r[sg] <= mwr[sg + 1] + {7'd0, qdr[sg]} + {14'd0, qrs[sg]};
+`endif
+                r_ltl <= ltl_n[sg];  r_ltr <= ltr_n[sg];  r_dir <= dir_n[sg];
+            end
+            if (LATE_LANE[sg]) begin : ret
+                reg [14:0] u, l, r, w;
+                reg [7:0] cu;
+                reg pad;
+                always @(posedge i_clk) if (adv) begin
+                    u <= sU_r[sg]; l <= sL_r[sg]; r <= sR_r[sg];
+                    w <= r_ltr ? r : r_ltl ? l : u;
+                    cu <= cuB[sg];
+                    pad <= padm[sg];
                 end
-            end else begin : s
-                reg [7:0] r; always @(posedge i_clk) if (se) r <= nv; assign prv[sg] = r;
+                assign late_value[sg] = (w + {7'd0, cu}) | {15{pad}};
+            end else `ifdef R370_NOICG always @(posedge i_clk) if (c5_en) `else always @(posedge c5) `endif begin                                                                                          // s2: 30
+                winbase[sg] <= ltr_n[sg] ? sR_r[sg] : ltl_n[sg] ? sL_r[sg] : sU_r[sg];
+            end
+`endif
+            if (LATE_LANE[sg]) always @* bs2[sg] = late_value[sg]; else `ifdef R370_NOICG always @(posedge i_clk) if (c6_en) `else always @(posedge c6) `endif bs2[sg] <= sel[sg] | {15{padm[sg] || (sg == 0 && p0xd)}};                                    // s3: 15
+        end
+        if (1) begin : g_dpx
+`ifdef SCE353_PH3B
+            wire x0, x2; `ifdef R370_NOICG wire x0_en, x2_en; `endif
+`else
+            wire x0, x1, x2; `ifdef R370_NOICG wire x0_en, x2_en; `endif
+`endif
+            `ifdef R370_NOICG assign x0_en = (adv); `else TLATNCAX12 u_x0 (.ECK(x0), .E(adv), .CK(i_clk)); `endif
+`ifdef SCE353_PH3B
+// (removed)
+`else
+
+`endif
+`ifdef SCE353_ICGX
+            assign x2 = x0; `ifdef R370_NOICG assign x2_en = x0_en; `endif   // SCE353 ICGX: msave (15) shares the mwr[24] ICG (15)
+`else
+            `ifdef R370_NOICG assign x2_en = (adv); `else TLATNCAX12 u_x2 (.ECK(x2), .E(adv), .CK(i_clk)); `endif
+`endif
+            `ifdef R370_NOICG always @(posedge i_clk) if (x0_en) `else always @(posedge x0) `endif mwr[24] <= mwn[24];                                                                           // 15
+`ifdef SCE353_PH3B
+// (removed)
+`else
+
+`endif
+            always @(posedge i_clk) if (adv) plq <= plq_n;   // SCE347 fl3e hold: plq_n comes from iqr (i_clk)
+            DLY1X1 u_czd [7:0] (.Y(czd), .A(czm));                        // 20
+            // DC-SDF hold: these take D straight from ungated flops (lpv, rpz, cz), so they stay on i_clk with an adv mux
+            always @(posedge i_clk) if (fv) begin cwr[0] <= cwr_n[0]; cwr[25] <= cwr_n[25]; end
+            always @(posedge i_clk) if (adv) begin
+                czm <= czq ? cz : 8'd0; end   // M(i-1, 0) was stored without its |R-L| (cz of row i-1): czm is added in s1
+            `ifdef R370_NOICG always @(posedge i_clk) if (x2_en) `else always @(posedge x2) `endif begin if (qav) msave <= mwr[23]; else if (dmA) msave <= mprev; end   // left-skip: M(i-1, 95) for chunk 4
+        end
+        // prv latch file: one hand ICG per 4 bytes (E = cpR of its 8-byte group); the latch opens in the high phase of the
+        // cycle after the fire and takes cwr (cw registered at the fire edge). Lane lastl + 1 of chunk lastk holds p0r (rpz):
+        // a pad lane (padm) in every later read. #0.2: RTL sim only (same as g_FL).
+        for (sg = 0; sg < 42; sg = sg + 1) begin : g_prv     // cR: stage sg / 6 + 1, lanes 4 (sg % 6)..; one hand ICG per 4 bytes, E = fv
+            wire gc; `ifdef R370_NOICG wire gc_en; `endif
+            `ifdef R370_NOICG assign gc_en = (fv); `else TLATNCAX12 u_fcg (.ECK(gc), .E(fv), .CK(i_clk)); `endif
+            for (sb = 0; sb < 4; sb = sb + 1) begin : b
+                reg [7:0] l;
+                if (sg < 6) begin : s1 `ifdef R370_NOICG always @(posedge i_clk) if (gc_en) `else always @(posedge gc) `endif l <= cwr[4*sg + sb + 1]; end
+                else        begin : sn `ifdef R370_NOICG always @(posedge i_clk) if (gc_en) `else always @(posedge gc) `endif l <= pl[4*(sg - 6) + sb]; end
+                assign pl[4*sg + sb] = l;
             end
         end
         for (sg = 0; sg < 24; sg = sg + 1) begin : g_sq
@@ -1530,8 +3427,711 @@ module SCE (                // DO NOT modify interface
                     SDFFQX1 u_sd (.Q(sq[sg][sb]), .D(sq[sg][sb]), .SI(nv[sb]), .SE(se), .CK(i_clk));
                 end
             end else begin : s
-                reg [7:0] r; always @(posedge i_clk) if (se) r <= nv; assign sq[sg] = r;
+                // SCE347 ff4: sq is clocked by a hand ICG per 4 lanes (E = ldA, 32 flops, same cell and fanout as the prv ICGs), so the
+                // short sq[0] -> cw[1] -> prv lane-0 path launches with the same CK->ECK delay it is captured with (DC-SDF hold)
+                assign sq[sg] = sqr[sg];
             end
         end
+        for (sg = 0; sg < 6; sg = sg + 1) begin : g_sqc
+            wire gq; `ifdef R370_NOICG wire gq_en; `endif
+            `ifdef R370_NOICG assign gq_en = (ldA[sg]); `else TLATNCAX12 u_qcg (.ECK(gq), .E(ldA[sg]), .CK(i_clk)); `endif
+            `ifdef R370_NOICG always @(posedge i_clk) if (gq_en) `else always @(posedge gq) `endif begin sqr[4*sg] <= cq[4*sg]; sqr[4*sg + 1] <= cq[4*sg + 1]; sqr[4*sg + 2] <= cq[4*sg + 2]; sqr[4*sg + 3] <= cq[4*sg + 3]; end
+        end
     endgenerate
+`ifdef CYC_A
+    assign       prq = pm && hv && img_rd && rd_k == 3'd7 && !finR[6];                  // pair: write hb with this chunk-7 read
+    assign       rlw = pm && dp_wr && !img_rd && !finR[6] && wra[2:0] == 3'd7;         // relocated tail write (row 127): banks 12..15 only
+    always @(posedge i_clk) begin
+        pm <= wrp && (w_img == 8'd176);   f7 <= (w_img == 8'd172);
+        // with kl1 / wfl_q: this tail write is deferred. Only when banks 20..23 are quiet (no orec pending, no row end in s3..qa = orl in
+        // the next 4 cycles): otherwise the plain tail write (C4) grants the pending orec before this row's own orl (C9), as in bfix7h
+`ifdef CYC_WB16
+        kd <= pm && (rdr_p1 != 7'd127) && !orv && !(s2v && s2k == lastk) && !(s1v && s1k == lastk) && !(qav && qak == lastk);
+`else
+        kd <= pm && (rdr_p1 != 7'd127) && !orv && !orl && !(s2v && s2k == lastk) && !(s1v && s1k == lastk) && !(qav && qak == lastk);
+`endif
+        wfd_q <= kd;
+        dfr1 <= wfl_q && wfd_q;   dfr2 <= dfr1;                                         // fire cycle / cwr holds the chunk
+        if (wfl_q && wfd_q) hrow <= rdr_d;
+        // hb shares oC during the DP phase.    // fire cycle: a skip pass (5 reads / row) may pair it in the very next cycle
+        hv  <= (rq_s || pa) ? 1'b0 : dfr1 ? 1'b1 : prq ? 1'b0 : hv;
+        prw <= prq;   rlw_r <= rlw;
+        rm7 <= (rdk_p1 == 3'd7) && f7;   rm7d <= rm7;
+    end
+`ifdef SCE_DBG
+    always @(posedge i_clk) begin
+        if (dfr1 && hv && !prq) $display("CYCA HB OVERWRITE row %0d @%0t", hrow, $time);
+        if (dfr1 && prq) $display("CYCA HB RACE @%0t", $time);
+        if (dfr1 && !(fv && fk == lastk)) $display("CYCA CAPTURE NOT AT FIRE @%0t", $time);
+        if (pa && hv) $display("CYCA HV LEFT row %0d @%0t", hrow, $time);
+        if (prq && ckg) $display("CYCA CKG ON PAIR @%0t", $time);
+        if (pm && wfl_q && wfm_q) $display("CYCA WFL WFM @%0t", $time);
+        if (pm && orl && orv && !ovf_go) $display("CYCA OVF DROP @%0t", $time);
+    end
+`endif
+`endif
+`ifdef CYC_B
+`ifdef SCE_DBG
+    always @(posedge i_clk) begin
+        if (pfw && (pwr || orv || orl || ovf_go)) $display("CYCB PF BUSY @%0t", $time);
+        if (so[S_DRN] && dn == DN && pfe) $display("CYCB %s p=%0d g=%0d bqF=%0d rdo=%0d @%0t", pfh ? "HIT" : "MISS", p, bq, bqF, `RDO, $time);
+        if (so[S_BT] && pfe && !pfk && tv3 && !dec) $display("CYCB TV3 OUTSIDE BT @%0t", $time);
+    end
+`endif
+`endif
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (fv && lk && (frw != 7'd1) && |tpo[7:5]) $display("LSK M TAP FL3 DEEP %b @%0t", tpo, $time);
+`endif
+    // ------------------------------------------------------------------ SCE365 hand-instantiated output block
+`ifdef H365_OD
+    // h_os == so[S_OUT] (D identical to so[S_OUT]'s D: rqx[0] ? 0 : st_n == S_OUT), h_r4 == rg4: own copies per 8 od bits
+    // (dont_touch: no register merging), so the od select starts at a flop with fanout 8 instead of st's 4-bit decode.
+    // hold = !(st == S_OUT && cur_vld && (rg4 || rowin)); od' = hold ? od : rg4 ? ow : mixw; stored inverted (h_qn = ~od).
+    wire        h_osd = !rqx[0] && (st_n == S_OUT);
+`ifdef R370_RG4
+    wire        h_r4d = r370_rg4d;   // SCE371 RG4
+`else
+    wire        h_r4d = !rq_c && (rem_n >= 8'd4);
+`endif
+    wire [3:0]  h_os, h_r4, h_ro, h_hd;
+    wire [31:0] h_qn, h_dn;
+    genvar gh;
+    generate for (gh = 0; gh < 4; gh = gh + 1) begin : G365S
+        DFFHQX2 u365_os (.Q(h_os[gh]), .D(h_osd), .CK(i_clk));
+        DFFHQX2 u365_r4 (.Q(h_r4[gh]), .D(h_r4d), .CK(i_clk));
+`ifdef R370_IQP
+        // rw_n mirrors all rowin writes. This local copy avoids the central DFFTRX4 launch.
+        wire row_ready;
+        DFFHQX2 u_row_u365_os (.Q(row_ready), .D(!rq_c && rw_n), .CK(i_clk));
+        OR2X2   u365_ro (.Y(h_ro[gh]), .A(h_r4[gh]), .B(row_ready));
+`else
+        OR2X2   u365_ro (.Y(h_ro[gh]), .A(h_r4[gh]), .B(rowin));
+`endif
+        NAND3X2 u365_hd (.Y(h_hd[gh]), .A(h_os[gh]), .B(cur_vld), .C(h_ro[gh]));
+    end
+    for (gh = 0; gh < 32; gh = gh + 1) begin : G365B
+`ifdef H365_FULL
+        wire h_sn;
+        MXI2X2  u365_sn (.Y(h_sn), .A(mixw[gh]), .B(ow[gh]), .S0(h_r4[gh / 8]));
+        MX2X2   u365_dn (.Y(h_dn[gh]), .A(h_sn), .B(h_qn[gh]), .S0(h_hd[gh / 8]));
+`else
+        assign h_dn[gh] = h_hd[gh / 8] ? h_qn[gh] : !(h_r4[gh / 8] ? ow[gh] : mixw[gh]);
+`endif
+        DFFHQX4   u365_fq (.Q(h_qn[gh]), .D(h_dn[gh]), .CK(i_clk));
+        CLKINVX20 u365_po (.Y(o_out_data[gh]), .A(h_qn[gh]));
+    end endgenerate
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (!rq_c && (h_os != {4{so[S_OUT]}} || h_r4 != {4{rg4}}))
+        $display("H365 MISMATCH sel os %b/%b r4 %b/%b @%0t", h_os, so[S_OUT], h_r4, rg4, $time);
+    always @(negedge i_clk) if (!rq_c && ^od !== 1'bx && o_out_data !== od)
+        $display("H365 MISMATCH od %h/%h @%0t", o_out_data, od, $time);
+`endif
+`endif
+`ifdef H365_RDY
+    wire h_rd, h_rq;
+    NOR2X2    u365_rdd (.Y(h_rd), .A(rq_s), .B(in_n));
+    DFFHQX4   u365_rdq (.Q(h_rq), .D(h_rd), .CK(i_clk));
+    CLKINVX20 u365_rdo (.Y(o_in_ready), .A(h_rq));
+    assign rdy = !h_rq;
+`ifdef SCE_DBG
+    always @(negedge i_clk) if (rdy_ref !== o_in_ready && !rq_c) $display("H365 MISMATCH rdy %b/%b @%0t", o_in_ready, rdy_ref, $time);
+`endif
+`endif
+    // ------------------------------------------------------------------ SCE365 S3 hand-instantiated flops
+`ifdef S3_TR
+    // st / orow: D = the shadow next state (st_n / orow_n mirror every control-block write; SCE_DBG checks st_n) with rq_c folded in
+    wire [3:0]  s3_std = rq_c ? S_IN : st_n;
+    wire [7:0]  s3_ord = rq_c ? 8'd0 : orow_n;
+    genvar gs3;
+    generate for (gs3 = 0; gs3 < 4; gs3 = gs3 + 1) begin : G3ST
+        DFFHQX4 u3_st (.Q(st[gs3]), .D(s3_std[gs3]), .CK(i_clk));
+    end
+    for (gs3 = 0; gs3 < 8; gs3 = gs3 + 1) begin : G3OR
+        DFFHQX2 u3_or (.Q(orow[gs3]), .D(s3_ord[gs3]), .CK(i_clk));
+    end endgenerate
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (chk_on && !rq_c && (st !== st_o || orow !== orow_o))
+        $display("S3 MISMATCH st %0d/%0d orow %0d/%0d @%0t", st, st_o, orow, orow_o, $time);
+`endif
+`endif
+`ifdef S3_TCP
+`define S3TN
+`endif
+`ifdef S3_TCQ
+`define S3TN
+`endif
+`ifdef S3TN
+    // next tc lanes (the tc writes of the T block, rq_t folded in)
+    reg  [7:0] s3_tn [0:NL-1];   integer s3tk;
+    always @* for (s3tk = 0; s3tk < NL; s3tk = s3tk + 1) begin
+        s3_tn[s3tk] = tc[s3tk];
+        if (rq_t) s3_tn[s3tk] = 8'd255;
+        else if (pa) s3_tn[s3tk] = (s3tk >= pend) ? 8'd255 : (pins == s3tk) ? bcol : tanc[s3tk];
+        else if (prep_d) begin if (s3tk < pend) s3_tn[s3tk] = tstep(tc[s3tk], tsd[s3tk]); end
+        else if (rotR[0]) begin if (s3tk < pend) s3_tn[s3tk] = a126 ? tanc[s3tk] : tstep(a127 ? tanc[s3tk] : tc[s3tk], tsd[s3tk]); end
+    end
+`endif
+`ifdef S3_TCQ
+    wire [8*NL-1:0] s3_tq;
+    genvar gq3, gb3;
+    generate for (gq3 = 0; gq3 < NL; gq3 = gq3 + 1) begin : G3TQ
+        for (gb3 = 0; gb3 < 8; gb3 = gb3 + 1) begin : B
+            DFFHQX2 u3_tq (.Q(s3_tq[8*gq3 + gb3]), .D(s3_tn[gq3][gb3]), .CK(i_clk));
+        end
+        assign tc[gq3] = s3_tq[8*gq3 +: 8];
+    end endgenerate
+`ifdef SCE_DBG
+    integer s3tj;
+    always @(posedge i_clk) if (chk_on && !rq_c) for (s3tj = 0; s3tj < NL; s3tj = s3tj + 1)
+        if (tc[s3tj] !== tc_o[s3tj]) $display("S3 MISMATCH tc[%0d] %0d/%0d @%0t", s3tj, tc[s3tj], tc_o[s3tj], $time);
+`endif
+`endif
+`ifdef S3_TCP
+    // tcP == tc[pins] every cycle: D = next tc lane (the tc writes of the T block) at the next pins (the control block's pins writes)
+    reg  [PW-1:0] s3_pn;
+    always @* begin
+        s3_pn = pins;
+        if (rq_c) s3_pn = {PW{1'b0}};
+        else case (st)
+            S_ARG: s3_pn = wrp ? {PW{1'b0}} : pend;
+            S_DRN: begin
+                if (`RDO) s3_pn = pend - 1'b1;
+`ifdef LSK_WRP
+                if (`RDO && wrp) s3_pn = {PW{1'b0}};
+`endif
+            end
+            default: ;
+        endcase
+    end
+    wire [7:0]  s3_tpd = s3_tn[s3_pn];
+    genvar gt3;
+    generate for (gt3 = 0; gt3 < 8; gt3 = gt3 + 1) begin : G3TP
+        DFFHQX2 u3_tp (.Q(tcP[gt3]), .D(s3_tpd[gt3]), .CK(i_clk));
+    end endgenerate
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (chk_on && !rq_c && tcP !== tc[pins]) $display("S3 MISMATCH tcP %0d/%0d pins %0d @%0t", tcP, tc[pins], pins, $time);
+`endif
+`endif
+`ifdef S3_PSEL
+    // psel == one-hot(pins) every cycle: D = next pins (the control block's pins writes; st decoded from the so[] one-hot)
+    reg  [PW-1:0] s3_pp;
+    always @* begin
+        s3_pp = pins;
+        if (rq_c) s3_pp = {PW{1'b0}};
+        else if (so[S_ARG]) s3_pp = wrp ? {PW{1'b0}} : pend;
+        else if (so[S_DRN]) begin
+            if (`RDO) s3_pp = pend - 1'b1;
+`ifdef LSK_WRP
+            if (`RDO && wrp) s3_pp = {PW{1'b0}};
+`endif
+        end
+    end
+    wire [NL-1:0] psel;
+    reg  [7:0]    s3_ts;   integer s3pk;
+    genvar gp3;
+    generate for (gp3 = 0; gp3 < NL; gp3 = gp3 + 1) begin : G3PS
+        DFFHQX2 u3_ps (.Q(psel[gp3]), .D(s3_pp == gp3), .CK(i_clk));
+    end endgenerate
+    always @* begin s3_ts = 8'd0; for (s3pk = 0; s3pk < NL; s3pk = s3pk + 1) s3_ts = s3_ts | ({8{psel[s3pk]}} & tc[s3pk]); end
+    assign tcS = s3_ts;
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (chk_on && !rq_c && pins < NL && psel != ({{NL-1{1'b0}}, 1'b1} << pins))
+        $display("S3 MISMATCH psel %b pins %0d @%0t", psel, pins, $time);
+    always @(posedge i_clk) if (chk_on && !rq_c && lk && so[S_DP] && !pa && pins >= NL) $display("S3 MISMATCH pins %0d >= NL at rdoT @%0t", pins, $time);
+`endif
+`endif
+`ifdef S3_ICEN
+    // one CEN flop per image macro: D = icenG's D for its group (banks 4g..4g+3; group 5 = banks 20..23 = o_cen[0])
+`ifdef CYC_A
+    wire [5:0]  s3_igd = {o_cen[0], (icen_c[16] || ckmask || rlw) && !(ckg || ckt), icen_c[12], icen_c[8] || rlw, icen_c[4] || rlw, icen_c[0] || rlw};
+`else
+    wire [5:0]  s3_igd = {o_cen[0], (icen_c[16] || ckmask) && !(ckg || ckt), icen_c[12], icen_c[8], icen_c[4], icen_c[0]};
+`endif
+    genvar gi3;
+    generate for (gi3 = 0; gi3 < 24; gi3 = gi3 + 1) begin : G3IC
+        DFFHQX2 u3_ic (.Q(icen[gi3]), .D(s3_igd[gi3 / 4]), .CK(i_clk));
+    end endgenerate
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (chk_on && !rq_c && icen !== {{4{icenG[5]}}, {4{icenG[4]}}, {4{icenG[3]}}, {4{icenG[2]}}, {4{icenG[1]}}, {4{icenG[0]}}})
+        $display("S3 MISMATCH icen %h/%h @%0t", icen, icenG, $time);
+`endif
+`endif
+`ifdef R370_SN
+    // ------------------------------------------------------------------ SCE370: slot-counter lookahead flops, reset folded into D
+    wire [4:0]  r370_tnd = rq_k ? 5'd0 : tN_d;
+`ifdef R370_SN7
+    // SCE371 SN7 (GPT walls7): bit 7 with the slot-end event specialized for each current MSB
+    wire [7:0]  r370_snd;
+    assign r370_snd[6:0] = rq_k ? 7'd0 : siN_d[6:0];
+    wire r370_snl = !(rq_k || bt_done || rdg);
+    wire r370_snc = dpL && (&siN[6:0]);
+    wire r370_sne = r370_snl && r370_snc && !wf_n && rklast;
+    wire r370_sns = r370_snl && !(r370_snc && tN == 5'd4);
+    MX2X1 u370_sn7 (.A(r370_sne), .B(r370_sns), .S0(siN[7]), .Y(r370_snd[7]));
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (^{rq_k, siN_d[7]} !== 1'bx && r370_snd[7] !== (rq_k ? 1'b0 : siN_d[7])) $display("R370 MISMATCH sn7 %b/%b @%0t", r370_snd[7], rq_k ? 1'b0 : siN_d[7], $time);
+`endif
+`else
+    wire [7:0]  r370_snd = rq_k ? 8'd0 : siN_d;
+`endif
+    wire        r370_dpd = !rq_k && (ld0 || (dpL && !(seN && siN[7])));
+    wire        r370_rkd = !rq_k && (ld0 ? (!rdg && pp_nR == 4'd2 && !lkL) : (!dpL || seN) ? (nRm1 == 4'd0 && !lk) : rd_n ? ({1'b0, rk} == nRm2) : rklast);
+    genvar g370s;
+    generate for (g370s = 0; g370s < 5; g370s = g370s + 1) begin : G370T
+        DFFHQX4 u370_tn (.Q(tN[g370s]), .D(r370_tnd[g370s]), .CK(i_clk));
+    end
+    for (g370s = 0; g370s < 8; g370s = g370s + 1) begin : G370S
+        DFFHQX4 u370_sn (.Q(siN[g370s]), .D(r370_snd[g370s]), .CK(i_clk));
+    end endgenerate
+    DFFHQX4 u370_dp (.Q(dpL), .D(r370_dpd), .CK(i_clk));
+    DFFHQX2 u370_rl (.Q(rklast), .D(r370_rkd), .CK(i_clk));
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (chk_on && !rq_k && (tN !== tN_o || siN !== siN_o || dpL !== dpL_o || rklast !== rklast_o))
+        $display("R370 MISMATCH tN %0d/%0d siN %0d/%0d dpL %b/%b rklast %b/%b @%0t", tN, tN_o, siN, siN_o, dpL, dpL_o, rklast, rklast_o, $time);
+`endif
+`endif
+`ifdef R370_RT
+    // ------------------------------------------------------------------ SCE370: rt counter, reset folded into D (no DFFTR)
+`ifdef R370_RTP
+    // nck yields 5..8, hence each row issues phases 0..nRm1 (4..7).
+    wire [7:0] phase, advance, keep_phase, wrap_phase;
+    wire       clear_phase = rq_c || st == S_PREP;
+    wire       issue_window = (st == S_OUT) && so[S_OUT] && !orow[7];
+    wire [7:0] can_issue;
+    assign can_issue[0] = issue_window && ((!cur_vld && !rowin) || (cur_vld && rem[7:2] == 6'd6));
+    assign can_issue[1] = issue_window && ((!cur_vld && !rowin) || (cur_vld && rem[7:2] == 6'd5));
+    assign can_issue[2] = issue_window && ((!cur_vld && rowin) || (cur_vld && rem != 0 && rem <= 8'd4));
+    assign can_issue[7:3] = {5{issue_window && opg == 3'd5}};
+    // Qualifiers independent of phase Q. Keep self-loops on a single AND-OR.
+    assign keep_phase = phase & ~can_issue;
+`else
+    wire [3:0]  r370_rtd = rq_c ? 4'd0 : rt_n;
+`endif
+    genvar g370r;
+`ifdef R370_RTP
+    generate for (g370r = 0; g370r < 8; g370r = g370r + 1) begin : G370R
+        wire terminal = (g370r >= 4) && r370_rteq;
+        assign advance[g370r] = phase[g370r] && (can_issue[g370r] && !terminal);
+        assign wrap_phase[g370r] = phase[g370r] && (can_issue[g370r] && terminal);
+        wire d;
+        if (g370r == 0) assign d = clear_phase || keep_phase[0] || (|wrap_phase);
+        else assign d = !clear_phase && (keep_phase[g370r] || advance[g370r-1]);
+        DFFHQX4 u370_rt (.Q(phase[g370r]), .D(d), .CK(i_clk));
+`else
+    generate for (g370r = 0; g370r < 4; g370r = g370r + 1) begin : G370R
+        DFFHQX4 u370_rt (.Q(rt[g370r]), .D(r370_rtd[g370r]), .CK(i_clk));
+`endif
+    end endgenerate
+`ifdef R370_RTP
+    assign rt = {1'b0, |phase[7:4], |(phase & 8'hcc), |(phase & 8'haa)};
+`endif
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (chk_on && !rq_c && rt !== rt_o) $display("R370 MISMATCH rt %0d/%0d @%0t", rt, rt_o, $time);
+`endif
+`endif
+`ifdef R370_RTQ
+    // ------------------------------------------------------------------ SCE370 RTQ (MAIN 12/03, SCE368 1.64 arcs nRm1_reg_3_ -> orow -88..-123 ps):
+    // r370_rteq == (rt == nRm1) every cycle. nRm1 <= nRs - 1 (nRs = bt_done ? pp_nR : nR, every cycle); rt <= rq_c ? 0 : rt_n with
+    // rt_n = 0 (S_PREP; S_OUT issue at rt == nRm1), rt + 1 (S_OUT issue otherwise), rt (else). So (rt' == nRm1') is selected from
+    // three flop-only compares against nRs: 0 == nRs - 1, rt + 1 == nRs - 1, rt == nRs - 1 (4-bit wrap). The rt_n / orow_n shadow
+    // uses the flag; the control-block reference rt_o / orow_o keeps the original compare (SCE_DBG MISMATCH checks stay independent).
+    wire [3:0]  r370_nRs = bt_done ? pp_nR : nR;
+    wire        r370_eq0 = r370_nRs == 4'd1, r370_eq1 = rt + 4'd2 == r370_nRs, r370_eqh = rt + 4'd1 == r370_nRs;
+    always @(posedge i_clk)
+        r370_rteq <= (rq_c || st == S_PREP) ? r370_eq0 : (st == S_OUT && o_iss) ? (r370_rteq ? r370_eq0 : r370_eq1) : r370_eqh;
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (^{rt, nRm1} !== 1'bx && r370_rteq !== (rt == nRm1)) $display("R370 MISMATCH rteq %b rt %0d nRm1 %0d @%0t", r370_rteq, rt, nRm1, $time);
+`endif
+`endif
+`ifdef R370_K7
+    // ------------------------------------------------------------------ SCE370 K7 (MAIN 12/03, SCE368 1.64 arc rdA_reg_1_ -> ia16_r_reg_6_ -64 ps):
+    // the checkpoint-steal selects ckg / ckt test rd_k == 7 (rd_k = rdA[2:0]); r370_k7 is that compare registered with rdA's own
+    // load (rqx[0]: rdA <= 0; else rdA <= {rdr_n, rdk_n}), so the ia16_r / iwen16_r / icenG select starts at a flop.
+    always @(posedge i_clk) r370_k7 <= rqx[0] ? 1'b0 : (rdk_n == 3'd7);
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (^rdA[2:0] !== 1'bx && r370_k7 !== (rd_k == 3'd7)) $display("R370 MISMATCH k7 %b rd_k %0d @%0t", r370_k7, rd_k, $time);
+`endif
+`endif
+`ifdef R370_BTP
+`ifdef SCE_DBG
+    // reference: the original row-127 step expressions
+    always @(posedge i_clk) if (!rq_c && ^{c0l, d127, im, km, cmn} !== 1'bx && (r370_bld !== ((d127 == 2'd1) ? {l127[0], l127[5:1]} : (d127 == 2'd2) ? {l127[4:0], l127[5]} : l127) ||
+        r370_bqd !== ((d127 == 2'd1 && l127[0]) ? q127 - 5'd1 : (d127 == 2'd2 && l127[5]) ? q127 + 5'd1 : q127) ||
+        r370_bcd !== ((d127 == 2'd1) ? c127 - 8'd1 : (d127 == 2'd2) ? c127 + 8'd1 : c127)))
+        $display("R370 MISMATCH btp bl %b bq %0d bc %0d @%0t", r370_bld, r370_bqd, r370_bcd, $time);
+`endif
+`endif
+`ifdef R370_PPS
+`ifndef S3_PSEL
+    R370_PPS_needs_S3_PSEL u_err ();
+`endif
+    // ------------------------------------------------------------------ SCE370 PPS: pins <= s3_pp (one-hot so[] decode, same writes)
+    always @(posedge i_clk) pins <= s3_pp;
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (!rq_c && ^r370_pins_o !== 1'bx && pins !== r370_pins_o) $display("R370 MISMATCH pins %0d/%0d @%0t", pins, r370_pins_o, $time);
+`endif
+`endif
+`ifdef R370_XRQ
+    // SCE370 XRQ (12/03): the XR async resets (yv / ycv / sbm / bl, 51 bits) come from a registered i_rst, so RN release is
+    // launched by a clock edge (recovery / removal timed as reg -> RN) instead of the TB input timing (DC-SDF gate sim: RN recovery
+    // violation in 331/331 cases with i_rst on RN); a reset pulse between edges is ignored (spec: synchronous active-high reset).
+    reg         r370_xrq;
+`ifdef R370_XRS
+    always @(posedge i_clk) r370_xrq <= i_rst;
+    // synopsys sync_set_reset "r370_xrq"
+`else
+    always @(posedge i_clk) r370_xrq <= i_rst;
+`endif
+`define R370XRR r370_xrq
+`else
+`define R370XRR i_rst
+`endif
+`ifdef R370_XR_A
+    // ------------------------------------------------------------------ SCE370 XR_A: X-free yv / ycv / sbm (async reset 0, DFFRHQ)
+    // Original: no reset (X until the first load); never consumed before it (RTL sims pass with X, SEQ map_uninit proves it).
+`ifdef R370_XRS
+    always @(posedge i_clk) yv <= yvn & {15{!r370_xrq}};   // SCE370 XRS: D-side gate
+    always @(posedge i_clk) if (r370_xrq) ycv <= 15'd0; else ycv <= yv;   // SCE370 XRS: DFFTR
+`else
+    always @(posedge i_clk or posedge `R370XRR)
+        if (`R370XRR) begin yv <= 15'd0; ycv <= 15'd0; end
+        else begin yv <= yvn; ycv <= yv; end
+`endif
+`ifdef LSK_C6
+`ifdef CYC_C6D
+    wire        r370_sbe = gm && prefix_chunk && !lk;   // SCE370: copied from the base sbm load condition
+`else
+    wire        r370_sbe = gm && yck == (c6m ? 3'd1 : 3'd3) && !lk;   // SCE370: copied from the base sbm load condition
+`endif
+`else
+    wire        r370_sbe = gm && yck == 3'd3 && !lk;   // SCE370: copied from the base sbm load condition
+`endif
+`ifdef R370_XRS
+    always @(posedge i_clk)   // SCE370 XRS: DFFTR
+        if (r370_xrq) sbm <= 15'd0; else if (r370_sbe) sbm <= upd ? ycv : bm;
+`else
+    always @(posedge i_clk or posedge `R370XRR)
+        if (`R370XRR) sbm <= 15'd0; else if (r370_sbe) sbm <= upd ? ycv : bm;
+`endif
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (!rq_c && ^r370_sbm_o !== 1'bx && sbm !== r370_sbm_o) $display("R370 MISMATCH sbm %h/%h @%0t", sbm, r370_sbm_o, $time);
+`endif
+`endif
+`ifdef R370_XPROBE
+    // sim only: when does address 0 of each IMG get its first write, and how many no-op edges (original CEN = 1) come before it
+    genvar g370x;
+    generate for (g370x = 0; g370x < 24; g370x = g370x + 1) begin : G370XP
+        reg w0 = 1'b0; integer nb = 0;
+        always @(posedge i_clk) if (!rq_c) begin
+            if (!w0 && G_IMG[g370x].u_img.CEN === 1'b0 && G_IMG[g370x].u_img.WEN === 1'b0 && G_IMG[g370x].u_img.A === 10'd0) begin
+                w0 <= 1'b1; $display("R370 XP A0W img %0d noop_before %0d @%0t", g370x, nb, $time);
+            end
+            if (!w0 && icenG[g370x / 4] === 1'b1) nb = nb + 1;
+        end
+    end endgenerate
+`endif
+`ifdef R370_XR_C
+    // ------------------------------------------------------------------ SCE370 XR_C: X-free bl (async reset 0, DFFRHQ); same two loads
+`ifdef R370_BLR
+`ifdef R370_XRS
+    always @(posedge i_clk)   // SCE370 XRS: D-side gate
+        {bl[5], bl[2:0]} <= {4{!r370_xrq}} & ((st == S_BT && dec) ? {bl_n[5], bl_n[2:0]} :
+                                             (st == S_DRN && !`RDO) ? {r370_bld[5], r370_bld[2:0]} : {bl[5], bl[2:0]});
+`else
+    always @(posedge i_clk or posedge `R370XRR)
+        if (`R370XRR) {bl[5], bl[2:0]} <= 4'd0;
+        else if (st == S_BT && dec) {bl[5], bl[2:0]} <= {bl_n[5], bl_n[2:0]};
+        else if (st == S_DRN && !`RDO) {bl[5], bl[2:0]} <= {r370_bld[5], r370_bld[2:0]};
+`endif
+    // SCE371 BLR (GPT walls160): bl[4:3] with rdoM as the last select
+    wire [4:3] r370_blnr = (st == S_BT && dec) ? bl_n[4:3] : (st == S_DRN && !(rdo || rdoT)) ? r370_bld[4:3] : bl[4:3];
+    wire [4:3] r370_blrd = (st == S_BT && dec) ? bl_n[4:3] : bl[4:3];
+    wire [4:3] r370_blx;
+    MX2X1 u370_bl3 (.A(r370_blrd[3]), .B(r370_blnr[3]), .S0(!rdoM), .Y(r370_blx[3]));
+    MX2X1 u370_bl4 (.A(r370_blrd[4]), .B(r370_blnr[4]), .S0(!rdoM), .Y(r370_blx[4]));
+`ifdef R370_XRS
+    always @(posedge i_clk) bl[4:3] <= r370_blx & {2{!r370_xrq}};   // SCE370 XRS: D-side gate
+`else
+    always @(posedge i_clk or posedge `R370XRR)
+        if (`R370XRR) bl[4:3] <= 2'b0; else bl[4:3] <= r370_blx;
+`endif
+`ifdef SCE_DBG
+    reg [5:0] r370_blr_o;   // local reference: the original bl update
+`ifdef R370_XRS
+    always @(posedge i_clk)
+        if (r370_xrq) r370_blr_o <= 6'd0;
+`else
+    always @(posedge i_clk or posedge `R370XRR)
+        if (`R370XRR) r370_blr_o <= 6'd0;
+`endif
+        else if (st == S_BT && dec) r370_blr_o <= bl_n;
+        else if (st == S_DRN && !`RDO) r370_blr_o <= r370_bld;
+        else r370_blr_o <= bl;
+    always @(posedge i_clk) if (^r370_blr_o !== 1'bx && bl !== r370_blr_o) $display("R370 MISMATCH blr %b/%b @%0t", bl, r370_blr_o, $time);
+`endif
+`ifndef R370_BTP
+    R370_BLR_needs_R370_BTP u_err ();
+`endif
+`ifndef LSK_TQ
+    R370_BLR_needs_LSK_TQ u_err2 ();
+`endif
+`else
+    always @(posedge i_clk or posedge `R370XRR)
+        if (`R370XRR) bl <= 6'd0;
+        else if (st == S_BT && dec) bl <= bl_n;
+`ifdef R370_BTP
+        else if (st == S_DRN && !`RDO) bl <= r370_bld;   // SCE370 BTP
+`else
+        else if (st == S_DRN && !`RDO) bl <= (d127 == 2'd1) ? {l127[0], l127[5:1]} : (d127 == 2'd2) ? {l127[4:0], l127[5]} : l127;
+`endif
+`endif
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (!rq_c && ^r370_bl_o !== 1'bx && bl !== r370_bl_o) $display("R370 MISMATCH bl %b/%b @%0t", bl, r370_bl_o, $time);
+`endif
+`endif
+`ifdef R370_YV
+    // ------------------------------------------------------------------ SCE370: ylt_y lookahead
+    reg  [5:0] r370_yc, r370_ys;   integer q370;
+    always @(posedge i_clk) begin
+        for (q370 = 0; q370 < 6; q370 = q370 + 1) r370_yc[q370] <= w6[q370] < yv;
+        r370_ys <= ysel;
+        ylt_y   <= |(r370_yc & r370_ys);
+    end
+`ifdef SCE_DBG
+    always @(posedge i_clk) if (chk_on && !rq_c && ^ylt_y_o !== 1'bx && ylt_y !== ylt_y_o) $display("R370 MISMATCH ylt_y %b/%b @%0t", ylt_y, ylt_y_o, $time);
+`endif
+`endif
+`ifdef SCE_DBG
+`ifdef R370_BSC
+    reg [14:0] r370_bs10, r370_bs8, r370_bs19, r370_bs18;
+    always @(posedge i_clk) begin r370_bs10 <= ML[10]; r370_bs8 <= ML[8]; r370_bs19 <= ML[19]; r370_bs18 <= ML[18]; end
+    always @(posedge i_clk) if (^{r370_bs10, r370_bs8, r370_bs19, r370_bs18} !== 1'bx && {f4[2][1], f4[4][5]} !== {r370_bs10 < r370_bs8, r370_bs19 < r370_bs18})
+        $display("R370 MISMATCH bsc %b%b @%0t", f4[2][1], f4[4][5], $time);
+`endif
+`ifdef R370_SBM
+    // reference: the original upd term; coverage of the replaced case (gm && bmi_q && bms_q) printed at the end
+    integer r370_sbn = 0, r370_sbk = 0;
+    always @(posedge i_clk) if (gm && bmi_q && bms_q) begin
+        r370_sbn = r370_sbn + 1; if (ynz === 1'b1) r370_sbk = r370_sbk + 1;
+        if (ylt_s !== ynz) $display("R370 MISMATCH sbm ylt_s %b ynz %b @%0t", ylt_s, ynz, $time);
+    end
+    final $display("R370 COV sbm cases %0d ynz1 %0d", r370_sbn, r370_sbk);
+`endif
+`endif
+`ifdef R370_FB_DLB
+`ifndef R370_DLB
+    R370_FB_DLB_needs_R370_DLB u_err ();
+`endif
+`ifdef SCE_DBG
+    reg [NL-1:0] r370_fbr; integer r370_fbk;
+    always @(posedge i_clk) for (r370_fbk = 0; r370_fbk < NL; r370_fbk = r370_fbk + 1)
+        r370_fbr[r370_fbk] <= pa1 ? ({1'b0, th[r370_fbk]} >= r370_qb32) : ({1'b0, thq[r370_fbk]} >= r370_qb32);
+    always @(posedge i_clk) if (!rq_c && ^r370_fbr !== 1'bx && dlbig !== r370_fbr) $display("R370 MISMATCH fbdlb %b/%b @%0t", dlbig, r370_fbr, $time);
+`endif
+`endif
+`ifdef R370_I22R
+`ifndef CYC_C
+    R370_I22R_needs_CYC_C u_err ();
+`endif
+    // start lane 5 reaches lane 4, lane 5, or leaves the quarter after row 3: the row-2 / row-1 answers for both remaining lanes
+    assign r370_sfx4 = (rLj[2][4] & rRj[1][3]) | (~(rLj[2][4] | rRj[2][4]) & rRj[1][4]) | (rRj[2][4] & rRj[1][5]);
+    assign r370_sfx5 = (rLj[2][5] & rRj[1][4]) | (~(rLj[2][5] | rRj[2][5]) & rRj[1][5]);
+    always @(posedge i_clk) r370_r1f4 <= r370_sfx4;
+    assign r370_r1f5 = (cS3L[5] & r370_r1f4) | (~(cS3L[5] | cS3R[5]) & cS1R[5]);
+`ifdef SCE_DBG
+    reg r370_s1r5;  always @(posedge i_clk) r370_s1r5 <= nS1R[5];   // reference: the original cS1R[5]
+    always @(posedge i_clk) if (^{r370_s1r5, r370_r1f5} !== 1'bx && r370_r1f5 !== r370_s1r5) $display("R370 MISMATCH i22r %b/%b @%0t", r370_r1f5, r370_s1r5, $time);
+`endif
+`endif
+`ifdef R370_I22W
+    // payload-only overflow bit: pk[9 q + 8] (lanes 6q+4 / 6q+5 pair code bit 2) pre-encoded at the adv edge that captures dirr;
+    // the orec queue / oacc keep the original pk path
+    genvar r370_gq, r370_gb;
+    generate for (r370_gq = 0; r370_gq < 4; r370_gq = r370_gq + 1) begin : G370OVC
+        localparam A = 6*r370_gq + 4, B = A + 1;
+        wire a_valid = !(s2lf && lm_gt[A]);
+        wire b_stays = !(ltrr[B] || ltlr[B]);
+        wire between = s2lf && !lm_gt[A] && lm_gt[B];
+        always @(posedge i_clk) if (adv) r370_ovc[r370_gq] <= (a_valid && (!ltrr[A] ? ltlr[A] : b_stays)) || (between && ltrr[A]);
+    end
+    for (r370_gb = 0; r370_gb < 32; r370_gb = r370_gb + 1) begin : G370TAC
+        assign r370_tacd[r370_gb] = (s3k == r370_gb % 8) ? r370_ovc[wiq[r370_gb / 8]] : oacc[r370_gb];
+    end endgenerate
+`ifdef SCE_DBG
+    integer r370_oq;
+    always @(posedge i_clk) for (r370_oq = 0; r370_oq < 4; r370_oq = r370_oq + 1)
+        if (^pk[9*r370_oq + 8] !== 1'bx && r370_ovc[r370_oq] !== pk[9*r370_oq + 8]) $display("R370 MISMATCH i22ovc q%0d %b/%b @%0t", r370_oq, r370_ovc[r370_oq], pk[9*r370_oq + 8], $time);
+    // reference at every real banks 20..23 write edge (CEN = 0 and WEN = 0)
+    integer r370_i22n = 0;
+    always @(posedge i_clk) if (r370_cen[5] === 1'b0 && (iwen[4] | icenG[5]) === 1'b0) begin
+        r370_i22n = r370_i22n + 1;
+        if (r370_td !== (ovw_r ? od_r : idat_c[191:160])) $display("R370 MISMATCH i22w %h/%h @%0t", r370_td, ovw_r ? od_r : idat_c[191:160], $time);
+    end
+    final $display("R370 COV i22w writes %0d", r370_i22n);
+`endif
+`endif
+`ifdef R370_ICG
+    // ------------------------------------------------------------------ SCE370: SRAM clock gating replaces CEN gating
+    // icen / pcen_r are the registered access enables of the original (CEN = 1: no op). Here the SRAM clock edge is suppressed
+    // instead (TLATNCA: E latched while CK is low, ECK = CK & E), and CEN is 0 except in the cycle after reset is sampled.
+    genvar g370;
+    generate
+`ifndef R370_WG
+    for (g370 = 0; g370 < 24; g370 = g370 + 1) begin : G370I
+        TLATNCAX16 u370_ig (.ECK(r370_ick[g370]), .E(!icenG[g370 / 4]), .CK(i_clk));
+    end
+    for (g370 = 0; g370 < 4; g370 = g370 + 1) begin : G370P
+        TLATNCAX16 u370_pg (.ECK(r370_pck[g370]), .E(!pcen_r[g370]), .CK(i_clk));
+    end
+`endif
+    for (g370 = 0; g370 < 7; g370 = g370 + 1) begin : G370C
+`ifdef R370_CF4
+        DFFHQX4 u370_cf (.Q(r370_cen[g370]), .D(rq_c), .CK(i_clk));   // SCE370 CF4: init CEN launch (SCE371/GPT img22w: -29 ps)
+`else
+        DFFHQX2 u370_cf (.Q(r370_cen[g370]), .D(rq_c), .CK(i_clk));
+`endif
+    end endgenerate
+`ifdef SCE_DBG
+    integer k370;
+    always @(posedge i_clk) begin
+        for (k370 = 0; k370 < 24; k370 = k370 + 1) if (r370_cen[k370 / 4] !== 1'b0 && icenG[k370 / 4] !== 1'b1)
+            $display("R370 CEN img %0d cen %b en %b @%0t", k370, r370_cen[k370 / 4], !icenG[k370 / 4], $time);
+        for (k370 = 0; k370 < 4; k370 = k370 + 1) if (r370_cen[6] !== 1'b0 && pcen_r[k370] !== 1'b1)
+            $display("R370 CEN ptr %0d cen %b en %b @%0t", k370, r370_cen[6], !pcen_r[k370], $time);
+    end
+`endif
+`ifdef SCE_DBG
+`ifdef R370_WG
+    // MAIN 12/02: no SRAM write while the original CEN = 1 (WEN' = 0 only when CEN_orig = 0), on the actual SRAM pins;
+    // and (X probe) no SRAM access with an unknown address
+    genvar g370w;
+    generate for (g370w = 0; g370w < 24; g370w = g370w + 1) begin : G370WI
+        always @(posedge i_clk) begin
+            if (G_IMG[g370w].u_img.WEN === 1'b0 && G_IMG[g370w].u_img.CEN === 1'b0 && icenG[g370w / 4] !== 1'b0)
+                $display("R370 WG WRITE img %0d cen_orig %b @%0t", g370w, icenG[g370w / 4], $time);
+            if (G_IMG[g370w].u_img.CEN === 1'b0 && ^G_IMG[g370w].u_img.A === 1'bx) $display("R370 WG XADDR img %0d cen_orig %b @%0t", g370w, icenG[g370w / 4], $time);
+        end
+    end
+    for (g370w = 0; g370w < 4; g370w = g370w + 1) begin : G370WP
+        always @(posedge i_clk) begin
+            if (G_PTR[g370w].u_ptr.WEN === 1'b0 && G_PTR[g370w].u_ptr.CEN === 1'b0 && pcen_r[g370w] !== 1'b0)
+                $display("R370 WG WRITE ptr %0d cen_orig %b @%0t", g370w, pcen_r[g370w], $time);
+            if (G_PTR[g370w].u_ptr.CEN === 1'b0 && ^G_PTR[g370w].u_ptr.A === 1'bx) $display("R370 WG XADDR ptr %0d cen_orig %b A %b @%0t", g370w, pcen_r[g370w], G_PTR[g370w].u_ptr.A, $time);
+        end
+    end endgenerate
+`endif
+`endif
+`ifdef R370_GARB
+    // sim only (exactness probe for R370_WG): the Q that iqr / pqr capture is replaced by random data whenever the original
+    // design had CEN = 1 at the last SRAM edge (r370_off = icenG / pcen_r as sampled at that edge)
+    reg [23:0] r370_off;  reg [3:0] r370_poff;  reg [191:0] r370_rnd;  reg [31:0] r370_prnd;  integer k370g, s370;
+    initial if (!$value$plusargs("GSEED=%d", s370)) s370 = 1;
+    always @(posedge i_clk) begin
+        for (k370g = 0; k370g < 24; k370g = k370g + 1) r370_off[k370g] <= icenG[k370g / 4];
+        for (k370g = 0; k370g < 4; k370g = k370g + 1) r370_poff[k370g] <= pcen_r[k370g];
+        for (k370g = 0; k370g < 6; k370g = k370g + 1) r370_rnd[32*k370g +: 32] <= $random(s370);
+        r370_prnd <= $random(s370);
+    end
+    genvar g370g;
+    generate for (g370g = 0; g370g < 24; g370g = g370g + 1) begin : G370G
+`ifdef R371_GARBX
+        assign r370_iqg[8*g370g +: 8] = (r370_off[g370g] !== 1'b0) ? r370_rnd[8*g370g +: 8] : iq[8*g370g +: 8];
+`else
+        assign r370_iqg[8*g370g +: 8] = (r370_off[g370g] === 1'b1) ? r370_rnd[8*g370g +: 8] : iq[8*g370g +: 8];
+`endif
+    end
+    for (g370g = 0; g370g < 4; g370g = g370g + 1) begin : G370H
+`ifdef R371_GARBX
+        assign r370_pqg[8*g370g +: 8] = (r370_poff[g370g] !== 1'b0) ? r370_prnd[8*g370g +: 8] : pq[8*g370g +: 8];
+`else
+        assign r370_pqg[8*g370g +: 8] = (r370_poff[g370g] === 1'b1) ? r370_prnd[8*g370g +: 8] : pq[8*g370g +: 8];
+`endif
+    end endgenerate
+`endif
+`endif
+`ifdef SCE_DBG
+`ifdef R370_WG
+    // SCE371 SR refs: actual SRAM pins vs the original R370_WG pin expressions (CEN_orig = icenG / pcen_r)
+    reg [9:0] r371_oa [0:27];  reg [27:0] r371_ow, r371_oc;  integer k371;
+    always @* begin
+        for (k371 = 0; k371 < 24; k371 = k371 + 1) begin
+            r371_oc[k371] = icenG[k371 / 4];
+            r371_ow[k371] = ((k371 >= 16 && k371 < 20) ? iwen16_r : iwen[(k371 >= 20) ? 4 : k371 / 6]) | icenG[k371 / 4] | r370_cen[k371 / 4];
+            r371_oa[k371] = ((k371 >= 16 && k371 < 20) ? ia16_r : ia[(k371 >= 20) ? k371 - 16 : k371 / 6]) & {10{!icenG[k371 / 4]}};
+        end
+        for (k371 = 0; k371 < 4; k371 = k371 + 1) begin
+            r371_oc[24 + k371] = pcen_r[k371];
+            r371_ow[24 + k371] = pwen_r[k371] | pcen_r[k371] | r370_cen[6];
+            r371_oa[24 + k371] = pa_r[k371] & {10{!pcen_r[k371]}};
+        end
+    end
+    // pin values: WEN and (when the original accesses) A must match; the SRC pin has CEN 0 and must then be a read at most
+    wire [27:0] r371_pc, r371_pw_;  wire [9:0] r371_pa_ [0:27];
+    genvar g371;
+    generate for (g371 = 0; g371 < 24; g371 = g371 + 1) begin : G371I
+        assign r371_pc[g371] = G_IMG[g371].u_img.CEN;  assign r371_pw_[g371] = G_IMG[g371].u_img.WEN;  assign r371_pa_[g371] = G_IMG[g371].u_img.A;
+    end
+    for (g371 = 0; g371 < 4; g371 = g371 + 1) begin : G371P
+        assign r371_pc[24 + g371] = G_PTR[g371].u_ptr.CEN;  assign r371_pw_[24 + g371] = G_PTR[g371].u_ptr.WEN;  assign r371_pa_[24 + g371] = G_PTR[g371].u_ptr.A;
+    end endgenerate
+    // COLD: written map since t = 0 (no preload); written only by a pin write (CEN 0, WEN 0)
+    reg [1023:0] r371_wm [0:27];  reg r371_go;  integer n371c, n371x, n371m;
+    initial begin for (k371 = 0; k371 < 28; k371 = k371 + 1) r371_wm[k371] = 1024'd0; r371_go = 0; n371c = 0; n371x = 0; n371m = 0; end
+    always @(posedge i_clk) begin
+        if (rq_c === 1'b1) r371_go <= 1'b1;
+        for (k371 = 0; k371 < 28; k371 = k371 + 1) begin
+            if (r371_go && r371_pc[k371] === 1'b0 && r371_ow[k371] !== 1'bx && (r371_pw_[k371] !== r371_ow[k371] || (r371_oc[k371] === 1'b0 && r371_pa_[k371] !== r371_oa[k371]))) begin
+                n371m = n371m + 1;
+                if (n371m <= 20) $display("R371 MISMATCH srpin %0d wen %b/%b a %h/%h cen_orig %b @%0t", k371, r371_pw_[k371], r371_ow[k371], r371_pa_[k371], r371_oa[k371], r371_oc[k371], $time);
+            end
+            if (r371_pc[k371] === 1'b0 && r371_pw_[k371] !== 1'b1) begin
+                if (^r371_pa_[k371] === 1'bx || r371_pw_[k371] === 1'bx) begin
+                    if (r371_go) begin n371x = n371x + 1; if (n371x <= 20) $display("R371 COLD xwrite %0d wen %b a %h @%0t", k371, r371_pw_[k371], r371_pa_[k371], $time); end
+                end else r371_wm[k371][r371_pa_[k371]] <= 1'b1;
+            end
+            if (r371_go && r371_oc[k371] === 1'b0 && r371_ow[k371] === 1'b1 && ^r371_pa_[k371] !== 1'bx && !r371_wm[k371][r371_pa_[k371]]) begin
+                n371c = n371c + 1; if (n371c <= 20) $display("R371 COLD read %0d a %h @%0t", k371, r371_pa_[k371], $time);
+            end
+        end
+    end
+    final $display("R371 SRSUM pinmis %0d coldread %0d xwrite %0d", n371m, n371c, n371x);
+`endif
+`endif
+`ifdef R370_OVG
+    // SCE370 OVG: next-state of the ovf_go support registers (same expressions / reset priority as their own loads)
+    wire       r370_nfin6 = rqx[0] || in_n;
+    wire       r370_nfrd  = !rqx[0] && (ld0 || rd_n || ord_n);
+    wire       r370_nfwr  = !rqx[0] && wf_n;
+    wire       r370_nsot  = !rqx[0] && (st_n == S_TAIL);
+    wire [2:0] r370_nrdk  = rqx[0] ? 3'd0 : rdk_n;
+    wire       r370_nfv   = !rqx[4] && fire_n;
+    always @(posedge i_clk) begin
+        r370_gT <= r370_nsot || r370_nfin6;
+        r370_gA <= !(r370_nfv && fk_n != 3'd7);
+        r370_gB <= !r370_nfrd && !r370_nfwr;
+        r370_gC <= !r370_nfin6 && r370_nfrd;
+        r370_gD <= !r370_nfin6 && !r370_nfrd && r370_nfwr;
+        r370_gE <= (r370_nrdk == nR[2:0] - 3'd1);
+    end
+`ifdef SCE_DBG
+`ifdef CYC_B
+    wire r370_ovbt = btp;
+`else
+    wire r370_ovbt = bt;
+`endif
+    wire r370_ovref = (orv || orl) && !r370_ovbt && (icen_c[23:20] == 4'hF || (!finR[6] && !wx && img_rd && rd_k == hk) ||
+                      (!finR[6] && !img_rd && dp_wr && (wra[2:0] == 3'd7 || (nR[0] && wra[2:0] == 3'd6))));
+    always @(negedge i_clk) if (r370_ovref !== 1'bx && ovf_go !== r370_ovref) $display("R370 MISMATCH ovg go %b ref %b gG %b @%0t", ovf_go, r370_ovref, r370_gG, $time);
+`endif
+`endif
+`ifdef R370_XK7
+`ifdef SCE_DBG
+    // SCE370 XK7 check: a suppressed read (normal branch) must land in iqr while k7p2d masks lanes 20..23
+    wire       r370_k7x = img_rd && rd_k == hk && !wx && iwen_c && !btp && !ovf_go;
+    reg  [3:1] r370_k7s = 3'b0;  integer n370k7 = 0;
+    always @(posedge i_clk) begin r370_k7s <= {r370_k7s[2:1], r370_k7x === 1'b1}; if (r370_k7x === 1'b1) n370k7 = n370k7 + 1; end
+    always @(negedge i_clk) if (r370_k7s[3] && k7p2d !== 1'b1) $display("R370 MISMATCH xk7 k7p2d %b @%0t", k7p2d, $time);
+    final $display("R370 XK7 suppressed %0d", n370k7);
+`endif
+`endif
 endmodule
