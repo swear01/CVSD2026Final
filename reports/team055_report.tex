@@ -174,27 +174,52 @@ Measured SRAM Minimum Low Pulse & $0.905\,\text{ns}$ (spec $\ge 0.887\,\text{ns}
 \end{tabular}
 \end{table}
 
-% --- PLACEHOLDER FIGURE 2: Replace box with \includegraphics[width=0.92\linewidth]{final_layout.png} ---
 \begin{figure}[htbp]
 \centering
-\fbox{\parbox[c][5.0cm][c]{0.88\linewidth}{\centering
-\textcolor{gray}{\textbf{[Placeholder for Figure 2: Full-Chip APR Layout Screenshot]}}\\
-\vspace{0.4em}
-\small Export \texttt{final\_layout.png} from Innovus showing the $4 \times 7$ \texttt{sram\_1024x8\_t13} array,\\
-$2\,\mu\text{m}$ M7/M8 power rings, M6 vertical power stripes, and routed standard-cell sea.}}
-\caption{Full-chip APR layout of the Seam Carving Engine (\texttt{v17}, $2,677,466.878\,\mu\text{m}^2$).}
+\includegraphics[width=0.95\linewidth]{final_layout.png}
+\caption{Full-chip GDSII APR layout of the Seam Carving Engine (\texttt{v17}, $2016.18 \times 1327.99\,\mu\text{m}$, $2,677,466.878\,\mu\text{m}^2$), showing the $4 \times 7$ \texttt{sram\_1024x8\_t13} macro array, M7/M8 VDD/VSS power rings, M6 stripes, and routed standard-cell channels.}
 \label{fig:layout}
 \end{figure}
 
-% --- PLACEHOLDER FIGURE 3: Replace box with \includegraphics[width=0.92\linewidth]{drc_lvs.png} ---
 \begin{figure}[htbp]
 \centering
-\fbox{\parbox[c][4.0cm][c]{0.88\linewidth}{\centering
-\textcolor{gray}{\textbf{[Placeholder for Figure 3: DRC / LVS / Antenna Verification Screenshot]}}\\
-\vspace{0.4em}
-\small Capture Innovus \texttt{verify\_drc}, \texttt{verifyConnectivity}, and \texttt{verifyProcessAntenna} summaries\\
-confirming 0 DRC, 0 LVS, and 0 antenna violations.}}
-\caption{Physical verification (DRC, LVS, and antenna) results confirming zero violations.}
+\scriptsize\ttfamily
+\begin{tabular}{@{}p{0.47\linewidth}@{\hspace{0.02\linewidth}}p{0.47\linewidth}@{}}
+\fbox{\begin{minipage}[t][2.5cm][t]{0.95\linewidth}
+\textbf{Innovus DRC (SCE.geom.rpt)}\\
+\normalfont\scriptsize\ttfamily
+Generated: Cadence Innovus 25.10-p002\_1\\
+Command: verify\_drc -limit 0\\
+\vspace{0.3em}
+\textbf{No DRC violations were found}
+\end{minipage}} &
+\fbox{\begin{minipage}[t][2.5cm][t]{0.95\linewidth}
+\textbf{Innovus LVS (SCE.conn.rpt)}\\
+\normalfont\scriptsize\ttfamily
+Command: verifyConnectivity -type all\\
+Begin Summary\\
+\quad \textbf{Found no problems or warnings.}\\
+End Summary
+\end{minipage}} \\[0.4em]
+\fbox{\begin{minipage}[t][2.5cm][t]{0.95\linewidth}
+\textbf{Process Antenna (SCE.antenna.rpt)}\\
+\normalfont\scriptsize\ttfamily
+Generated: Cadence Innovus 25.10-p002\_1\\
+Design: SCE\\
+\vspace{0.3em}
+\textbf{No Violations Found}
+\end{minipage}} &
+\fbox{\begin{minipage}[t][2.5cm][t]{0.95\linewidth}
+\textbf{SRAM Overlap Check (Q25\_nooverlap.rpt)}\\
+\normalfont\scriptsize\ttfamily
+n\_inst: 28 \quad n\_overlap\_pairs: 0\\
+overlap\_area\_um2: 0 \quad n\_leaf\_inst: 67386\\
+n\_leaf\_into\_macro: 0\\
+\textbf{NOOVERLAP: PASS}
+\end{minipage}}
+\end{tabular}
+\normalfont
+\caption{Physical verification signoff summaries (Innovus DRC, LVS, Process Antenna, and Q25 macro no-overlap check) confirming zero violations.}
 \label{fig:drclvs}
 \end{figure}
 
