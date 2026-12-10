@@ -1,9 +1,9 @@
-# v19 (PRIMARY) = 96 rows, declared period 1.570 ns, die 2,670,027.174 um2, cycles 91,155, AT 3.82117e11
-# Source of truth: release asset team055_final_v19.tar.gz (built as cvsd_hw_team055_final_sce380_eco155_g6w.tar.gz), sha256 ddc2231a1519eaf38a368fe06df2a6d56e4019235873ffd97705c8c198256ff2 (tag v19)
+# v19.1 (PRIMARY) = v19 re-declared per COOL A54 (10 ps TB grid): 96 rows, declared period 1.580 ns, die 2,670,027.174 um2, cycles 91,155, AT 3.84550e11. Only reports/design.spec differs from v19 (1.570 withdrawn: not a multiple of 0.02).
+# Source of truth: release asset team055_final_v19.1.tar.gz (built as cvsd_hw_team055_final_v19fix_1580.tar.gz), sha256 5b4648c3e69d7e4e51ceda5f4bccdfe336fcaff29ffabc1eebb5ed3308d35138 (tag v19.1)
 # Columns: sha256  bytes  where  path (relative to team055_final/ in the tarball = repo root)
 # where=git: committed at this path, byte-identical to the tarball. where=release: too large for git, only in the release asset.
-# Not in the tarball and not part of v19: 0x_run / 99_clean (TA run scripts), 00_TB, and everything under legacy_v7/.
-# The v19 syn.tcl / SDC / APR scripts are not in the submission tarball and are not committed here. The v18 files are at tag v18.
+# Not in the tarball and not part of v19.1: 0x_run / 99_clean (TA run scripts), 00_TB, and everything under legacy_v7/.
+# The v19.1 syn.tcl / SDC / APR scripts are not in the submission tarball and are not committed here. The v18 files are at tag v18.
 1ab7145effd92eec20b74ae5b244813aa2b8a787e80415c040e6056d52a19a29  1092  git  01_RTL/rtl_sim.f
 0c7c8c76fd05e29dc271a5f2bc53978a2c1cfc08ea275da50728dd40ea7e1869  231453  git  01_RTL/SCE.v
 6d22346af3bde5d2cad49d4a14973202b1244704fbf7eedea4c803b2178d7a3f  41139  git  02_SYN/SCE_syn.area
@@ -76,4 +76,4 @@ f47e355fac4a21551aff9c099cb9f3969530d2056ea1c93b55b6d15761f2c807  192500  git  0
 3a90663e2e6d0e463ebcb83b85e65f00552fdeafc42b5e21d924dafebc34bd4f  815  git  05_POST/post_sim.f
 e62e515b06f8a55eecfdb0d214d88b09f0ab22083a23873abb2ef4ba7f760109  21641197  release  05_POST/SCE_pr.sdf
 b46c32449259f78ddef4367c1c2a868d509f99442faf21c13a76e1cfb4402521  4343644  git  05_POST/SCE_pr.v
-e9912e2191c9399cb951375858b98dcc1cbdddc197a46eb196fad7f0852a0e0a  610  git  reports/design.spec
+2fef3ccee951ec85c87a5121a6e8de0a59a8d2f6a55129ae5380c36a787a1ba3  610  git  reports/design.spec
