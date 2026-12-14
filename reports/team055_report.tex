@@ -30,7 +30,7 @@
 \maketitle
 
 \begin{abstract}
-We present the design, physical implementation, and verification of a bit-exact hardware Seam Carving Engine (\texttt{SCE}) in TSMC 130\,nm CMOS technology. The engine performs content-aware vertical seam removal on $188 \times 128$ 8-bit grayscale images using forward-energy dynamic programming (DP) for $8$ to $32$ seams. Guided by an Area $\times$ Time ($A \times T$) cost model where die area is dominated by SRAM macros, we adopt a 28-macro architecture built exclusively from \texttt{sram\_1024x8\_t13} instances: 24 image banks delivering 24 pixels/cycle and 4 back-pointer banks compressed to 1.5\,bit/cell via a proven RL-free encoding bound. Combined with 24-lane pipelined DP, lazy compaction ($NL=4$), left-skip speculation with checkpointing, and asymmetric clock-tree balancing, the sealed \texttt{v17} deliverable achieves a die area of $2,677,466.878\,\mu\text{m}^2$ (97 standard-cell rows), a declared post-layout clock period of $1.590\,\text{ns}$, and $91,155$ total cycles across the 32-seam \texttt{PAT2}+\texttt{PAT5} benchmarks, yielding an $A \times T$ score of $3.88063 \times 10^{11}\,\mu\text{m}^2\!\cdot\text{ns}$ with zero DRC/LVS/antenna errors and zero timing violations across all 18 official simulations and 307 hidden-like stress patterns.
+We present the design, physical implementation, and verification of a bit-exact hardware Seam Carving Engine (\texttt{SCE}) in TSMC 130\,nm CMOS technology. The engine performs content-aware vertical seam removal on $188 \times 128$ 8-bit grayscale images using forward-energy dynamic programming (DP) for $8$ to $32$ seams. Guided by an Area $\times$ Time ($A \times T$) cost model where die area is dominated by SRAM macros, we adopt a 28-macro architecture built exclusively from \texttt{sram\_1024x8\_t13} instances: 24 image banks delivering 24 pixels/cycle and 4 back-pointer banks compressed to 1.5\,bit/cell via a proven RL-free encoding bound. Combined with 24-lane pipelined DP, lazy compaction ($NL=4$), left-skip speculation with checkpointing, and asymmetric clock-tree balancing, the sealed \texttt{v20} deliverable achieves a die area of $2,684,906.582\,\mu\text{m}^2$ (98 standard-cell rows), a declared post-layout clock period of $1.560\,\text{ns}$ (aligned to the $0.02\,\text{ns}$ grid), and $91,155$ total cycles across the 32-seam \texttt{PAT2}+\texttt{PAT5} benchmarks, yielding an $A \times T$ score of $3.81799 \times 10^{11}\,\mu\text{m}^2\!\cdot\text{ns}$ with zero DRC/LVS/antenna errors and zero timing violations across all 18 official simulations and 322 adversarial stress runs.
 \end{abstract}
 
 \section{Algorithm Design}
@@ -143,41 +143,41 @@ Key datapath and signoff techniques include:
   \item \textbf{24-Lane Pipelined DP \& Single Row Buffer:} The DP engine evaluates 24 pixels/cycle across a 4-stage pipeline (neighbor selection, $|a-b|$ differences, cost sums, and 3-way min/direction). A single streaming previous-row buffer (\texttt{prv}) eliminates redundant row storage, while column-0's wrapped $|p_1 - p_{\text{last}}|$ term (\texttt{cz}) is deferred and added at the next row's read and in the bottom-row argmin tree.
   \item \textbf{Stationary T-Planes \& Output Gearbox:} Pending seam trajectories are stored in stationary per-slot planes (\texttt{G\_PL}) and rotated to produce sorted per-row thresholds on the fly. The \texttt{S\_OUT} gearbox (\texttt{oC}/\texttt{oR}) packs arbitrary non-multiple-of-4 output widths ($188 - \text{SEAM\_NUM}$) into 32-bit raster-scan words seamlessly across row boundaries.
   \item \textbf{X-State Elimination \& Clocking:} To guarantee clean gate-level and post-layout simulation, all \texttt{oR}/\texttt{oC} and control registers are synchronously cleared on reset, all 28 SRAM \texttt{CEN} pins are tied active (\texttt{TIELO}) to eliminate \texttt{CEN} setup bottlenecks, and hand-instantiated \texttt{TLATNCAX12} ICGs (permitted per TA ruling \#979385) gate wide register banks. In synthesis, \texttt{opt\_enable\_restructure false} prevents combinational X-pessimism loops.
-  \item \textbf{Signoff-Safe Physical Rules:} Routing prohibits SRAM pin feedthrough\\(\texttt{-routeAllowPinAsFeedthrough false}), verified via an automated connectivity probe (\texttt{P9}: 784/784 pins single-segment). NanoRoute \texttt{ANTENNA} diodes remain in the GDSII layout but are excluded from \texttt{SCE\_pr.v} so the unmodified TA \texttt{post\_sim.f} elaborates cleanly. CTS restricts ICG cell sizes (\texttt{X2--X8}) and applies SRAM-branch duty-cycle trimming to satisfy the $[lib value]\,\text{ns}$ SRAM minimum low-pulse constraint at $1.590\,\text{ns}$.
+  \item \textbf{Signoff-Safe Physical Rules:} Routing prohibits SRAM pin feedthrough\\(\texttt{-routeAllowPinAsFeedthrough false}), verified via an automated connectivity probe (\texttt{P9}: 784/784 pins single-segment). NanoRoute \texttt{ANTENNA} diodes remain in the GDSII layout but are excluded from \texttt{SCE\_pr.v} so the unmodified TA \texttt{post\_sim.f} elaborates cleanly. CTS restricts ICG cell sizes (\texttt{X2--X8}) and applies SRAM-branch duty-cycle trimming to satisfy the $[lib value]\,\text{ns}$ SRAM minimum low-pulse constraint at $1.560\,\text{ns}$.
 \end{itemize}
 
 \section{APR Results}
 
-The design is floorplanned as a $4 \times 7$ macro grid with 97 standard-cell rows, $2\,\mu\text{m}$ M7/M8 VDD/VSS core power rings, $2\,\mu\text{m}$ M6 vertical power stripes, follow-pin power rails, and core fillers, using the official TA v3 \texttt{sram\_1024x8\_t13.vclef}. Table~\ref{tab:apr_summary} summarizes the \texttt{v17} signoff results, and Figures~\ref{fig:layout}--\ref{fig:drclvs} provide the layout and physical verification views.
+The design is floorplanned as a $4 \times 7$ macro grid with 98 standard-cell rows, $2\,\mu\text{m}$ M7/M8 VDD/VSS core power rings, $2\,\mu\text{m}$ M6 vertical power stripes, follow-pin power rails, and core fillers, using the official TA v3 \texttt{sram\_1024x8\_t13.vclef}. Table~\ref{tab:apr_summary} summarizes the \texttt{v20} signoff results, and Figures~\ref{fig:layout}--\ref{fig:drclvs} provide the layout and physical verification views.
 
 \begin{table}[htbp]
 \centering
 \small
 \setlength{\tabcolsep}{5pt}
-\caption{APR and Signoff Summary (\texttt{v17}, 97 Standard-Cell Rows)}
+\caption{APR and Signoff Summary (\texttt{v20}, 98 Standard-Cell Rows)}
 \label{tab:apr_summary}
 \begin{tabular}{@{}lp{8.6cm}@{}}
 \toprule
 \textbf{Metric} & \textbf{Result} \\
 \midrule
-Die Area (\texttt{summaryReport.rpt}) & $2,677,466.878\,\mu\text{m}^2$ ($2016.18 \times 1327.99\,\mu\text{m}$) \\
-Macro / Std-Cell LEF Area & $1,470,781.712\,\mu\text{m}^2$ (28 macros) / $721,651.307\,\mu\text{m}^2$ ($662,839.792\,\mu\text{m}^2$ excl.\ phys.\ cells) \\
-Core Density (Std Cells + Macros) & $81.885\%$ ($79.688\%$ excl.\ phys.\ cells; $100.000\%$ with fillers) \\
+Die Area (\texttt{summaryReport.rpt}) & $2,684,906.582\,\mu\text{m}^2$ ($2016.18 \times 1331.68\,\mu\text{m}$) \\
+Macro / Std-Cell LEF Area & $1,470,781.712\,\mu\text{m}^2$ (28 macros; $1.948\,\text{M}\,\mu\text{m}^2$ GDS bbox) / $729,091.012\,\mu\text{m}^2$ ($668,668.664\,\mu\text{m}^2$ excl.\ phys.\ cells) \\
+Core Density (Std Cells + Macros) & $81.935\%$ ($79.684\%$ excl.\ phys.\ cells; $100.000\%$ with fillers) \\
+Synthesis Setup (\texttt{SCE\_syn.timing\_max}) & \texttt{MET} ($+0.04\,\text{ns}$ at $1.90\,\text{ns}$, $0$ violations) \\
 Innovus DRC (\texttt{SCE.geom.rpt}) & $0$ violations \\
 Innovus LVS (\texttt{SCE.conn.rpt}) & Pass ($0$ opens / $0$ shorts) \\
 Process Antenna (\texttt{SCE.antenna.rpt}) & $0$ violations \\
-ICV DRC / Overlap (\texttt{Q25\_nooverlap}) & Clean / Pass ($0$ overlaps) \\
-SRAM Pin Feedthrough Check (\texttt{P9}) & $784/784$ pins clean, $0$ splits \\
-Post-Route Timing at $1.590\,\text{ns}$ & \texttt{r2r} Setup $0.000\,\text{ns}$, Hold $+0.104\,\text{ns}$, \texttt{tbout} $+0.143\,\text{ns}$ (TA-SDC: $+0.353$ / $+0.004\,\text{ns}$) \\
-Measured SRAM Minimum Low Pulse & $0.905\,\text{ns}$ (spec $\ge 0.887\,\text{ns}$) \\
+ICV DRC / LVS / Overlap (\texttt{Q25}) & Clean / $0$ unmatched / Pass ($0$ overlaps, $67,229$ leaf insts) \\
+Post-Route Timing at $1.560\,\text{ns}$ & \texttt{r2r} $0.000\,\text{ns}$, Hold $+0.112\,\text{ns}$, \texttt{tbout} $+0.001\,\text{ns}$, \texttt{ICG-E} $+0.003\,\text{ns}$ (TA-SDC: $+0.241$ / $+0.010\,\text{ns}$) \\
+Measured SRAM Minimum Low Pulse & $0.901\,\text{ns}$ (spec $\ge [lib value]\,\text{ns}$) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.95\linewidth]{final_layout.png}
-\caption{Full-chip GDSII APR layout of the Seam Carving Engine (\texttt{v17}, $2016.18 \times 1327.99\,\mu\text{m}$, $2,677,466.878\,\mu\text{m}^2$), showing the $4 \times 7$ \texttt{sram\_1024x8\_t13} macro array, M7/M8 VDD/VSS power rings, M6 stripes, and routed standard-cell channels.}
+\includegraphics[width=0.88\linewidth]{final_layout.png}
+\caption{Full-chip GDSII APR layout of the Seam Carving Engine (\texttt{v20}, $2016.18 \times 1331.68\,\mu\text{m}$, $2,684,906.582\,\mu\text{m}^2$), showing the $4 \times 7$ \texttt{sram\_1024x8\_t13} macro array, M7/M8 VDD/VSS power rings, M6 stripes, and routed standard-cell channels.}
 \label{fig:layout}
 \end{figure}
 
@@ -185,7 +185,7 @@ Measured SRAM Minimum Low Pulse & $0.905\,\text{ns}$ (spec $\ge 0.887\,\text{ns}
 \centering
 \scriptsize\ttfamily
 \begin{tabular}{@{}p{0.47\linewidth}@{\hspace{0.02\linewidth}}p{0.47\linewidth}@{}}
-\fbox{\begin{minipage}[t][2.5cm][t]{0.95\linewidth}
+\fbox{\begin{minipage}[t][2.1cm][t]{0.95\linewidth}
 \textbf{Innovus DRC (SCE.geom.rpt)}\\
 \normalfont\scriptsize\ttfamily
 Generated: Cadence Innovus 25.10-p002\_1\\
@@ -193,7 +193,7 @@ Command: verify\_drc -limit 0\\
 \vspace{0.3em}
 \textbf{No DRC violations were found}
 \end{minipage}} &
-\fbox{\begin{minipage}[t][2.5cm][t]{0.95\linewidth}
+\fbox{\begin{minipage}[t][2.1cm][t]{0.95\linewidth}
 \textbf{Innovus LVS (SCE.conn.rpt)}\\
 \normalfont\scriptsize\ttfamily
 Command: verifyConnectivity -type all\\
@@ -201,7 +201,7 @@ Begin Summary\\
 \quad \textbf{Found no problems or warnings.}\\
 End Summary
 \end{minipage}} \\[0.4em]
-\fbox{\begin{minipage}[t][2.5cm][t]{0.95\linewidth}
+\fbox{\begin{minipage}[t][2.1cm][t]{0.95\linewidth}
 \textbf{Process Antenna (SCE.antenna.rpt)}\\
 \normalfont\scriptsize\ttfamily
 Generated: Cadence Innovus 25.10-p002\_1\\
@@ -209,11 +209,11 @@ Design: SCE\\
 \vspace{0.3em}
 \textbf{No Violations Found}
 \end{minipage}} &
-\fbox{\begin{minipage}[t][2.5cm][t]{0.95\linewidth}
+\fbox{\begin{minipage}[t][2.1cm][t]{0.95\linewidth}
 \textbf{SRAM Overlap Check (Q25\_nooverlap.rpt)}\\
 \normalfont\scriptsize\ttfamily
 n\_inst: 28 \quad n\_overlap\_pairs: 0\\
-overlap\_area\_um2: 0 \quad n\_leaf\_inst: 67386\\
+overlap\_area\_um2: 0 \quad n\_leaf\_inst: 67229\\
 n\_leaf\_into\_macro: 0\\
 \textbf{NOOVERLAP: PASS}
 \end{minipage}}
@@ -226,7 +226,7 @@ n\_leaf\_into\_macro: 0\\
 \section{Performance Evaluation}
 
 \subsection{Architectural Evolution}
-Table~\ref{tab:evolution} tracks our progression from the initial clean APR closure to the sealed \texttt{v17} deliverable. Moving from 6 to 4 pointer banks, adding lazy compaction ($NL=4$) and left-skip speculation, reducing standard-cell row height to 97 rows, and balancing clock-gate drive strengths reduced total $A \times T$ by $8.3\%$ relative to our first clean APR closure (\texttt{R18s}).
+Table~\ref{tab:evolution} tracks our progression from the initial clean APR closure to the sealed \texttt{v20} deliverable. Moving from 6 to 4 pointer banks, adding lazy compaction ($NL=4$) and left-skip speculation, balancing clock-gate drive strengths, and tightening post-route ECO timing to $1.560\,\text{ns}$ reduced total $A \times T$ by $9.7\%$ relative to our first clean APR closure (\texttt{R18s}).
 
 \begin{table}[htbp]
 \centering
@@ -241,33 +241,34 @@ Table~\ref{tab:evolution} tracks our progression from the initial clean APR clos
 Initial Clean APR (\texttt{R18s}) & $2,375,409$ & $1.800$ & $98,941$ & $4.230 \times 10^{11}$ \\
 \texttt{wbp0} Package (\texttt{v6}, 98r) & $2,599,383$ & $1.730$ & $91,160$ & $4.099 \times 10^{11}$ \\
 Previous Primary (\texttt{v16}, 97r) & $2,677,467$ & $1.610$ & $91,155$ & $3.929 \times 10^{11}$ \\
-\textbf{Sealed Primary (\texttt{v17}, 97r)} & $\mathbf{2,677,467}$ & $\mathbf{1.590}$ & $\mathbf{91,155}$ & $\mathbf{3.881 \times 10^{11}}$ \\
+Previous Primary (\texttt{v17}, 97r) & $2,677,467$ & $1.590$ & $91,155$ & $3.881 \times 10^{11}$ \\
+\textbf{Sealed Primary (\texttt{v20}, 98r)} & $\mathbf{2,684,907}$ & $\mathbf{1.560}$ & $\mathbf{91,155}$ & $\mathbf{3.818 \times 10^{11}}$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Simulation Results, Cycle Breakdown, and Bottleneck Analysis}
-All 18 official testbench runs (\texttt{PAT0}--\texttt{PAT5} across RTL, gate-level, and post-layout simulations) pass with zero timing violations and identical cycle counts. Furthermore, an independent stress suite of 307 hidden-like images (covering uniform noise, 0/255 random, stripes, checkerboards, gradients, flipped natural images, and adversarial switching-corridor patterns across 8--32 seams) passes post-layout simulation at $1.590\,\text{ns}$ (both exact $1\,\text{ps}$ and official $10\,\text{ps}$ timescales) with zero mismatches and zero timing violations. Table~\ref{tab:patterns} lists the measured 32-seam benchmark metrics.
+All 18 official testbench runs (\texttt{PAT0}--\texttt{PAT5} across RTL, gate-level, and post-layout simulations) pass with zero timing violations and identical cycle counts. Furthermore, 307 hidden-like stress images and an additional 15-case extreme adversarial suite (covering \texttt{0x00/0xFF} output toggling at odd seam counts, 24-bank simultaneous switching, exact $M=32,385$ saturation, switching corridors, left-skip rollback triggers, boundary wrap impulses, and $35\%$ random input stalls) pass post-layout simulation at exact $1\,\text{ps}$ $1.560\,\text{ns}$ (\texttt{+maxdelays}) with zero mismatches and zero timing violations. Table~\ref{tab:patterns} lists the measured 32-seam benchmark metrics.
 
 \begin{table}[htbp]
 \centering
-\caption{32-Seam Post-Layout Performance Summary (\texttt{v17}, Declared Period $1.590\,\text{ns}$)}
+\caption{32-Seam Post-Layout Performance Summary (\texttt{v20}, Declared Period $1.560\,\text{ns}$)}
 \label{tab:patterns}
 \begin{tabular}{@{}lccc@{}}
 \toprule
 \textbf{Pattern} & \textbf{Seam Count} & \textbf{Sim.\ Cycles} & \textbf{Sim.\ Time (ns)} \\
 \midrule
-\texttt{PAT2} (\texttt{IMG00}) & 32 & $42,894$ & $68,201.46$ \\
-\texttt{PAT5} (\texttt{IMG01}) & 32 & $48,261$ & $76,734.99$ \\
+\texttt{PAT2} (\texttt{IMG00}) & 32 & $42,894$ & $66,914.64$ \\
+\texttt{PAT5} (\texttt{IMG01}) & 32 & $48,261$ & $75,287.16$ \\
 \midrule
-\textbf{Total (\texttt{PAT2} + \texttt{PAT5})} & \textbf{64} & $\mathbf{91,155}$ & $\mathbf{144,936.45}$ \\
+\textbf{Total (\texttt{PAT2} + \texttt{PAT5})} & \textbf{64} & $\mathbf{91,155}$ & $\mathbf{142,201.80}$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{itemize}
   \item \textbf{Cycle Floor Proximity:} For two 32-seam runs, the theoretical I/O plus full-image read floor is $\sim 86.4\text{k}$ cycles ($\sim 11\text{k}$ input/output cycles per pattern plus 31 DP passes at 24\,B/cycle and backtrace). Our achieved $91,155$ cycles sit within $\sim 5.5\%$ of this lower bound, with the remaining overhead coming from periodic $NL=4$ write-backs, lazy width lag, and pipeline drain.
-  \item \textbf{Area \& Timing Limits:} Die area ($2,677,466.878\,\mu\text{m}^2$) is dominated by the 28 SRAM macros ($1,470,782\,\mu\text{m}^2$ LEF macro footprint) plus $721,651\,\mu\text{m}^2$ of standard-cell area (including physical cells) at $81.885\%$ core density. At $1.590\,\text{ns}$, the design operates close to the physical limits of \texttt{sram\_1024x8\_t13} ($T_{\min} = 1.536\,\text{ns}$, $\text{CLK}\!\to\!\text{Q} \le 1.586\,\text{ns}$, and $\text{PW}_{\text{low},\min} = 0.887\,\text{ns}$).
+  \item \textbf{Area \& Timing Limits:} Die area ($2,684,906.582\,\mu\text{m}^2$) is dominated by the 28 SRAM macros ($1,470,782\,\mu\text{m}^2$ LEF macro footprint; $1,947,604\,\mu\text{m}^2$ physical GDS bounding box) plus $729,091\,\mu\text{m}^2$ of standard-cell area (including physical cells) at $81.935\%$ core density. At $1.560\,\text{ns}$, the design operates right at the physical limits of \texttt{sram\_1024x8\_t13} ($T_{\min} = 1.536\,\text{ns}$, $\text{CLK}\!\to\!\text{Q} \le 1.535\,\text{ns}$, and $\text{PW}_{\text{low},\min} = 0.887\,\text{ns}$).
 \end{itemize}
 
 \end{document}
