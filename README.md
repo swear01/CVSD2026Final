@@ -1,7 +1,7 @@
 # CVSD final project: Seam Carving Engine (SCE), team055
 
 Hardware seam-carving engine for an 188x128 8-bit image (remove `i_seam_num` = 8..32 vertical seams with forward energy, stream the result out).
-Flow: RTL -> Design Compiler synthesis -> Innovus place-and-route -> gate-level and post-layout simulation. TSMC 0.13 um, two SRAM macros.
+Flow: RTL -> Design Compiler synthesis -> Innovus place-and-route -> gate-level and post-layout simulation. TSMC 0.13 um; 28 `sram_1024x8_t13` macros (24 image + 4 back-pointer).
 Spec: `docs/materials/115-1_final.pdf`. Design notes: `docs/NOTES.md`.
 
 ## Final result: v23.1
@@ -22,7 +22,7 @@ Acceptance details: `docs/acceptance/RESULT.md` (gate reruns) and `REVIEW.md` (r
 | Path | Contents |
 |---|---|
 | `00_TB` .. `05_POST`, `reports/`, `sram_*` | Submission files (testbench, RTL, synthesis, gate netlist, APR database and reports, post-layout netlist, design.spec, SRAM kits). Byte-exact v23.1; do not edit. |
-| `V23.1_MANIFEST.sha256` | Checksums of the submission files. Line format `sha size label path`. |
+| `V23.1_MANIFEST.sha256` | Checksums of the submission files. Line format `sha size label path`. Large binaries (SDF, GDS, `final.dat`) are not tracked in git; they are in the v23.1 GitHub Release tar, so run the check inside the extracted tar. |
 | `docs/` | `LEDGER.md` full decision and result log; `NOTES.md` design notes; `LEMMAS.md` proven bounds; `goal/` compliance, bounds and seal notes; `report/` report draft, materials, layout shots; `acceptance/` v23.1 acceptance evidence; `materials/` course spec and starter kit. |
 | `flow/` | Scripts that produced v23.1, grouped syn, apr, eco, signoff, pack. Historical, not runnable as-is; see `flow/README.md`. |
 | `tools/` | General helpers (golden model `tools/model/sce.py`, cycle model, lemma checks, sim and syn wrappers). |
@@ -46,4 +46,4 @@ Expected cycles: PAT0 18464, PAT2 42894, PAT5 47132. The 1 ps post-layout sweep 
 
 ## More
 
-The project wiki (architecture, tech by type, figures) is a separate repository: `/var/tmp/sce-wiki-main` on the build hosts (wiki main); not part of this repo.
+Project wiki (history, architecture, techniques by type, pitfalls, TA rulings, figures): https://github.com/swear01/cvsd-final-sce/wiki
