@@ -1,6 +1,6 @@
 ---
 title: "CVSD Final Project Report: Seam Carving Engine (team055)"
-note: "DRAFT, 2026-12-18 (v23.1 numbers and v23.1 images). Not submitted. Facts from exp/o3/report231, exp/o1/FINAL_v231, exp/o2/lim158, exp/o1/r97_seal/v23 (v23 seal evidence), NOTES.md and exp/goal/LEDGER.md."
+note: "DRAFT, 2026-12-18 (v23.1 numbers and v23.1 images). Not submitted. Facts from docs/report/shots231, docs/acceptance, exp/o2/lim158, exp/o1/r97_seal/v23 (v23 seal evidence), NOTES.md and exp/goal/LEDGER.md."
 ---
 
 # 1. Algorithm Design

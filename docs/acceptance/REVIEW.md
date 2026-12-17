@@ -1,3 +1,5 @@
+> Historical paths (`exp/...`, `legacy_v7/`, `~/.local/state/r1540x/...`) no longer exist in this tree; see tag `archive/pre-cleanup-1218:<old path>`. Moved docs are referenced by their new paths.
+
 # v23.1 final acceptance: rule review (O1, 2026-12-18)
 
 Package: `team055_final_v23.1_1600.tar.gz`, sha256 `ee4508ecb2d8fcf3a8a68f03c4433ace0448c3a1f937207810cc9c485608c39b` (host2 `/var/tmp/main_v231/`, GitHub Release v23.1, main 3818bacb).
@@ -6,16 +8,16 @@ Everything below comes from a fresh extraction on host4 `/var/tmp/o1final.qLqL/e
 - The 67 manifest lines match `V23.1_MANIFEST.sha256`.
 - No symlinks.
 
-No working DB was used, and no submission file was changed. Run evidence is in `ev/` (paths below are relative to `exp/o1/FINAL_v231/`).
+No working DB was used, and no submission file was changed. Run evidence is in `ev/` (paths below are relative to `docs/acceptance/`).
 
 Abbreviations:
 - `X/` is the extracted `team055_final/`.
-- `SPEC pN` is materials/115-1_final.pdf page N.
-- `CMP` is exp/goal/COMPLIANCE_1540.md.
+- `SPEC pN` is docs/materials/115-1_final.pdf page N.
+- `CMP` is docs/goal/COMPLIANCE_1540.md.
 - `M09`/`M11`/`M30` are the memory files project-sce-cool-rulings-1209/1211/1130.
 - `CD:id` is ~/.local/state/sce-cool-draft/cool_544882_after1202.md.
-- `L:n` is exp/goal/LEDGER.md line n.
-- `RC#n` is exp/goal/RULECHK_v231.md row n.
+- `L:n` is docs/LEDGER.md line n.
+- `RC#n` is docs/goal/RULECHK_v231.md row n.
 
 ## A. Submission format (SPEC p.30-35)
 | # | Rule | Source | Evidence | Verdict |
@@ -25,7 +27,7 @@ Abbreviations:
 | F3 | COOL tar = 01_RTL{SCE.v,rtl_sim.f} + reports{design.spec, team055_report.pdf}; contents identical to ADFP | SPEC p.33 | `X/reports/` has only design.spec; the report is not in the package | **TODO before submission** (= RC#4): add `reports/team055_report.pdf` (English, single column, 4 sections, SPEC p.34) to the COOL tar; take 01_RTL and design.spec byte-identical from this tar |
 | F4 | Only the bottom section of *_sim.f may be edited | SPEC p.26 | `diff` against TA v3 templates: gate_sim.f and post_sim.f only uncomment the 1K SRAM line. rtl_sim.f also uncomments the SRAM and adds `-v .../tsmc13_neg.v` with a comment; all edits are below the "Can Only Modify" marker. simulate.sh `cmp` confirms post_sim.f equals the TA file plus the SRAM line | PASS |
 | F5 | design.spec fields | SPEC p.36; A52/A63 (M09); template header "(PAT2, PAT5)" | `X/reports/design.spec` gives RTL 10.0 / 900260.00, GATE 2.60 / 234067.60, POST 1.600 / 144041.60, area 2677466.878, DRC 0, LVS pass. All three times equal 90026 cycles (42894 + 47132), matching the rerun sims (section B). Area equals `summaryReport.rpt:4312-4313` Core = Chip 2677466.878 = DEF DIEAREA 4032360 × 2655980 / 2000² | PASS |
-| F6 | Report content (algorithm, HW, APR screenshot + DRC/LVS, performance) | SPEC p.34 | Draft is `exp/o1/report_draft/team055_report.pdf` (6 pages) | TODO (see F3; not part of this tar) |
+| F6 | Report content (algorithm, HW, APR screenshot + DRC/LVS, performance) | SPEC p.34 | Draft is `docs/report/draft/team055_report.pdf` (6 pages) | TODO (see F3; not part of this tar) |
 | F7 | Deadline 2026/12/22 13:59:59 +08 | SPEC p.35 | — | open (upload step) |
 
 ## B. AT and which patterns count
@@ -77,12 +79,12 @@ Abbreviations:
 | # | RULECHK row | Question | Evidence | Verdict |
 |---|---|---|---|---|
 | (1) | RC#3 | Tar naming | SPEC p.32-33. The correct names are `cvsd_hw_team055_final_v<k>.tar.gz` (ADFP, placed in `/path/to/share/home/<first member>/`) and `team055_final_v<k>.tar.gz` (COOL). k is an integer; "v23.1_1600" does not fit the pattern. Top dir `team055_final/` is already correct | **TODO before submission** |
-| (2) | RC#4 | team055_report.pdf missing | The COOL tree needs `reports/team055_report.pdf` (SPEC p.33). This tar is the ADFP tree. The report draft is exp/o1/report_draft/team055_report.pdf. Build the COOL tar from this tar's 01_RTL plus design.spec (byte-identical) plus the PDF | **TODO before submission** |
+| (2) | RC#4 | team055_report.pdf missing | The COOL tree needs `reports/team055_report.pdf` (SPEC p.33). This tar is the ADFP tree. The report draft is docs/report/draft/team055_report.pdf. Build the COOL tar from this tar's 01_RTL plus design.spec (byte-identical) plus the PDF | **TODO before submission** |
 | (3) | RC#7 | Cycles 90026 / sims not reproduced | RTL 10.0, gate 2.60 and post 1.600 PAT0-5 all PASS with the TA TB, plus the 1 ps PAT7 proxy. PAT2 42894 + PAT5 47132 = 90026 = design.spec times / periods. Graded Time also adds PAT7 (hidden) | PASS |
 | (4) | RC#9 | SDC/syn.tcl/TB changes CYCLE only | SDC: R2 above (TA SCE_dc.sdc against the shipped SDC, only CYCLE 2.90 plus the allowed post-CTS removals). TB: sims use TA v3 testbench.sv sha 28435f2a with only PERIOD changed (`diff` = 1 line; the 1 ps run also changes the timescale, used only as an extra check). syn.tcl is not shipped; DC provenance: `03_GATE/SCE_syn.v` md5 d7c25fde = host4 `/var/tmp/r1540_w6e_dc_zTea/02_SYN/Netlist/SCE_syn.v`; that run read SCE.v sha f0022377 = tar 01_RTL/SCE.v | PASS (syn.tcl byte-compare outside the tar: v22.1 audit `exp/o1/AUDIT_v22.1.md`; 02_SYN/03_GATE unchanged since v22.1) |
 | (5) | RC#15 | `set_clock_uncertainty 0` in inn.cmd (~5197/8597/11004/15298/…): A57 or A58? | Each line is inside proc `g2per` (`exp/o3/a14cdraw/sion/lib.tcl:11-15`), called as `g2per 1.600` by the ECO scripts (`exp/o2/rows/eco/eco8*.tcl:16`, O2PER default 1.600). It sets `create_clock -period 1.600` and unc 0 for interactive ECO optimisation. Setup required time 1.600 − 0 is stricter than the original 2.900 − 0.1 (A51/A66: stricter targets OK). The only loosening is unc 0.1 → 0, which A58 explicitly allows in APR. Hold: removing 0.1 is the same A58 removal. Before every save the flow restores `update_constraint_mode -sdc_files SCE_apr.sdc` (inn.cmd L5115, 8546, 10953, 15247, …, last block before final `saveDesign pkg/final`). The final DB SDC has 2.900 and unc 0.1 (func_mode.sdc L9, L242), and final STA/SDF run at those (restore SI log period 2.900) | PASS (A58 + stricter period; no A57 relaxation of an original constraint) |
 | (6) | RC#18 | No hand edit of the synthesized netlist | 03_GATE/SCE_syn.v is byte-identical to the DC output (md5 d7c25fde). Post-route changes are Innovus commands logged in `final.dat/inn.cmd` (ecoChangeCell 5206, ecoAddRepeater 52, ecoDeleteRepeater 47, ecoRoute 533 lines; 989675/991025 allowed). Formality SCE_syn.v ↔ SCE_pr.v: 10,932/10,932 passing, 0 failing/aborted (10,310 DFF, 588 BBPin, 34 port). ICV LVS top mismatches 0 | PASS |
-| (7) | RC#23 | SRAM LEF 287.51×241.93 vs 271.51×225.93 | `X/04_APR/final.dat/libs/lef/sram_1024x8_t13.vclef` sha256 eceaf71e… is **byte-identical to TA `1151_final_v3.tar.gz`** (~/.local/state/ta-final-v3/, tar sha 226d6458…) `1151_final/sram_1024x8_t13/sram_1024x8_t13.vclef`. materials/1151_final.tar.gz (v1) and 1151_final_v2.tar.gz have the older b2e95315… with SIZE 271.51×225.93. The v1→v3 diff (TA's own change): SIZE 271.51→287.51, 225.93→241.93, every pin RECT +8,+8. So the 8 µm comes from TA v3 itself (Q21 #985768, our summary: that release has a corrected SRAM LEF). GDS, _ant.lef, .v and slow_syn.lib are identical in v1/v2/v3 and in the tar | PASS |
+| (7) | RC#23 | SRAM LEF 287.51×241.93 vs 271.51×225.93 | `X/04_APR/final.dat/libs/lef/sram_1024x8_t13.vclef` sha256 eceaf71e… is **byte-identical to TA `1151_final_v3.tar.gz`** (~/.local/state/ta-final-v3/, tar sha 226d6458…) `1151_final/sram_1024x8_t13/sram_1024x8_t13.vclef`. docs/materials/1151_final.tar.gz (v1) and 1151_final_v2.tar.gz have the older b2e95315… with SIZE 271.51×225.93. The v1→v3 diff (TA's own change): SIZE 271.51→287.51, 225.93→241.93, every pin RECT +8,+8. So the 8 µm comes from TA v3 itself (Q21 #985768, our summary: that release has a corrected SRAM LEF). GDS, _ant.lef, .v and slow_syn.lib are identical in v1/v2/v3 and in the tar | PASS |
 | (8) | RC#26 | SI-on / A76 | R9: SCE.mode SIAware true, setSIMode 3/3; restored run reads them back (si=true coupled=true setup=3 hold=3, "SI On" ×3) | PASS |
 | (9) | RC#27 | CYCLE/sim-period ratio 1.81 | R11: rulings allow independent periods and grade by the design.spec period; STA ≥ 0 at 2.90 and sims pass at 1.600 with the 2.90 SDF (A59). Same structure as every seal since v13 | PASS (residual interpretation risk, CMP U-07, user-accepted) |
 | (10) | RC#32 | RTL $display/$fatal/`ifdef RSK | Debug tasks are under `ifdef SCE_DBG / A14_CHECK / A14_BT_CHECK / SCE_DBG_CTL / R393_CHK`; none of these macros is `define`d in SCE.v, and rtl_sim.f only defines FSDB. One unguarded `$display` (SCE.v:955, "TINR HAZARD") is sim-only: DC ignores system tasks (dc.log only VER-941/VER-209 warnings for L955). It did not print in any RTL/gate/post run. `RSK` (`define at SCE.v:1) is a **design** feature macro (R-Skip), not debug; it is active identically in RTL sim and in DC (DC flist.sv = `include "../01_RTL/SCE.v"`, no -define). Formality and the equal RTL/gate/post cycle counts confirm the same function | PASS |

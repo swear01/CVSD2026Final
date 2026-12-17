@@ -1,7 +1,9 @@
+> Historical paths (`exp/...`, `legacy_v7/`, `~/.local/state/r1540x/...`) no longer exist in this tree; see tag `archive/pre-cleanup-1218:<old path>`. Moved docs are referenced by their new paths.
+
 # Final Project: Seam Carving Engine (SCE)
 
 Due 2026-12-22 13:59:59 (UTC+8), no late submission. Presentation 12-29 (top teams, bonus).
-Spec: `materials/115-1_final.pdf`; starter unpacked in place (`00_TB` … `05_POST`, SRAMs, `reports/design.spec`).
+Spec: `docs/materials/115-1_final.pdf`; starter unpacked in place (`00_TB` … `05_POST`, SRAMs, `reports/design.spec`).
 
 ## Task
 Input 188×128 8-bit image, 4 px/word raster order (MSB byte = leftmost pixel), `i_seam_num` 8–32.
@@ -22,8 +24,8 @@ column 0 drops L, column w-1 drops R. Backtrace from the leftmost minimum of the
 - Max 2,500,000 cycles per pattern. APR: 2 um VDD/VSS ring, ≥1 vertical stripe set, follow pins, core filler, GDS.
 
 ## Golden model
-`model/sce.py` reproduces all six public outputs and every seam column in `*_seamN.dat`
-(`python3 final/model/sce.py`).
+`tools/model/sce.py` reproduces all six public outputs and every seam column in `*_seamN.dat`
+(`python3 tools/model/sce.py`).
 
 ## First measurements
 - Image = 24,064 B: 3× 8192x8 (842k um², 3 B/cycle) or 24× 1024x8 (1.67M um², 24 B/cycle).

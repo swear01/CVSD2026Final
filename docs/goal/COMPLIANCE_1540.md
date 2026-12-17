@@ -1,14 +1,16 @@
+> Historical paths (`exp/...`, `legacy_v7/`, `~/.local/state/r1540x/...`) no longer exist in this tree; see tag `archive/pre-cleanup-1218:<old path>`. Moved docs are referenced by their new paths.
+
 # SCE 1.540 ns 送件合規檢查表（規則 → gate / 手動項）
 
 範圍：CVSD 115-1 期末 SCE（team055），宣告 POST-SIM 1.540 ns。每條 TA 裁示與課程規則對應到自動 gate（C1–C15 等）或手動項，並標出 (a) 比規則嚴的 gate、(b) 沒有任何 gate 的規則。
 僅文件：未跑 EDA、未 commit、未發文。封版當天逐列勾選；`[ ]` = 待確認，`[x]` = 已驗。
 
 ## 來源與縮寫
-- `SPEC pN` = materials/115-1_final.pdf（pdftotext 頁尾標號 p.N）。
+- `SPEC pN` = docs/materials/115-1_final.pdf（pdftotext 頁尾標號 p.N）。
 - `T:n` = ~/agent-memory/projects/cvsd-final-sce/ta-cool-rulings.md 第 n 行。
 - `M30/M08/M09/M11:n` = 記憶 project-sce-cool-rulings-1130/1208/1209/1211.md；`IO:n` io-latency-q19；`Q25m:n` sram-gds-nooverlap；`DC:n` compliant-dc；`PG:n` pathgroup-ruling；`DP:n` declared-period-sdf（皆在 ~/.claude/projects/-home-swear01--agent-worktrees-cvsd-final-sce-main/memory/）。
 - `CD:id` = ~/.local/state/sce-cool-draft/cool_544882_after1202.md 的 TA 回覆 entry id（12/02 後）。`REM:n` = ~/.local/state/sce-xmodel/remit-r1540-common.md；`SDCTA:n` = remit-sdc-ta-text.md。
-- `L:n` = exp/goal/LEDGER.md 第 n 行；`CK` = r1540x/w3-exec/gates100/bank/ustep868/results/us8d/final/checks.tsv（DRAFT 範例，OVERALL FAIL 僅為該候選未過，不影響 gate 對照）；`AUD` = gates100/signoff/audit.py。
+- `L:n` = docs/LEDGER.md 第 n 行；`CK` = r1540x/w3-exec/gates100/bank/ustep868/results/us8d/final/checks.tsv（DRAFT 範例，OVERALL FAIL 僅為該候選未過，不影響 gate 對照）；`AUD` = gates100/signoff/audit.py。
 - 使用者 12/13 決定（L:9511）：C15 LVS 與 A67 採「每候選寬鬆篩」（只擋明確錯誤）；嚴格版僅供參考。
 
 ## 一、對照表

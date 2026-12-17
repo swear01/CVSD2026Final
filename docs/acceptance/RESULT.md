@@ -1,7 +1,7 @@
 # v23.1 final acceptance: RESULT (O1, 2026-12-18)
 
 - **Package:** `team055_final_v23.1_1600.tar.gz`, sha256 `ee4508ec…c39b` (Release v23.1, main 3818bacb), extracted fresh to host4 `/var/tmp/o1final.qLqL`. Only tar files were used.
-- **Repo:** base commit `44681a35`; this file is in the O1 commit that adds `exp/o1/FINAL_v231/`. Times are +08 on 12/18.
+- **Repo:** base commit `44681a35`; this file is in the O1 commit that adds `docs/acceptance/`. Times are +08 on 12/18.
 - **Details:** rule review in REVIEW.md, evidence in `ev/`.
 
 **Overall: PASS. 0 FAIL. 2 pre-submission TODOs (tar names, report PDF).**
@@ -45,7 +45,7 @@
   - VCS: ours is Y-2026.03 (`vcs.sh cur`, host4); ADFP is W-2024.09-SP2.
   - tsmc13_neg.v: ours is sha256 328036ac… (/path/to/cell_library).
   - SRAM model: sram_1024x8_t13.v is sha 02a04a40 in all three TA kits and in ours.
-  - **Testbench:** this is the difference. The kit ADFP used (`materials/1151_final.tar.gz` = v1) has testbench.sv sha **58e368a8**. TA v2/v3 (`1151_final_v2/_v3.tar.gz`) and all of our runs use **28435f2a**. v3 adds `` `define I_DELAY 1 `` and three `#(`I_DELAY)` input delays; this is the TA's posedge-race fix, Q4 #981740 (`ev/tb_v1_vs_v3.diff`).
+  - **Testbench:** this is the difference. The kit ADFP used (`docs/materials/1151_final.tar.gz` = v1) has testbench.sv sha **58e368a8**. TA v2/v3 (`1151_final_v2/_v3.tar.gz`) and all of our runs use **28435f2a**. v3 adds `` `define I_DELAY 1 `` and three `#(`I_DELAY)` input delays; this is the TA's posedge-race fix, Q4 #981740 (`ev/tb_v1_vs_v3.diff`).
 - **(b) Local rerun.** Kit-v1 testbench, kit SRAM model (same sha), PERIOD sed'ed to 1.600 (10 ps timescale), tar's SCE_pr.v/.sdf, PAT0. Result: **PASS, Sim. Cycle 18463**, Total 29540.80 ns, 1 tchk R_25 $setuphold at 2.731 ns (reset). This reproduces ADFP exactly (`ev/post_v1tb_PAT0.log`, host4 `/var/tmp/o1final.qLqL/tasim/postv1`, 12/18).
 - **(c) Conclusion.**
   - The gap is a testbench-version convention, not a design behavior difference. The v1 testbench drives inputs with no I_DELAY, so the counter ends one cycle earlier; the function passes under both.

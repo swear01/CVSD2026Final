@@ -1,3 +1,5 @@
+> Historical paths (`exp/...`, `legacy_v7/`, `~/.local/state/r1540x/...`) no longer exist in this tree; see tag `archive/pre-cleanup-1218:<old path>`. Moved docs are referenced by their new paths.
+
 # a14c 98r 封版草稿
 
 **試包，禁止交件。** 8700 R3 在 1.560 ns 的 r2r/E/SRAMin/tbout 為 −35/−8/+14/+118 ps，413 個負端點，low STA/SDF [lib value]/[lib value] ps，Qmax 1544 ps。原始 EDFFTRX2 缺有效 QN，見 `exp/a2/dry8700/missing.tsv`。修補後須從新 DB 重做全部檢查。下列試包未套 QN 修復，sim 填 no，LVS 填 fail，無任何通過宣告。

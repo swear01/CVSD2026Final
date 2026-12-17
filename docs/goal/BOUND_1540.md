@@ -1,3 +1,5 @@
+> Historical paths (`exp/...`, `legacy_v7/`, `~/.local/state/r1540x/...`) no longer exist in this tree; see tag `archive/pre-cleanup-1218:<old path>`. Moved docs are referenced by their new paths.
+
 # BOUND_1540 — lower bound for period 1.540 by wall family (W2o, 2026-12-13, first pass)
 
 Question (from the user via MAIN): can 1.540 be proven impossible, using only lib numbers and the fixed Q25 floorplan?

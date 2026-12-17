@@ -25,5 +25,5 @@ Check: each tar was unpacked and every file's sha256 compared with the unpacked 
 
 - The layout shots use the same script and angles as O1 v22.1 (`shot.tcl` is byte-identical). They ran on host2 in `/var/tmp/o3shot231`, with Innovus inside the docker-shell r10-virtuoso image under Xvfb.
 - `box.txt` holds the die, SRAM and zoom coordinates.
-- `drc_result.png` and `lvs_result.png` are rendered by `render_txt.py` from O1's v23.1 acceptance run (`exp/o1/FINAL_v231/ev/phy/`). That run's GDS sha `f2d58704…` equals the GDS in the package. The raw files are `icv_drc_summary.txt` and `icv_lvs_errors.txt`.
+- `drc_result.png` and `lvs_result.png` are rendered by `render_txt.py` from O1's v23.1 acceptance run (`docs/acceptance/ev/phy/`). That run's GDS sha `f2d58704…` equals the GDS in the package. The raw files are `icv_drc_summary.txt` and `icv_lvs_errors.txt`.
 - These two are text renders, not ICV GUI captures.

@@ -1,3 +1,5 @@
+> Historical paths (`exp/...`, `legacy_v7/`, `~/.local/state/r1540x/...`) no longer exist in this tree; see tag `archive/pre-cleanup-1218:<old path>`. Moved docs are referenced by their new paths.
+
 # BOUND_1580 — a14c at 1.580: clock lever and the moved bottleneck (O3, 12/17)
 
 Scope: the a14c netlist (v22.1 line, SI on + A76). The question is whether a clock-side change can close the iqr wall at 1.580. Detail and raw numbers are in `exp/o3/a14cdraw/README.md`, `steer.tsv`, `screen.tsv` and `skew_rs_draws.tsv`.
