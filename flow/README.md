@@ -1,7 +1,7 @@
 # flow/: scripts that produced v23.1
 
 Every file here was moved from the tree at tag `archive/pre-cleanup-1218` (`git show archive/pre-cleanup-1218:<old path>`).
-Scripts are historical records. They still point at the old absolute paths (`~/.agent-worktrees/cvsd-final-sce-main/exp/...`,
+Scripts are historical records. They still point at the old absolute paths (saved copies of untracked inputs: see `inputs_v231/` below) (`~/.agent-worktrees/cvsd-final-sce-main/exp/...`,
 `~/.local/state/r1540x/...`, `/var/tmp/...`), so they do not run from this layout without editing.
 
 v23.1 = a14c RTL (`SCE.v` sha f0022377) -> DC (`SCE_syn.v` 3d0b5590) -> reclaim netlist -> 97-row APR draw 8650 (CTS leaf transition 0.15, "lt15")
@@ -24,11 +24,17 @@ ECO notes: `cb1` branched from `s3` and was not on the final path (kept as the r
 `cb3` = cb2 + the U49710 AOI22X2->X4 replay; `ep1` (v23) = s4d + U49710 and is not part of v23.1. `eco.tcl` in a step directory is the script as it ran in that step (they differ from `eco8*.tcl`).
 Step outputs (reports, sims, DBs) are not kept; DB paths in `base`/`work` are old `/var/tmp` locations on host2/host3.
 
-## Not in the repo (could not be traced to a tracked file)
+## Inputs saved in `inputs_v231/` (12/18, before deleting untracked exp/a1-a3)
 
-- Reclaim / FIT step that turned the DC netlist into `reclaim.v` (fed091bc) and `qcap.tcl` (75426169): lived under `~/.local/state/r1540x/w1-exec/` (`dbt100`, `ocfq/a1a14cv`), never tracked. `exp/o2/area96/rc_var.sh` is a later variant, not the run that made v23.1.
-- Innovus base scripts called by `apr/sion/seed.sh`: `stable_hash.py`, `rankfix/watch.py` (`exp/a1/...`), `w3_tool.sh`, `invenv.sh`; `exp/a1/` and most of `exp/a3/` were never tracked.
-- `pack23.py` imports `verify_seal.normalized_sdc` from `exp/a2/ta80/` (untracked) and the v22.1 reference tar (3f0af8cd), and `~/.local/state/eco155/kit/nooverlap.py`.
-- `phy_rerun.sh` calls `exp/a1/si/ship/phy/` (untracked); `signoff/phy/` is the closest tracked copy (`exp/o3/shipv20/phy`), not proven identical.
+Files that a v23.1 rerun needs and that lived only outside git are copied under `inputs_v231/` with their original relative paths; `inputs_v231/SHA256SUMS` lists them. Scripts still point at the old paths; point them here when rerunning.
+
+- `ext/r1540x/w1-exec/dbt100/oc_a3a14cv_qf/{reclaim.v,qcap.tcl}` (fed091bc, 75426169): reclaim/FIT outputs that fed APR (from `~/.local/state/r1540x/...`). The reclaim run's own script was never tracked; `exp/o2/area96/rc_var.sh` in the archive tag is a later variant.
+- Innovus base scripts called by `apr/sion/seed.sh`: `ext/r1540x/w1-exec/dbt100/stable_hash.py`, `ext/r1540x/w1-exec/ocfq/unionkit/w3_tool.sh`, `ext/cvsd_final_apr/invenv.sh`. `rankfix/watch.py` (old `exp/a1/rankfix/`) is tracked as `apr/sion/watch.py` (same sha f541d635); set `WATCH_PY` to it.
+- `pack23.py` imports `normalized_sdc` from `exp/a2/ta80/verify_seal.py`, now `inputs_v231/exp/a2/ta80/verify_seal.py`. It also needs `ext/eco155/kit/nooverlap.py` and the v22.1 reference tar (3f0af8cd, 34 MB, kept at host2 `/var/tmp/v231_inputs/team055_final_8710_1600.tar.gz`, not in git).
+- `phy_rerun.sh` called `exp/a1/si/ship/phy/`; set `phy=$here/phy`. `signoff/phy/` equals it except `timeout -k 300` in `run.sh`; the originals are in `inputs_v231/exp/a1/si/ship/phy/`.
+- `inputs_v231/exp/o2/w160/sion/lib.tcl` is the `lib.tcl` that `apr/sta.tcl` and `eco/kit/*.tcl` source (never tracked; differs from `apr/sion/lib.tcl`).
+
+## Not recorded
+
 - The exact command lines used for steps 3-4 of this particular seed are not recorded as one script; `ta_r.sh` and `draw_lt.sh` show the intended call (`draw_lt.sh 8650 50 47`, `ta_r.sh 8650 97`, `TSUF=lt15`) from the ledger and queue, not from a run log.
 - Intermediate ECO steps e8c-e8e and the e8a-e8b sub-variants not on the base chain were dropped. The `a1ship_o2a14c8650r97` DB itself (first ECO base) has no tracked producer script beyond step 3.
