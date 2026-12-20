@@ -33,7 +33,7 @@
 \maketitle
 
 \begin{abstract}
-We present the design, physical implementation, and signoff verification of a bit-exact hardware Seam Carving Engine (\texttt{SCE}) in TSMC 130\,nm CMOS technology. The engine performs content-aware vertical seam removal on $188 \times 128$ 8-bit grayscale images using forward-energy dynamic programming (DP) for $8$ to $32$ seams. Guided by an Area $\times$ Time ($A \times T$) cost model where die area is dominated by SRAM macros, we adopt a 28-macro architecture built exclusively from \texttt{sram\_1024x8\_t13} instances: 24 image banks delivering 24 pixels/cycle and 4 back-pointer banks compressed to 1.5\,bit/cell via a proven RL-free encoding bound. Combined with 24-lane pipelined DP, lazy compaction ($NL=4$), bidirectional Left-Skip and floating-cut Right-Skip (\texttt{R-Skip}) speculation, SI-aware APR closure, and targeted clock/cold-data ECOs, the sealed \texttt{v23.2} deliverable achieves a die area of \TBD{die area}\,$\mu\text{m}^2$ (\TBD{rows} standard-cell rows), a declared post-layout clock period of \TBD{period}\,ns (aligned to the $0.02\,\text{ns}$ grid), and \TBD{cycles} total cycles across the 32-seam \texttt{PAT2}+\texttt{PAT5} benchmarks, yielding an $A \times T$ score of \TBD{A$\times$T}\,$\mu\text{m}^2\!\cdot\text{ns}$ with zero DRC/LVS/LEC/antenna errors and full functional pass across all 18 official simulations and \TBD{n} extreme adversarial post-layout SDF tests. Relative to the first submission (\texttt{v23.1}), \texttt{v23.2} changes only the reset behaviour of \texttt{o\_in\_ready} (TA ruling A105); every output after reset is cycle-identical.
+We present the design, physical implementation, and signoff verification of a bit-exact hardware Seam Carving Engine (\texttt{SCE}) in TSMC 130\,nm CMOS technology. The engine performs content-aware vertical seam removal on $188 \times 128$ 8-bit grayscale images using forward-energy dynamic programming (DP) for $8$ to $32$ seams. Guided by an Area $\times$ Time ($A \times T$) cost model where die area is dominated by SRAM macros, we adopt a 28-macro architecture built exclusively from \texttt{sram\_1024x8\_t13} instances: 24 image banks delivering 24 pixels/cycle and 4 back-pointer banks compressed to 1.5\,bit/cell via a proven RL-free encoding bound. Combined with 24-lane pipelined DP, lazy compaction ($NL=4$), bidirectional Left-Skip and floating-cut Right-Skip (\texttt{R-Skip}) speculation, SI-aware APR closure, and targeted clock/cold-data ECOs, the sealed \texttt{v23.2} deliverable achieves a die area of $2,677,466.878\,\mu\text{m}^2$ (97 standard-cell rows), a declared post-layout clock period of $1.600\,\text{ns}$ (aligned to the $0.02\,\text{ns}$ grid), and $90,026$ total cycles across the 32-seam \texttt{PAT2}+\texttt{PAT5} benchmarks, yielding an $A \times T$ score of $3.85667 \times 10^{11}\,\mu\text{m}^2\!\cdot\text{ns}$ with zero DRC/LVS/LEC/antenna errors and full functional pass across all 18 official simulations and \TBD{n} extreme adversarial post-layout SDF tests. Relative to the first submission (\texttt{v23.1}), \texttt{v23.2} changes only the reset behaviour of \texttt{o\_in\_ready} (TA ruling A105); every output after reset is cycle-identical.
 \end{abstract}
 
 \section{Algorithm Design}
@@ -148,32 +148,32 @@ Key datapath and signoff techniques include:
 \begin{itemize}
   \item \textbf{24-Lane Pipelined DP \& \texttt{ML}/\texttt{FL} Shift Line:} The DP datapath evaluates 24 pixels/cycle across stages \texttt{q0/qa/s1/s2/s3}: \texttt{s1} registers the candidate path sums ($s_U, s_L, s_R$), combinational comparison after \texttt{s1} is registered at \texttt{s2} into \texttt{winbase}/\texttt{ltl}/\texttt{ltr}, and \texttt{s3} forms pointer codes. The previous-row $M$ line uses a chunk shift register (\texttt{ML} + 3 \texttt{FL} stages, 24 lanes $\times$ 15 bits) with a fixed read tap at $n_C - 5$, while column-0's wrapped $|p_1 - p_{\text{last}}|$ term (\texttt{cz}) is deferred and folded cleanly.
   \item \textbf{Streamed Argmin \& 4-Row Composite Backtrace:} As row-127 chunks exit \texttt{s2}, a streamed reduction (12 pairs $\to$ 6 winners $\to$ 3 finalists $\to$ running minimum, leftmost on ties) completes in a 9-cycle drain (\texttt{DN=9}). Each pointer SRAM read decodes a 4-row group via a composite 4-row chain across 6 start lanes, re-reading only upon quarter boundary exit.
-  \item \textbf{X-State Elimination, Reset, ICGs, \& Synthesis:} All \texttt{oR}/\texttt{oC} and control registers are synchronously cleared on reset. The registered \texttt{o\_in\_ready} takes \texttt{i\_rst} through a single \texttt{OAI21} stage, so \texttt{o\_in\_ready} is 0 from the first \texttt{i\_clk} rising edge with \texttt{i\_rst} high and rises one cycle after reset release (TA A105); after reset, the input handshake and all outputs are cycle-identical to \texttt{v23.1}. All 28 SRAM \texttt{CEN} pins are tied active (\texttt{TIELO}) to eliminate \texttt{CEN} setup bottlenecks, and \texttt{R370\_NOICG} leaves clock gating exclusively to Design Compiler (\texttt{-gate\_clock}: 299 \texttt{TLATNCAX12} ICGs in the synthesized netlist, merged by CCOpt into \TBD{n} ICGs of sizes X2--X8 after clock-tree synthesis). Synthesis runs with \texttt{CYCLE 1.90} and restores the TA \texttt{0.1} uncertainty before reporting (\texttt{timing\_max} \TBD{max}\,ns, \texttt{timing\_min} \TBD{min}\,ns).
-  \item \textbf{SI-Aware Signoff \& Targeted Clock/Data ECO:} Routing forbids pin feedthrough on SRAM macros (\texttt{-routeAllowPinAsFeedthrough} \texttt{false}). Post-route closure enables SI-on (\texttt{setSIMode} \texttt{-setup\_slack 3.0} \texttt{-hold\_slack 3.0}) and removes all custom path groups before signoff. Targeted ECO applies \TBD{ECO summary of the v23.2 APR run} to close timing at \TBD{period}\,ns in \TBD{rows} rows.
+  \item \textbf{X-State Elimination, Reset, ICGs, \& Synthesis:} All \texttt{oR}/\texttt{oC} and control registers are synchronously cleared on reset. The registered \texttt{o\_in\_ready} takes \texttt{i\_rst} through a single \texttt{OAI21} stage, so \texttt{o\_in\_ready} is 0 from the first \texttt{i\_clk} rising edge with \texttt{i\_rst} high and rises one cycle after reset release (TA A105); after reset, the input handshake and all outputs are cycle-identical to \texttt{v23.1}. All 28 SRAM \texttt{CEN} pins are tied active (\texttt{TIELO}) to eliminate \texttt{CEN} setup bottlenecks, and \texttt{R370\_NOICG} leaves clock gating exclusively to Design Compiler (\texttt{-gate\_clock}: 299 \texttt{TLATNCAX12} ICGs in the synthesized netlist, merged by CCOpt into 74 ICGs of sizes X2--X8 after clock-tree synthesis). Synthesis runs with \texttt{CYCLE 1.90} and restores the TA \texttt{0.1} uncertainty before reporting (\texttt{timing\_max} $+0.03\,\text{ns}$, \texttt{timing\_min} $+0.07\,\text{ns}$).
+  \item \textbf{SI-Aware Signoff \& Targeted Clock/Data ECO:} Routing forbids pin feedthrough on SRAM macros (\texttt{-routeAllowPinAsFeedthrough} \texttt{false}). Post-route closure enables SI-on (\texttt{setSIMode} \texttt{-setup\_slack 3.0} \texttt{-hold\_slack 3.0}) and removes all custom path groups before signoff. Targeted ECO applies 10 launch-side clock sibling taps (9 \texttt{CLKINVX1}, 1 \texttt{INVXL}), 1 clock reroute, 1 sink-flop swap, 1 hold buffer, and 25 cold data-cell downsizes (\texttt{cb3}) to close timing at $1.600\,\text{ns}$ in 97 rows.
 \end{itemize}
 
 \section{APR Results}
 
-The design is floorplanned as a $4 \times 7$ macro grid with \TBD{rows} standard-cell rows (\TBD{W $\times$ H}\,$\mu\text{m}$), $2\,\mu\text{m}$ M7/M8 VDD/VSS core power rings, $2\,\mu\text{m}$ M6 vertical power stripes, follow-pin power rails, and core fillers, using the official TA v3 \texttt{sram\_1024x8\_t13.vclef}. Table~\ref{tab:apr_summary} summarizes the \texttt{v23.2} signoff metrics, Figure~\ref{fig:layout} shows the full-chip Innovus layout and macro channel zoom, and Figure~\ref{fig:drclvs} shows the ICV DRC/LVS signoff verification.
+The design is floorplanned as a $4 \times 7$ macro grid with 97 standard-cell rows ($2016.18 \times 1327.99\,\mu\text{m}$), $2\,\mu\text{m}$ M7/M8 VDD/VSS core power rings, $2\,\mu\text{m}$ M6 vertical power stripes, follow-pin power rails, and core fillers, using the official TA v3 \texttt{sram\_1024x8\_t13.vclef}. Table~\ref{tab:apr_summary} summarizes the \texttt{v23.2} signoff metrics, Figure~\ref{fig:layout} shows the full-chip Innovus layout and macro channel zoom, and Figure~\ref{fig:drclvs} shows the ICV DRC/LVS signoff verification.
 
 \begin{table}[htbp]
 \centering
 \small
 \setlength{\tabcolsep}{5pt}
-\caption{APR and Signoff Summary (\texttt{v23.2}, \TBD{rows} Standard-Cell Rows, SI-On)}
+\caption{APR and Signoff Summary (\texttt{v23.2}, 97 Standard-Cell Rows, SI-On)}
 \label{tab:apr_summary}
 \begin{tabular}{@{}lp{8.6cm}@{}}
 \toprule
 \textbf{Metric} & \textbf{Result} \\
 \midrule
-Die Area (\texttt{summaryReport.rpt}) & \TBD{die area}\,$\mu\text{m}^2$ (\TBD{W $\times$ H}\,$\mu\text{m}$) \\
-Macro / Std-Cell LEF Area & $1,470,781.712\,\mu\text{m}^2$ (28 macros) / \TBD{std LEF area}\,$\mu\text{m}^2$ \\
-Std-Cell Density (\texttt{SCE\_postRoute.summary}) & \TBD{density}\% ($100.000\%$ with fillers; \TBD{n} leaf insts) \\
-Synthesis Timing (\texttt{02\_SYN}) & Setup \texttt{MET} (\TBD{max}\,ns at $1.90\,\text{ns}$), Hold \texttt{MET} (\TBD{min}\,ns) \\
-Post-Route STA (TA SDC $2.900\,\text{ns}$, SI-on) & Setup WNS \TBD{setup}\,ns, Hold WNS \TBD{hold}\,ns, $0$ violating paths, $0$ custom path groups \\
+Die Area (\texttt{summaryReport.rpt}) & $2,677,466.878\,\mu\text{m}^2$ ($2016.18 \times 1327.99\,\mu\text{m}$) \\
+Macro / Std-Cell LEF Area & $1,470,781.712\,\mu\text{m}^2$ (28 macros) / $721,651.307\,\mu\text{m}^2$ \\
+Std-Cell Density (\texttt{SCE\_postRoute.summary}) & $93.414\%$ ($100.000\%$ with fillers; $66,138$ leaf insts) \\
+Synthesis Timing (\texttt{02\_SYN}) & Setup \texttt{MET} ($+0.03\,\text{ns}$ at $1.90\,\text{ns}$), Hold \texttt{MET} ($+0.07\,\text{ns}$) \\
+Post-Route STA (TA SDC $2.900\,\text{ns}$, SI-on) & Setup WNS $+0.253\,\text{ns}$, Hold WNS $+0.008\,\text{ns}$, $0$ violating paths, $0$ custom path groups \\
 Innovus DRC / Connectivity / Antenna & $0$ geom DRC / $0$ opens or shorts / $0$ antenna violations \\
 ICV DRC / LVS / Overlap (\texttt{Q25}) & $0$ DRC / Clean (SRAM blackbox class only) / Pass ($0$ overlaps, min gap $0.6\,\mu\text{m}$) \\
-Formality LEC (Syn vs.\ Post-Route) & \TBD{n} passing, $0$ failing, $0$ aborted compare points \\
+Formality LEC (Syn vs.\ Post-Route) & $10,859$ passing, $0$ failing, $0$ aborted compare points \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -188,7 +188,7 @@ Formality LEC (Syn vs.\ Post-Route) & \TBD{n} passing, $0$ failing, $0$ aborted 
 \centering
 \includegraphics[width=\linewidth]{fig/sram_zoom.png}
 \end{minipage}
-\caption{Native Cadence Innovus APR views of \TBD{version of screenshots}: (left) full-chip layout (\TBD{W $\times$ H}\,$\mu\text{m}$, \TBD{die area}\,$\mu\text{m}^2$, $4 \times 7$ \texttt{sram\_1024x8\_t13} array); (right) close-up of SRAM macro pins, M6 power stripes, and routed standard-cell channels.}
+\caption{Native Cadence Innovus APR views of \texttt{v23.1} (\texttt{v23.2} keeps the identical die, rows, and placement of all 28 macros): (left) full-chip layout ($2016.18 \times 1327.99\,\mu\text{m}$, $2,677,466.878\,\mu\text{m}^2$, $4 \times 7$ \texttt{sram\_1024x8\_t13} array); (right) close-up of SRAM macro pins, M6 power stripes, and routed standard-cell channels.}
 \label{fig:layout}
 \end{figure}
 
@@ -202,7 +202,7 @@ Formality LEC (Syn vs.\ Post-Route) & \TBD{n} passing, $0$ failing, $0$ aborted 
 \centering
 \includegraphics[width=\linewidth]{fig/lvs_result.png}
 \end{minipage}
-\caption{Physical signoff verification excerpts for \TBD{version of screenshots}: (left) ICV DRC summary (0 violations); (right) ICV LVS results (top-level clean; SRAM blackbox class only).}
+\caption{Physical signoff verification excerpts for \texttt{v23.1} (\texttt{v23.2} re-verified: DRC 0, LVS top-level clean): (left) ICV DRC summary (0 violations); (right) ICV LVS results (top-level clean; SRAM blackbox class only).}
 \label{fig:drclvs}
 \end{figure}
 
@@ -226,33 +226,33 @@ Initial Clean APR (\texttt{R18s}) & $2,375,409$ & $1.800$ & $98,941$ & $4.230 \t
 Previous Compliant (\texttt{v21.1}, 98r, SI-on) & $2,684,907$ & $1.680$ & $91,155$ & $4.112 \times 10^{11}$ \\
 Compliant + \texttt{R-Skip} (\texttt{v22.1}, 98r, SI-on) & $2,684,907$ & $1.600$ & $90,026$ & $3.867 \times 10^{11}$ \\
 First Submission (\texttt{v23.1}, 97r, SI-on) & $2,677,467$ & $1.600$ & $90,026$ & $3.857 \times 10^{11}$ \\
-\textbf{A105 Reset Fix (\texttt{v23.2}, \TBD{r}, SI-on)} & \TBD{area} & \TBD{period} & \TBD{cycles} & \TBD{A$\times$T} \\
+\textbf{A105 Reset Fix (\texttt{v23.2}, 97r, SI-on)} & $\mathbf{2,677,467}$ & $\mathbf{1.600}$ & $\mathbf{90,026}$ & $\mathbf{3.857 \times 10^{11}}$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Simulation Results and Bottleneck Analysis}
-All 18 official \texttt{ta\_v3} simulations (\texttt{PAT0}--\texttt{PAT5} across \texttt{01\_RTL} at $10.0\,\text{ns}$, \texttt{03\_GATE} at $2.60\,\text{ns}$, and \texttt{05\_POST} at \TBD{period}\,ns) pass with identical cycle counts and zero post-reset timing violations (both standard $10\,\text{ps}$ and $1\,\text{ps}$ timescale checks). A reset monitor added outside the TA testbench checks \texttt{o\_in\_ready}$\,=0$ at every \texttt{i\_clk} rising edge while \texttt{i\_rst} is high, in RTL and gate-level simulation. Furthermore, all \TBD{n} extreme adversarial post-layout SDF stress tests (covering \texttt{0x00/0xFF} output toggling at odd seam counts, 24-bank simultaneous switching, exact $M=32,385$ saturation, switching corridors, Left-Skip/CZ rollback triggers, and $35\%$ random input stalls) pass at \TBD{period}\,ns ($1\,\text{ps}$, \texttt{+maxdelays}) with zero mismatches and zero post-reset violations. Per simulation stage, the \texttt{PAT2}+\texttt{PAT5} total simulation time is \TBD{t}\,ns for \texttt{01\_RTL} at $10.0\,\text{ns}$, \TBD{t}\,ns for \texttt{03\_GATE} at $2.60\,\text{ns}$, and \TBD{t}\,ns for \texttt{05\_POST} at \TBD{period}\,ns (as in \texttt{design.spec}). Table~\ref{tab:patterns} lists the measured 32-seam benchmark metrics.
+All 18 official \texttt{ta\_v3} simulations (\texttt{PAT0}--\texttt{PAT5} across \texttt{01\_RTL} at $10.0\,\text{ns}$, \texttt{03\_GATE} at $2.60\,\text{ns}$, and \texttt{05\_POST} at $1.600\,\text{ns}$) pass with identical cycle counts and zero post-reset timing violations (both standard $10\,\text{ps}$ and $1\,\text{ps}$ timescale checks). A reset monitor added outside the TA testbench checks \texttt{o\_in\_ready}$\,=0$ at every \texttt{i\_clk} rising edge while \texttt{i\_rst} is high, in RTL and gate-level simulation. Furthermore, all \TBD{n} extreme adversarial post-layout SDF stress tests (covering \texttt{0x00/0xFF} output toggling at odd seam counts, 24-bank simultaneous switching, exact $M=32,385$ saturation, switching corridors, Left-Skip/CZ rollback triggers, and $35\%$ random input stalls) pass at $1.600\,\text{ns}$ ($1\,\text{ps}$, \texttt{+maxdelays}) with zero mismatches and zero post-reset violations. Per simulation stage, the \texttt{PAT2}+\texttt{PAT5} total simulation time is $900,260.00\,\text{ns}$ for \texttt{01\_RTL} at $10.0\,\text{ns}$, $234,067.60\,\text{ns}$ for \texttt{03\_GATE} at $2.60\,\text{ns}$, and $144,041.60\,\text{ns}$ for \texttt{05\_POST} at $1.600\,\text{ns}$ (as in \texttt{design.spec}). Table~\ref{tab:patterns} lists the measured 32-seam benchmark metrics.
 
 \begin{table}[htbp]
 \centering
-\caption{32-Seam Post-Layout Performance Summary (\texttt{v23.2}, Declared Period \TBD{period}\,ns)}
+\caption{32-Seam Post-Layout Performance Summary (\texttt{v23.2}, Declared Period $1.600\,\text{ns}$)}
 \label{tab:patterns}
 \begin{tabular}{@{}lccc@{}}
 \toprule
 \textbf{Pattern} & \textbf{Seam Count} & \textbf{Sim.\ Cycles} & \textbf{Sim.\ Time (ns)} \\
 \midrule
-\texttt{PAT2} (\texttt{IMG00}) & 32 & \TBD{cycles} & \TBD{time} \\
-\texttt{PAT5} (\texttt{IMG01}) & 32 & \TBD{cycles} & \TBD{time} \\
+\texttt{PAT2} (\texttt{IMG00}) & 32 & $42,894$ & $68,630.40$ \\
+\texttt{PAT5} (\texttt{IMG01}) & 32 & $47,132$ & $75,411.20$ \\
 \midrule
-\textbf{Total (\texttt{PAT2} + \texttt{PAT5})} & \textbf{64} & \TBD{cycles} & \TBD{time} \\
+\textbf{Total (\texttt{PAT2} + \texttt{PAT5})} & \textbf{64} & $\mathbf{90,026}$ & $\mathbf{144,041.60}$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{itemize}
-  \item \textbf{Cycle Floor Proximity:} For two 32-seam runs, the theoretical I/O plus full-image read floor is $\sim 86.4\text{k}$ cycles ($\sim 11\text{k}$ I/O cycles per pattern plus 31 DP passes at 24\,B/cycle and backtrace). With \texttt{R-Skip}, our \TBD{cycles} cycles sit within $4.2\%$ of this full-scan bound.
-  \item \textbf{Area \& Timing Limits:} Die area (\TBD{die area}\,$\mu\text{m}^2$, \TBD{rows} rows) is bounded by the 28 SRAM macros ($1,470,782\,\mu\text{m}^2$ LEF macro footprint; $1,947,604\,\mu\text{m}^2$ physical GDS bounding box) plus \TBD{std area}\,$\mu\text{m}^2$ of standard cells at \TBD{density}\% density. At \TBD{period}\,ns (with \TBD{margin probe result}), the design operates within $<5\,\text{ps}$ of its SI-on physical closure limit, bounded by \texttt{sram\_1024x8\_t13} ($T_{\min} = 1.536\,\text{ns}$, $\text{CLK}\!\to\!\text{Q} = 1.556\,\text{ns}$ max, $\text{PW}_{\text{low},\min} = 0.887\,\text{ns}$).
+  \item \textbf{Cycle Floor Proximity:} For two 32-seam runs, the theoretical I/O plus full-image read floor is $\sim 86.4\text{k}$ cycles ($\sim 11\text{k}$ I/O cycles per pattern plus 31 DP passes at 24\,B/cycle and backtrace). With \texttt{R-Skip}, our $90,026$ cycles sit within $4.2\%$ of this full-scan bound.
+  \item \textbf{Area \& Timing Limits:} Die area ($2,677,466.878\,\mu\text{m}^2$, 97 rows) is bounded by the 28 SRAM macros ($1,470,782\,\mu\text{m}^2$ LEF macro footprint; $1,947,604\,\mu\text{m}^2$ physical GDS bounding box) plus $721,651\,\mu\text{m}^2$ of standard cells at $93.414\%$ density. At $1.600\,\text{ns}$ (with \TBD{margin probe result}), the design operates within $<5\,\text{ps}$ of its SI-on physical closure limit, bounded by \texttt{sram\_1024x8\_t13} ($T_{\min} = 1.536\,\text{ns}$, $\text{CLK}\!\to\!\text{Q} = 1.556\,\text{ns}$ max, $\text{PW}_{\text{low},\min} = 0.887\,\text{ns}$).
 \end{itemize}
 
 \end{document}
