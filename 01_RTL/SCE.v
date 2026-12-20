@@ -2648,7 +2648,7 @@ module SCE (                // DO NOT modify interface
         seam_q <= i_seam_num;
 `ifdef H365_RDY
 `ifdef SCE_DBG
-        rdy_ref <= rq_s ? 1'b1 : in_n;
+        rdy_ref <= i_rst ? 1'b0 : rq_s ? 1'b1 : in_n;
 `endif
 `else
         rdy    <= rq_s ? 1'b1 : in_n;
@@ -4271,8 +4271,12 @@ module SCE (                // DO NOT modify interface
 `endif
 `endif
 `ifdef H365_RDY
-    wire h_rd, h_rq;
-    NOR2X2    u365_rdd (.Y(h_rd), .A(rq_s), .B(in_n));
+    // v23.2 (TA A105): o_in_ready must be low from the first i_clk rise with i_rst high, so the
+    // registered ready takes i_rst directly (rq_s is one cycle late): next ready = !i_rst && (rq_s || in_n).
+    // h_rd = !((rq_s | in_n) & !i_rst) in one OAI21 stage (no extra level on the rq_s/in_n -> u365_rdq path)
+    wire h_rd, h_rq, h_rstn;
+    INVX2     u365_rdn (.Y(h_rstn), .A(i_rst));
+    OAI21X4   u365_rdd (.Y(h_rd), .A0(rq_s), .A1(in_n), .B0(h_rstn));
     DFFHQX4   u365_rdq (.Q(h_rq), .D(h_rd), .CK(i_clk));
     CLKINVX20 u365_rdo (.Y(o_in_ready), .A(h_rq));
     assign rdy = !h_rq;
