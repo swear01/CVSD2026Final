@@ -603,7 +603,6 @@ module SCE (                // DO NOT modify interface
     reg  [9:0]   ia_c;
     reg  [191:0] iqr;
 `ifdef R371_SRC
-    reg rq_c;
 `endif
 `ifdef R370_IQP
     wire iq164_q, iq166_q;
@@ -659,7 +658,7 @@ module SCE (                // DO NOT modify interface
     reg  [23:0]  icen;
 `endif
 `ifdef R370_ICG
-    wire [23:0]  r370_ick;   wire [3:0] r370_pck;   wire [6:0] r370_cen;   // SCE370 gated SRAM clocks / static CEN
+    wire [23:0]  r370_ick;   wire [3:0] r370_pck;     // SCE370 gated SRAM clocks / static CEN
 `endif
 `ifdef R370_I144
     // Keep the original register names for the neighboring data bits.
@@ -768,9 +767,9 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) begin
 `ifdef M_ICEN
 `ifdef CYC_A
-        icenG <= {o_cen[0], (icen_c[16] || ckmask || rlw) && !(ckg || ckt), icen_c[12], icen_c[8] || rlw, icen_c[4] || rlw, icen_c[0] || rlw};
+        icenG <= i_rst ? 6'h3f : {o_cen[0], (icen_c[16] || ckmask || rlw) && !(ckg || ckt), icen_c[12], icen_c[8] || rlw, icen_c[4] || rlw, icen_c[0] || rlw};
 `else
-        icenG <= {o_cen[0], (icen_c[16] || ckmask) && !(ckg || ckt), icen_c[12], icen_c[8], icen_c[4], icen_c[0]};
+        icenG <= i_rst ? 6'h3f : {o_cen[0], (icen_c[16] || ckmask) && !(ckg || ckt), icen_c[12], icen_c[8], icen_c[4], icen_c[0]};
 `endif
 `else
         icen <= {o_cen, icen_c[19:0]};
@@ -835,7 +834,7 @@ module SCE (                // DO NOT modify interface
     wire [9:0]  r371_a16 = (ckg || ckt) ? {ckrw, 3'd7} : ia_c;
     wire        r371_w16 = (ckg || ckt) ? 1'b0 : iwen_c;
 `ifdef R371_SRC
-    wire        r371_ini = rq_c;
+    wire        r371_ini = i_rst;
 `else
     wire        r371_ini = 1'b0;
 `endif
@@ -862,17 +861,17 @@ module SCE (                // DO NOT modify interface
 `ifdef R371_SRC
                 .CEN(1'b0),
 `else
-                .CEN(r370_cen[g / 4]),
+                .CEN(1'b0),
 `endif
 `ifdef R371_SRA
                 .WEN(r371_pw[`R371GI(g)]), .A(r371_pa[`R371GI(g)]),
 `else
-                .WEN(((g >= 16 && g < 20) ? iwen16_r : iwen[(g >= 20) ? 4 : g / 6]) | icenG[g / 4] | r370_cen[g / 4]),
+                .WEN(((g >= 16 && g < 20) ? iwen16_r : iwen[(g >= 20) ? 4 : g / 6]) | icenG[g / 4]),
                 .A(((g >= 16 && g < 20) ? ia16_r : ia[(g >= 20) ? g - 16 : g / 6]) & {10{!icenG[g / 4]}}),
 `endif
                 .D(idw[8*g +: 8]));
 `else
-            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), `ifdef R370_WG .CLK(i_clk), .CEN(r370_cen[g / 4]), `elsif R370_LECVIEW .CLK(i_clk), .CEN(icenG[g / 4]), `elsif R370_ICG .CLK(r370_ick[g]), .CEN(r370_cen[g / 4]), `else .CLK(i_clk), .CEN(icen[g]), `endif `ifdef R370_WG .WEN(((g >= 16 && g < 20) ? iwen16_r : iwen[(g >= 20) ? 4 : g / 6]) | icenG[g / 4]), `else .WEN((g >= 16 && g < 20) ? iwen16_r : iwen[(g >= 20) ? 4 : g / 6]), `endif `ifdef R370_XR_B .A(((g >= 16 && g < 20) ? ia16_r : ia[(g >= 20) ? g - 16 : g / 6]) & {10{!icenG[g / 4]}}), `else .A((g >= 16 && g < 20) ? ia16_r : ia[(g >= 20) ? g - 16 : g / 6]), `endif .D(idw[8*g +: 8]));
+            sram_1024x8_t13 u_img (.Q(iq[8*g +: 8]), `ifdef R370_WG .CLK(i_clk), .CEN(1'b0), `elsif R370_LECVIEW .CLK(i_clk), .CEN(icenG[g / 4]), `elsif R370_ICG .CLK(r370_ick[g]), .CEN(1'b0), `else .CLK(i_clk), .CEN(icen[g]), `endif `ifdef R370_WG .WEN(((g >= 16 && g < 20) ? iwen16_r : iwen[(g >= 20) ? 4 : g / 6]) | icenG[g / 4]), `else .WEN((g >= 16 && g < 20) ? iwen16_r : iwen[(g >= 20) ? 4 : g / 6]), `endif `ifdef R370_XR_B .A(((g >= 16 && g < 20) ? ia16_r : ia[(g >= 20) ? g - 16 : g / 6]) & {10{!icenG[g / 4]}}), `else .A((g >= 16 && g < 20) ? ia16_r : ia[(g >= 20) ? g - 16 : g / 6]), `endif .D(idw[8*g +: 8]));
 `endif
         end
     endgenerate
@@ -1170,7 +1169,7 @@ module SCE (                // DO NOT modify interface
 `ifdef RSK
     reg pd_valid;
     always @(posedge i_clk)
-        if (rq_c) pd_valid <= 1'b0;
+        if (i_rst) pd_valid <= 1'b0;
         else if (adv) pd_valid <= s2v && s2row!=127;
     wire pd_fv;
     wire pd_data = pd_valid && (pd_fv || lk || rs || tail);
@@ -1259,21 +1258,21 @@ module SCE (                // DO NOT modify interface
 `ifdef CYC_B
 `ifdef LSK_C6
 `ifdef R370_XPA
-            if (i_rst) pa_r[pg] <= 10'd0;   // SCE370 XPA: hold the last real address on no-op cycles (rq_c is declared later)
+            if (i_rst) pa_r[pg] <= 10'd0;   // SCE370 XPA: hold the last real address on no-op cycles (i_rst is declared later)
             else pa_r[pg] <= btp ? (issue ? {bgrp[pg], bqa[pg]} : 10'd0) : pwr ? {s3rm[6:2], s3k, wiq[pg]} : {c6a[6:2], 3'd7, c6a[1:0]};   // SCE393 A1: ungated pa_r (no hold on no-op cycles)
 `else
             pa_r[pg]   <= btp ? {bgrp[pg], bqa[pg]} : pwr ? {s3rm[6:2], s3k, wiq[pg]} : {c6a[6:2], 3'd7, c6a[1:0]};
 `endif
-            pcen_r[pg] <= btp ? !issue : !(pwr || c6w || c6rd);
+            pcen_r[pg] <= i_rst ? 1'b1 : btp ? !issue : !(pwr || c6w || c6rd);
             pwen_r[pg] <= btp ? 1'b1   : !(pwr || c6w);
 `else
             pa_r[pg]   <= btp ? {bgrp[pg], bqa[pg]} : {s3rm[6:2], s3k, wiq[pg]};
-            pcen_r[pg] <= btp ? !issue : !pwr;
+            pcen_r[pg] <= i_rst ? 1'b1 : btp ? !issue : !pwr;
             pwen_r[pg] <= btp ? 1'b1   : !pwr;
 `endif
 `else
             pa_r[pg]   <= bt ? {bgrp[pg], bqa[pg]} : {s3rm[6:2], s3k, wiq[pg]};
-            pcen_r[pg] <= bt ? !issue : !pwr;
+            pcen_r[pg] <= i_rst ? 1'b1 : bt ? !issue : !pwr;
             pwen_r[pg] <= bt ? 1'b1   : !pwr;
 `endif
 `ifdef LSK_C6
@@ -1328,16 +1327,16 @@ module SCE (                // DO NOT modify interface
 `ifdef R371_SRC
                 .CEN(1'b0),
 `else
-                .CEN(r370_cen[6]),
+                .CEN(1'b0),
 `endif
 `ifdef R371_SRA
                 .WEN(r371_ppw[g]), .A(r371_ppa[g]),
 `else
-                .WEN(pwen_r[g] | pcen_r[g] | r370_cen[6]), `ifdef R370_XPA .A(pa_r[g]) `else .A(pa_r[g] & {10{!pcen_r[g]}}) `endif,
+                .WEN(pwen_r[g] | pcen_r[g]), `ifdef R370_XPA .A(pa_r[g]) `else .A(pa_r[g] & {10{!pcen_r[g]}}) `endif,
 `endif
                 .D(pd[8*g +: 8]));
 `else
-            sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), `ifdef R370_WG .CLK(i_clk), .CEN(r370_cen[6]), `elsif R370_LECVIEW .CLK(i_clk), .CEN(pcen_r[g]), `elsif R370_ICG .CLK(r370_pck[g]), .CEN(r370_cen[6]), `else .CLK(i_clk), .CEN(pcen_r[g]), `endif `ifdef R370_WG .WEN(pwen_r[g] | pcen_r[g]), `ifdef R370_XPA .A(pa_r[g]) `else .A(pa_r[g] & {10{!pcen_r[g]}}) `endif, `else .WEN(pwen_r[g]), .A(pa_r[g]), `endif .D(pd[8*g +: 8]));
+            sram_1024x8_t13 u_ptr (.Q(pq[8*g +: 8]), `ifdef R370_WG .CLK(i_clk), .CEN(1'b0), `elsif R370_LECVIEW .CLK(i_clk), .CEN(pcen_r[g]), `elsif R370_ICG .CLK(r370_pck[g]), .CEN(1'b0), `else .CLK(i_clk), .CEN(pcen_r[g]), `endif `ifdef R370_WG .WEN(pwen_r[g] | pcen_r[g]), `ifdef R370_XPA .A(pa_r[g]) `else .A(pa_r[g] & {10{!pcen_r[g]}}) `endif, `else .WEN(pwen_r[g]), .A(pa_r[g]), `endif .D(pd[8*g +: 8]));
 `endif
         end
     endgenerate
@@ -1779,7 +1778,6 @@ module SCE (                // DO NOT modify interface
         end
     end
 
-    reg  [7:0]  rqx;                       // reset copies for the flag groups below
     reg  [5:0]  ldA;                       // load cq into sq, per 4 lanes: SRAM read landing (rdv_d) or input word il == g (S_IN)
     // fire: out chunk fk of row frw is complete in cw this cycle (fv). Read fire: stored chunk fk + 1 is in iqr (fxe), or the last
     // chunk one cycle after its own read when the stored row has no chunk after it (nR == nC); S_IN: the first word of chunk fk + 1
@@ -1845,14 +1843,12 @@ module SCE (                // DO NOT modify interface
         end
     end
 
-    // p / dn: sync reset from rq_p, kept in front of D by sync_set_reset (a plain sync reset gets merged into
+    // p / dn: sync reset from i_rst, kept in front of D by sync_set_reset (a plain sync reset gets merged into
     // the incrementer as x^x, which 3-valued gate sim leaves X and spreads into st). No async reset: Innovus
     // writes RN checks as RECREM, which the tsmc13_neg.v $setuphold(CK, RN) model ignores.
-    reg rq_p;
-    // synopsys sync_set_reset "rq_p"
-    always @(posedge i_clk) rq_p <= i_rst;
+    // synopsys sync_set_reset "i_rst"
     always @(posedge i_clk) begin
-        if (rq_p) begin p <= 6'd0; dn <= 4'd0; end
+        if (i_rst) begin p <= 6'd0; dn <= 4'd0; end
         else begin
 `ifdef CYC_DRN
             if (st == S_ARG) dn <= {3'd0, (nR > nC)};
@@ -1864,20 +1860,15 @@ module SCE (                // DO NOT modify interface
         end
     end
 
-    // registered reset copies (i_rst arrives late: input delay 1.0)
-`ifdef R371_SRC
-    reg rq_s, rq_k;   // rq_c declared with the SRAM pins (SCE371 SRC)
-`else
-    reg rq_c, rq_s, rq_k;
-`endif
-    // synopsys sync_set_reset "rq_c, rq_s, rq_k"
+    // Every reset register takes i_rst directly (TA A113/A118/A132): no registered copy, no added cycle at assertion or release.
     // (DC keeps these resets in front of D: otherwise a rebuilt hold mux, e.g. rem[2] ? a : b with a == b, keeps the power-up X in gate sim)
     reg [7:0] seam_q;           // i_seam_num registered at the port
     integer jc;
-    always @(posedge i_clk) begin rq_c <= i_rst; rq_s <= i_rst; rq_k <= i_rst; end
-    wire   ov_n = !rq_c && (st == S_OUT) && cur_vld && (rg4 || rowin);   // the S_OUT emit cases of the control block (r12tmv2)
+    wire   ov_n;
+    wire   ov_b = !((st == S_OUT) && cur_vld && (rg4 || rowin));   // the S_OUT emit cases of the control block (r12tmv2)
+    NOR2X4  u_ov_u365_rdd (.Y(ov_n), .A(ov_b), .B(i_rst));   // TA A162: o_out_valid is 0 after the first i_clk rise with i_rst high
     DFFHQX8 u_ov (.Q(ov), .D(ov_n), .CK(i_clk));
-    // bm next-value select, one cycle ahead of upd (mirrors the bm writes of the control block: rq_c / S_DRN redo / S_BT load override upd)
+    // bm next-value select, one cycle ahead of upd (mirrors the bm writes of the control block: i_rst / S_DRN redo / S_BT load override upd)
     always @(posedge i_clk) begin
 `ifdef R370_YV
         ynz <= yv != 15'h7FFF;  ylt_y_o <= yv < ycv;
@@ -1885,8 +1876,8 @@ module SCE (                // DO NOT modify interface
         ynz <= yv != 15'h7FFF;  ylt_y <= yv < ycv;
 `endif
          ylt_b <= yv < bm;  ylt_s <= yv < sbm;
-        bmi_q <= rq_c || (st == S_DRN && dn == DN && `RDO) || (st == S_BT && bt_done);
-        bms_q <= !rq_c && st == S_BT && bt_done && lk_n;
+        bmi_q <= i_rst || (st == S_DRN && dn == DN && `RDO) || (st == S_BT && bt_done);
+        bms_q <= !i_rst && st == S_BT && bt_done && lk_n;
         bmu_q <= upd;
     end
     // SCE347 fl3: orec is a 2-entry queue (head orec / ovrow / orv, tail orec2 / ovrow2 / orv2); a free bank cycle with nothing
@@ -1895,14 +1886,14 @@ module SCE (                // DO NOT modify interface
     wire        q_pop  = ovf_go && orv;
     wire        q_push = og_line && (orv || !ovf_go);
     wire a13_shift = orv2;  // A valid tail always has a valid head.
-    wire a13_head = !rq_s && ((q_pop && orv2) || (q_push && (!orv || q_pop)));
+    wire a13_head = !i_rst && ((q_pop && orv2) || (q_push && (!orv || q_pop)));
     always @(posedge i_clk) begin
         if (a13_head) begin
             orec <= a13_shift ? orec2 : oaccm;
         end
         if (og_line) begin orec2 <= oaccm; ovrow2 <= s3rm; end
-        orv <= !rq_s && (q_push || (orv && (!q_pop || orv2)));
-        orv2 <= !rq_s && (q_pop ? orv2 && q_push : orv2 || (orv && q_push));
+        orv <= !i_rst && (q_push || (orv && (!q_pop || orv2)));
+        orv2 <= !i_rst && (q_pop ? orv2 && q_push : orv2 || (orv && q_push));
     end
 
     // Empty queue slots are unobservable. A full queue always pops
@@ -1910,7 +1901,7 @@ module SCE (                // DO NOT modify interface
     wire [6:0] og_row_d = a13_shift ? ovrow2 : s3rm;
     always @(posedge i_clk) if (a13_head) ovrow <= og_row_d;
 `ifdef A14_CHECK
-    always @(posedge i_clk) if (!rq_s && ((orv2 && !orv) || (pfw && dn<7)))
+    always @(posedge i_clk) if (!i_rst && ((orv2 && !orv) || (pfw && dn<7)))
         $fatal(1,"a14 queue / pfw invariant");
 `endif
 
@@ -1927,7 +1918,7 @@ module SCE (                // DO NOT modify interface
 
     // ------------------------------------------------------------------ control
     always @(posedge i_clk) begin
-        if (rq_c) begin
+        if (i_rst) begin
             `S3ST <= S_IN; nseam <= 8'd0;
             pend <= 0; `R370PINS <= 0; iss <= 1'b0;
             tv0 <= 1'b0; tv1 <= 1'b0; tv2 <= 1'b0; tvx <= 1'b0; tv3 <= 1'b0;
@@ -2187,9 +2178,9 @@ module SCE (                // DO NOT modify interface
             else if (rowin) od <= mixw;
         end
 `endif
-        oidx <= rq_s ? 6'd0 : oidx_n;
+        oidx <= i_rst ? 6'd0 : oidx_n;
     end
-    wire [1:0] a14_oh = rq_s ? 2'd0 : (st == S_OUT && rowin) ?
+    wire [1:0] a14_oh = i_rst ? 2'd0 : (st == S_OUT && rowin) ?
         (!cur_vld ? 2'd0 : !rg4 ? 2'd0 - rem[1:0] : oh) : oh;
     logic q_oh0;
     always_ff @(posedge i_clk) q_oh0 <= a14_oh[0];
@@ -2253,7 +2244,7 @@ module SCE (                // DO NOT modify interface
 `ifdef R370_REM
     // Subtracting four leaves bits 1:0 unchanged. Only the row handoff
     // accumulates wdp[1:0], or loads the first row. Factor bit 1 as one XOR.
-    wire rem_live = !rq_c && st != S_PREP;
+    wire rem_live = !i_rst && st != S_PREP;
     wire rem_first = st == S_OUT && rowin && !cur_vld;
     wire rem_cross = st == S_OUT && rowin && cur_vld && !rg4;
     wire rem_flip0 = rem_cross && wdp[0];
@@ -2269,7 +2260,7 @@ module SCE (                // DO NOT modify interface
     always_ff @(posedge i_clk) q_rem_lo1 <= rem_lo_d[1];
     assign rem_lo[1] = q_rem_lo1;
 `endif
-    wire a14_phase_clear = rq_c || (rdg && wrp);
+    wire a14_phase_clear = i_rst || (rdg && wrp);
     logic q_wrp;
     always_ff @(posedge i_clk) q_wrp <= !a14_phase_clear && (bt_done ? pp_wrn : wrp);
     assign wrp = q_wrp;
@@ -2277,10 +2268,10 @@ module SCE (                // DO NOT modify interface
     always_ff @(posedge i_clk) q_wx <= !a14_phase_clear && (bt_done ? pp_x : wx);
     assign wx = q_wx;
     logic q_rowin;
-    always_ff @(posedge i_clk) q_rowin <= !rq_c && rw_n;
+    always_ff @(posedge i_clk) q_rowin <= !i_rst && rw_n;
     assign rowin = q_rowin;
     logic q_cur_vld;
-    always_ff @(posedge i_clk) q_cur_vld <= !rq_c && cv_n;
+    always_ff @(posedge i_clk) q_cur_vld <= !i_rst && cv_n;
     assign cur_vld = q_cur_vld;
     reg        pnq;
     always @(posedge i_clk) pnq <= ({2'd0, p + {5'd0, bt_done}} == nseam);
@@ -2329,16 +2320,16 @@ module SCE (                // DO NOT modify interface
                    else r370_rgn = r370_rge8 || (!r370_rge4 && rowin && r370_rcx);
         endcase
     end
-    wire r370_rg4d = !rq_c && r370_rgn;
+    wire r370_rg4d = !i_rst && r370_rgn;
     always @(posedge i_clk) rg4 <= r370_rg4d;
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (^{rem_n, rq_c} !== 1'bx && r370_rg4d !== (!rq_c && (rem_n >= 8'd4))) $display("R370 MISMATCH rg4 %b rem_n %0d @%0t", r370_rg4d, rem_n, $time);
+    always @(posedge i_clk) if (^{rem_n, i_rst} !== 1'bx && r370_rg4d !== (!i_rst && (rem_n >= 8'd4))) $display("R370 MISMATCH rg4 %b rem_n %0d @%0t", r370_rg4d, rem_n, $time);
 `endif
 `else
-    always @(posedge i_clk) rg4 <= !rq_c && (rem_n >= 8'd4);   // rem's writes: rq_c reset (0) and the S_PREP / S_OUT cases mirrored by rem_n
+    always @(posedge i_clk) rg4 <= !i_rst && (rem_n >= 8'd4);   // rem's writes: i_rst reset (0) and the S_PREP / S_OUT cases mirrored by rem_n
 `endif
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (!rq_c && out_n != (st_n == S_OUT)) $display("OUT_N MISMATCH st %0d @%0t", st, $time);
+    always @(posedge i_clk) if (!i_rst && out_n != (st_n == S_OUT)) $display("OUT_N MISMATCH st %0d @%0t", st, $time);
 `endif
 
     // ------------------------------------------------------------------ one-cycle lookahead of the slot counter
@@ -2405,9 +2396,9 @@ module SCE (                // DO NOT modify interface
         else if (dpL && seN)       siN_d = siN + 8'd1;
     end
     always @(posedge i_clk) begin
-        // rq_k (a sync_set_reset signal), not an rqx copy: DC folded rqx[6] into tN[4]'s next-state AOI with tN[4] as an input,
+        // i_rst (a sync_set_reset signal), not an rqx copy: DC folded i_rst into tN[4]'s next-state AOI with tN[4] as an input,
         // so the power-up X survived reset in gate sim and hung it
-        if (rq_k) begin
+        if (i_rst) begin
             `R370TN <= 5'd0; `R370SN <= 8'd0; siN1 <= 7'd1; siNm1 <= 7'h7F; `R370DP <= 1'b0; rk <= 3'd0; `R370RL <= 1'b0;
         end else begin
             `R370TN  <= tN_d;
@@ -2464,7 +2455,6 @@ module SCE (                // DO NOT modify interface
     wire [6:0] rdr_n = dpL ? siN[6:0] : {orow[6:1], orow[0] | (ld0 && (skp || rdg))};   // s0n: the first read is row 1
     wire       ord_n = o_iss;
     integer    k0, kf, kg;
-    always @(posedge i_clk) rqx <= {8{i_rst}};
     // fire lookahead (see stream chunk): the fire of the next cycle from the read pipeline / input position flops
 `ifdef RSK
     wire       frm_n = frm_r;
@@ -2507,7 +2497,7 @@ module SCE (                // DO NOT modify interface
     end
     wire       fire_n = frm_n || frl_n || fim_n || iswN;
 `ifdef RSK
-    DFFHQX4 u_pd_u365_fq (.Q(pd_fv),.D(fire_n && !rqx[4]),.CK(i_clk));
+    DFFHQX4 u_pd_u365_fq (.Q(pd_fv),.D(fire_n && !i_rst),.CK(i_clk));
 `endif
 `ifdef RSK
     wire [2:0] fk_n   = frm_n ? rdk_p2 - 3'd1 : (fim_q && !frl_n) ? fic_n : lastk_e;
@@ -2543,11 +2533,11 @@ module SCE (                // DO NOT modify interface
 `ifdef R370_SOD
     wire        r370_btn = (so[S_DRN] && dn == DN && !`RDO) || (so[S_BT] && !bt_done);
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (!rqx[0] && r370_btn !== (st_n == S_BT)) $display("R370 MISMATCH sod %b st_n %0d @%0t", r370_btn, st_n, $time);
+    always @(posedge i_clk) if (!i_rst && r370_btn !== (st_n == S_BT)) $display("R370 MISMATCH sod %b st_n %0d @%0t", r370_btn, st_n, $time);
 `endif
 `endif
     always @(posedge i_clk) begin
-        if (rqx[0]) begin
+        if (i_rst) begin
             so <= 10'd1 << S_IN; se_r <= 1'b0; finR <= 7'h7F; frd <= 1'b0; fwr <= 1'b0; rdA <= 10'd0;
         end else begin
             so    <= 10'd1 << st_n;
@@ -2566,36 +2556,36 @@ module SCE (                // DO NOT modify interface
         wra <= wfl_q ? {rdr_d, lastk} : wram_q;
 `endif
         wram_q <= {rdr_p1, rdk_p1 - 3'd1};
-        if (rqx[0]) begin wfm_q <= 1'b0; wfl_q <= 1'b0; kl1 <= 1'b0; end
+        if (i_rst) begin wfm_q <= 1'b0; wfl_q <= 1'b0; kl1 <= 1'b0; end
         else begin wfm_q <= wfm_d; kl1 <= kl1_d; wfl_q <= kl1; end
 `ifdef M_T
-        if (rqx[1]) begin tupG <= 0; end
+        if (i_rst) begin tupG <= 0; end
         else begin tupG <= {`NT{(so[S_DRN] && dn == DN) || (dec && lo)}}; end
 `else
-        if (rqx[1]) begin tupR <= 16'd0; end
+        if (i_rst) begin tupR <= 16'd0; end
         else begin tupR <= {16{dec && !xin}}; end
 `endif
         // rot_pre = rotR of the next cycle: DP the slot end of slots 0..127 (t_n + 1 == a_se without a slot end), or S_OUT rt == nR after a burst
-        if (rqx[2]) begin rot_pre <= 8'd0; rotR <= 16'd0; end
+        if (i_rst) begin rot_pre <= 8'd0; rotR <= 16'd0; end
         else begin
             rot_pre <= {8{(pa && dpL && !wrp) || (dpL && !seN && !siN[7] && !wf2 && (rd_n ? ({1'b0, rk} == nRm2) : rklast)) || (so[S_OUT] && cur_vld && rem[7:2] == 6'd8)}};
             for (k0 = 0; k0 < 16; k0 = k0 + 1) rotR[k0] <= rot_pre[k0 / 2];
         end
         ivR <= i_in_valid;
 `ifdef M_CP
-        if (rqx[3]) begin cpAg <= 8'd0; cpBg <= 8'd0; end
+        if (i_rst) begin cpAg <= 8'd0; cpBg <= 8'd0; end
         else for (k0 = 0; k0 < 8; k0 = k0 + 1) begin
             cpAg[k0] <= (frm_n || frl_n || iswN) && (in_v ? fkoB[k0] : fkoA[k0]);
             cpBg[k0] <= in_v ? (fim_qB && fkoB[k0]) : (fim_qA && fkoA[k0]);
         end
 `else
-        if (rqx[3]) begin cpA <= 24'd0; cpB <= 24'd0; end
+        if (i_rst) begin cpA <= 24'd0; cpB <= 24'd0; end
         else for (k0 = 0; k0 < 24; k0 = k0 + 1) begin   // in_v selects last: fk_n per in_v value (fk_nA / fk_nB)
             cpA[k0] <= (frm_n || frl_n || iswN) && (in_v ? fkoB[k0 / 3] : fkoA[k0 / 3]);
             cpB[k0] <= in_v ? (fim_qB && fkoB[k0 / 3]) : (fim_qA && fkoA[k0 / 3]);
         end
 `endif
-        if (rqx[4]) begin
+        if (i_rst) begin
 `ifdef R_INP
             inposR <= 47'd1;
 `else
@@ -2623,12 +2613,12 @@ module SCE (                // DO NOT modify interface
         fk  <= fk_n;   frw <= frw_n;   c0f <= (fk_n == 3'd0);
         rdr_p1 <= rdA[9:3];   rdr_p2 <= rdr_p1;   rdr_d <= rdr_p2;
         nRC <= (nR == nC);
-        pc  <= rqx[5] ? 7'd1 : pc_n;
-        fe  <= rqx[5] ? 7'd0 : {7{s1v}} & pc_n;
-        if (rqx[5]) lwR <= 12'd0;
+        pc  <= i_rst ? 7'd1 : pc_n;
+        fe  <= i_rst ? 7'd0 : {7{s1v}} & pc_n;
+        if (i_rst) lwR <= 12'd0;
         else lwR <= {12{s2v}};
         // oidx_n == c without the incrementer: oidx + 1 == c is oidx == c - 1 (the selects come from rem / rowin / cur_vld flops, one AND-OR level)
-        if (rqx[4]) ws <= 6'd1;
+        if (i_rst) ws <= 6'd1;
         else ws <= os_inc ? {ws[4:0], ws[5]} : os_ld3 ? 6'b001000 : os_ld2 ? 6'b000100 : ws;
 `ifdef CYC_C6D
         utx <= lkA ? lastk - 3'd3 : lkC ? (deep ? 3'd4 : 3'd5) : lastk;        // fires per row - 1 (chunks 3.. / 1.. / 0.. lastk)
@@ -2648,17 +2638,17 @@ module SCE (                // DO NOT modify interface
         seam_q <= i_seam_num;
 `ifdef H365_RDY
 `ifdef SCE_DBG
-        rdy_ref <= i_rst ? 1'b0 : rq_s ? 1'b1 : in_n;
+        rdy_ref <= i_rst ? 1'b0 : in_n;
 `endif
 `else
-        rdy    <= rq_s ? 1'b1 : in_n;
+        rdy    <= i_rst ? 1'b0 : in_n;
 `endif
     end
 `ifdef SCE_DBG
     reg [3:0] st_c; reg [4:0] t_c; reg [7:0] si_c; reg rw_c, cv_c, rb_c; reg [7:0] rem_c; reg [3:0] rt_c; reg chk_on;
     always @(posedge i_clk) begin
-        st_c <= st_n; t_c <= t_n; si_c <= si_n; rw_c <= rw_n; cv_c <= cv_n; rb_c <= rb_n; rem_c <= rem_n; rt_c <= rt_n; chk_on <= !rq_c;
-        if (chk_on && !rq_c && (rdy != (st == S_IN) || st != st_c || t != t_c || si != si_c || rowin != rw_c || cur_vld != cv_c || rbusy != rb_c || rem != rem_c || rt != rt_c))
+        st_c <= st_n; t_c <= t_n; si_c <= si_n; rw_c <= rw_n; cv_c <= cv_n; rb_c <= rb_n; rem_c <= rem_n; rt_c <= rt_n; chk_on <= !i_rst;
+        if (chk_on && !i_rst && (rdy != (st == S_IN) || st != st_c || t != t_c || si != si_c || rowin != rw_c || cur_vld != cv_c || rbusy != rb_c || rem != rem_c || rt != rt_c))
             $display("SHADOW MISMATCH st %0d/%0d t %0d/%0d si %0d/%0d rw %b/%b cv %b/%b rb %b/%b rem %0d/%0d rt %0d/%0d @%0t", st, st_c, t, t_c, si, si_c, rowin, rw_c, cur_vld, cv_c, rbusy, rb_c, rem, rem_c, rt, rt_c, $time);
     end
 `endif
@@ -2688,7 +2678,7 @@ module SCE (                // DO NOT modify interface
         r_lf <= rdv_d && rdk_d == lastk && nR == nC;   r_lrow <= rdr_d;
         r_ro1 <= (st == S_OUT) && rbusy && (rt == nR - 4'd2);   r_ro2 <= r_ro1;
     end
-    always @(posedge i_clk) if (chk_on && !rq_c) begin
+    always @(posedge i_clk) if (chk_on && !i_rst) begin
         cbad = 1'b0;
         if (so != (10'd1 << st) || se_r != (r_dp && t >= a_se) || frd != r_rd || fwr != r_wr || finR != {7{st == S_IN}}) cbad = 1'b1;
         if (r_rd && rdA != r_ra) cbad = 1'b1;
@@ -2735,7 +2725,7 @@ module SCE (                // DO NOT modify interface
             for (kt = 1; kt < 8; kt = kt + 1) ltg[kt] <= ltg[kt - 1];
             if (fd && !(frw == 7'd1 && !wrp) && ltg[utx] !== {1'b0, frw - 7'd1, fk}) $display("LINE HAZARD U row %0d chunk %0d tap %0d has %0d/%0d @%0t", frw, fk, utx, ltg[utx][9:3], ltg[utx][2:0], $time);
         end
-        if (rq_s || pa) begin grow <= 8'hFF; gwd <= 6'd0; end
+        if (i_rst || pa) begin grow <= 8'hFF; gwd <= 6'd0; end
         else if (st == S_OUT) begin
             if (!cur_vld) begin if (rowin) begin grow <= grow + 8'd1; gwd <= 6'd2; end end
             else if (rg4) begin
@@ -2753,7 +2743,7 @@ module SCE (                // DO NOT modify interface
     // ------------------------------------------------------------------ slot constants (see slot control)
     integer tki;
     always @(posedge i_clk) begin
-        if (rq_k) tk <= 8'd0;
+        if (i_rst) tk <= 8'd0;
 `ifdef R_T
         else if (dp && tl2) for (tki = 0; tki < 8; tki = tki + 1)
 `else
@@ -2776,12 +2766,12 @@ module SCE (                // DO NOT modify interface
 `endif
     integer j0, j1, jpair;
     reg  [1:0]     tdd [0:3];               // step of row 4g + e of the group g being pushed: 1 = lft, 2 = rgt
-    reg            rq_t, prep_d, xr;
+    reg            prep_d, xr;
 `ifdef RSK
     always @(posedge i_clk) begin
         if (pa) rs_th1 <= thl[15:8];
     end
-    wire a14_first_d = !thfx && !rq_t && (pa ||
+    wire a14_first_d = !thfx && !i_rst && (pa ||
         (rs_first1 && (prep_d || (rotR[0] ? xr : !(so[S_DRN] && `RDO)))));
     logic q_rs_first1;
     always_ff @(posedge i_clk) q_rs_first1 <= a14_first_d;
@@ -2836,18 +2826,18 @@ module SCE (                // DO NOT modify interface
     generate for (grr = 0; grr < 4; grr = grr + 1) begin : G_TT
         assign ttg[grr] = 3'd0 - (gx[4:2] + {2'd0, (gx[1:0] > grr)});
         assign trq_c[grr] = trp[grr] != ttg[grr];
-        always @(posedge i_clk) trp[grr] <= rq_t ? 3'd0 : trp[grr] + {2'd0, trq[grr]};
-        // next-state: gx_n mirrors the gx writes of the always block (rq_t / pa clear, rotate on rsel[3])
+        always @(posedge i_clk) trp[grr] <= i_rst ? 3'd0 : trp[grr] + {2'd0, trq[grr]};
+        // next-state: gx_n mirrors the gx writes of the always block (i_rst / pa clear, rotate on rsel[3])
         wire [2:0] trp_n = trp[grr] + {2'd0, trq[grr]};
-        wire [4:0] gx_n  = (rq_t || pa) ? 5'd0 : (!prep_d && rotR[0] && rsel[3]) ? gx + 5'd1 : gx;
+        wire [4:0] gx_n  = (i_rst || pa) ? 5'd0 : (!prep_d && rotR[0] && rsel[3]) ? gx + 5'd1 : gx;
         wire [2:0] ttg_n = 3'd0 - (gx_n[4:2] + {2'd0, (gx_n[1:0] > grr)});
         wire       trq_d = (trp_n != ttg_n);
-        wire       trq_z; wire r393_nrt = !rq_t;
+        wire       trq_z; wire r393_nrt = !i_rst;
         AND2X1 u393_trq (.A(trq_d), .B(r393_nrt), .Y(trq_z));
         assign a14_trq_d[grr] = trq_z;
         always @(posedge i_clk) trq[grr] <= trq_z;
 `ifdef R393_CHK
-        always @(posedge i_clk) if (!rq_t && trq[grr] !== trq_c[grr]) $display("R393 TRQ MISMATCH r=%0d t=%0t", grr, $time);
+        always @(posedge i_clk) if (!i_rst && trq[grr] !== trq_c[grr]) $display("R393 TRQ MISMATCH r=%0d t=%0t", grr, $time);
 `endif
     end endgenerate
 `ifdef RSK
@@ -2872,13 +2862,13 @@ module SCE (                // DO NOT modify interface
             reg [55:0] w;
             wire ren;
             if (4*gk+grr==14 || 4*gk+grr==7 || 4*gk+grr==6) begin : early
-                wire psh_d = !rqx[1] && dec && !xin && pins==gk && tg3[1:0]==grr;
+                wire psh_d = !i_rst && dec && !xin && pins==gk && tg3[1:0]==grr;
                 logic q_ren;
                 always_ff @(posedge i_clk) q_ren <= psh_d || a14_trq_d[grr];
                 assign ren = q_ren;
             end else assign ren = psh || trq[grr];
 `ifdef A14_CHECK
-            always @(posedge i_clk) if (!rq_t && ren !== (psh || trq[grr]))
+            always @(posedge i_clk) if (!i_rst && ren !== (psh || trq[grr]))
                 $fatal(1,"ring enable %d %d",gk,grr);
 `endif
             always @(posedge i_clk) if (ren)
@@ -2945,11 +2935,11 @@ module SCE (                // DO NOT modify interface
     reg trdy_d; integer trk;
     always @(posedge i_clk) begin
         trdy_d <= !trq[gx[1:0]];
-        if (!rq_t && (|pps4) && (trp[0] != 3'd0 || trp[1] != 3'd0 || trp[2] != 3'd0 || trp[3] != 3'd0 || (|trq)))
+        if (!i_rst && (|pps4) && (trp[0] != 3'd0 || trp[1] != 3'd0 || trp[2] != 3'd0 || trp[3] != 3'd0 || (|trq)))
             $display("TRING PUSH NOT HOME t=%0t trp=%0d%0d%0d%0d", $time, trp[3], trp[2], trp[1], trp[0]);
-        if (!rq_t && pa && (trp[0] != 3'd0 || (|trq)))
+        if (!i_rst && pa && (trp[0] != 3'd0 || (|trq)))
             $display("TRING PA NOT HOME t=%0t gx=%0d trp0=%0d", $time, gx, trp[0]);
-        if (!rq_t && !pa && !prep_d && rotR[0] && !trdy_d)
+        if (!i_rst && !pa && !prep_d && rotR[0] && !trdy_d)
             $display("TRING TAP NOT READY t=%0t ar=%0d gx=%0d", $time, ar, gx);
     end
 `endif
@@ -2986,8 +2976,8 @@ module SCE (                // DO NOT modify interface
         for (kp = 0; kp < 24; kp = kp + 1) if (lm_eq[kp]) plq_n = plq_n | cw[kp + 1];
     end
     reg  [14:0]    c0s;                     // c0v + cz, registered (both settle long before the final merge)
-    // SCE331: the th write chain below (rq_t / pa / rotate without xr / redo) writes th this cycle; thfx reloads th only where it does not
-    wire           th_w = rq_t || pa || (!prep_d && rotR[0] && !xr) || (!prep_d && !rotR[0] && so[S_DRN] && `RDO);
+    // SCE331: the th write chain below (i_rst / pa / rotate without xr / redo) writes th this cycle; thfx reloads th only where it does not
+    wire           th_w = i_rst || pa || (!prep_d && rotR[0] && !xr) || (!prep_d && !rotR[0] && so[S_DRN] && `RDO);
 
     wire [7:0]  cwr_n [0:25];                 // SCE347: next cwr (shared D net of cwr and the prv FFs)
     genvar      gjn;
@@ -3003,7 +2993,7 @@ module SCE (                // DO NOT modify interface
     // their next p0rd together so p0r's D and enable use a registered select.
     reg         p0rd;
     always @(posedge i_clk) begin
-        if (rq_c) p0rd <= 1'b0;
+        if (i_rst) p0rd <= 1'b0;
         else if (bt_done)
             p0rd <= rdv_p2 && lkL &&
                     ((!cw6 && rdk_p2 == 3'd3) || (cw6 && rdk_p2 == 3'd1));
@@ -3021,7 +3011,7 @@ module SCE (                // DO NOT modify interface
 `endif
     always @(posedge i_clk) begin
         old_push <= push;
-        if (rqx[5] || pa) late_v <= 1'b0;
+        if (i_rst || pa) late_v <= 1'b0;
         else if (pop_arg) late_v <= push && s3row == 7'd127;
         if (a14_push) late_k <= s3k;
         // Pair comparisons and dirq refer to the same ML word. Keep
@@ -3058,8 +3048,8 @@ module SCE (                // DO NOT modify interface
         yv <= yvn;
 `endif
         yi <= yin; yd <= ydn;
-        // bvp / gm reset: gm must be 0 when rq_c releases bm (the first argmin follows S_TAIL, not S_PRE)
-        bvp <= rqx[5] ? 4'd0 : {bvp[2:0], late_v && pop_arg}; bkp[0] <= late_k; for (j0 = 1; j0 < 4; j0 = j0 + 1) bkp[j0] <= bkp[j0 - 1];
+        // bvp / gm reset: gm must be 0 when i_rst releases bm (the first argmin follows S_TAIL, not S_PRE)
+        bvp <= i_rst ? 4'd0 : {bvp[2:0], late_v && pop_arg}; bkp[0] <= late_k; for (j0 = 1; j0 < 4; j0 = j0 + 1) bkp[j0] <= bkp[j0 - 1];
 `ifndef R370_XR_A
         ycv <= yv;
 `endif
@@ -3071,7 +3061,7 @@ module SCE (                // DO NOT modify interface
             else yci <= yi+{3'd0,rs_off};
         end
 `endif
-        gm <= !rqx[5] && bvp[3];
+        gm <= !i_rst && bvp[3];
 `ifdef RSK
         // No pointer write is needed after row 127. Use the same flops
         // then for logical bottom directions entering the argmin tree.
@@ -3090,9 +3080,9 @@ module SCE (                // DO NOT modify interface
         if (fv) lpv <= cw[24];
         if (fv && c0f) p1r <= sq[1];
 `ifdef SCE353_TRING
-        for (k1 = 0; k1 < NL; k1 = k1 + 1) pps4[4*k1 +: 4] <= {4{!rqx[1] && dec && !xin && pins == k1}} & (4'd1 << tg3[1:0]);   // SCE353: = tupR, plane pins, ring tg3 % 4
+        for (k1 = 0; k1 < NL; k1 = k1 + 1) pps4[4*k1 +: 4] <= {4{!i_rst && dec && !xin && pins == k1}} & (4'd1 << tg3[1:0]);   // SCE353: = tupR, plane pins, ring tg3 % 4
 `else
-        pps <= rqx[1] ? {NL{1'b0}} : ({NL{dec && !xin}} & ({{(NL-1){1'b0}}, 1'b1} << pins));   // = tupR, for plane pins only
+        pps <= i_rst ? {NL{1'b0}} : ({NL{dec && !xin}} & ({{(NL-1){1'b0}}, 1'b1} << pins));   // = tupR, for plane pins only
 `endif
         for (k1 = 0; k1 < NL; k1 = k1 + 1) pact[k1] <= (k1 < pend);
         // seam trajectories: the push of row r (cycle after its dec) stores col(r) - col(r + 1) as a trit; row 127 stores 0.
@@ -3105,27 +3095,26 @@ module SCE (                // DO NOT modify interface
             if (te3 != 2'd0) tsv1 <= stp1;
         end
         // tanc[k] is read (masked by k < pend) before seam k writes it: cleared at reset
-        if (rq_s) for (k1 = 0; k1 < NL; k1 = k1 + 1) tanc[k1] <= 8'd0;
+        if (i_rst) for (k1 = 0; k1 < NL; k1 = k1 + 1) tanc[k1] <= 8'd0;
         else if (pa) for (k1 = 0; k1 < NL; k1 = k1 + 1) if (pins == k1) tanc[k1] <= bcol;   // bcol = row 0 of the new seam
-        rq_t <= i_rst;
-        pa     <= !rq_t && (bt_done || rdg);
-        prep_d <= !rq_t && pa;
+        pa     <= !i_rst && (bt_done || rdg);
+        prep_d <= !i_rst && pa;
         xr     <= prep_d && dpL && !wrp;
         `ifdef LSK_C6
 `ifdef CYC_C6D
-        thfx   <= !rq_t && !pa && !prep_d && rotR[0] && !xr && (lkA || (lkC && deep)) && ar == 7'd1 && !wrp;
+        thfx   <= !i_rst && !pa && !prep_d && rotR[0] && !xr && (lkA || (lkC && deep)) && ar == 7'd1 && !wrp;
 `else
 `ifdef RSK
-        thfx   <= !rq_t && !pa && !prep_d && rotR[0] && !xr && (lkA || rs) && ar == 7'd1 && !wrp;
+        thfx   <= !i_rst && !pa && !prep_d && rotR[0] && !xr && (lkA || rs) && ar == 7'd1 && !wrp;
 `else
-        thfx   <= !rq_t && !pa && !prep_d && rotR[0] && !xr && lkA && ar == 7'd1 && !wrp;
+        thfx   <= !i_rst && !pa && !prep_d && rotR[0] && !xr && lkA && ar == 7'd1 && !wrp;
 `endif
 `endif
 `else
-        thfx   <= !rq_t && !pa && !prep_d && rotR[0] && !xr && lk && ar == 7'd1 && !wrp;
+        thfx   <= !i_rst && !pa && !prep_d && rotR[0] && !xr && lk && ar == 7'd1 && !wrp;
 `endif   // s0n: the replayed slot-0 rotate (rotR at pa + 2)
 `ifdef RSK
-        if (rs4) thfx <= !rq_t && !pa && !prep_d && rotR[0] && !xr && ar==1;
+        if (rs4) thfx <= !i_rst && !pa && !prep_d && rotR[0] && !xr && ar==1;
 `endif
         // decoded steps for the next tc update: in S_PREP those of row 0's entry being pushed (tdd[0]), else those of T[1]
         // (stable for >= 7 cycles before a rotate, and row 1's entry from the first S_PRE cycle on)
@@ -3139,10 +3128,10 @@ module SCE (                // DO NOT modify interface
         for (k1 = 2; k1 <= NL - 2; k1 = k1 + 1) hs[k1] <= tins(hs[k1 - 1], tc[k1], k1);
         // tc: next row's columns. S_PREP: row 0, then + step(T[0]) = row 1 (first S_PRE cycle, before any rotate); rotate: + step(T[1]); rows 128 / 129 wrap to rows 0 / 1
 `ifdef SCE353_TRING
-        if (rq_t) begin
+        if (i_rst) begin
             gx <= 5'd0;
 `else
-        if (rq_t) begin
+        if (i_rst) begin
             gsel <= 32'd1;
 `endif
 `ifdef RSK
@@ -3193,16 +3182,16 @@ module SCE (                // DO NOT modify interface
     end
     // Mirror the rotation, correction and prepare flags one cycle early.
     // Lane 1 uses rs_th1 on pa and only updates its holding FF on other writes.
-    wire a14_pa_d = !rq_t && (bt_done || rdg);
-    wire a14_prep_d = !rq_t && pa;
-    wire a14_rot_d = !rqx[2] && rot_pre[0];
+    wire a14_pa_d = !i_rst && (bt_done || rdg);
+    wire a14_prep_d = !i_rst && pa;
+    wire a14_rot_d = !i_rst && rot_pre[0];
     wire a14_xr_d = prep_d && dpL && !wrp;
-    wire a14_fix_d = !rq_t && !pa && !prep_d && rotR[0] && !xr && ar==1 &&
+    wire a14_fix_d = !i_rst && !pa && !prep_d && rotR[0] && !xr && ar==1 &&
                      (rs4 || ((lkA || rs) && !wrp));
-    wire a14_drn_d = !rqx[0] && (so[S_ARG] || (so[S_DRN] && dn!=DN));
+    wire a14_drn_d = !i_rst && (so[S_ARG] || (so[S_DRN] && dn!=DN));
     wire a14_replay;
     wire a14_restore_d = !a14_pa_d && !a14_prep_d && !a14_rot_d && a14_drn_d && a14_replay;
-    wire a14_common_d = i_rst || a14_fix_d ||
+    wire a14_common_d = a14_fix_d ||
                          (!a14_pa_d && !a14_prep_d && a14_rot_d && !a14_xr_d) || a14_restore_d;
     wire a14_th0, a14_th1;
     logic q_a14_th0;
@@ -3214,17 +3203,17 @@ module SCE (                // DO NOT modify interface
     genvar at;
     generate for (at=0; at<NL; at=at+1) begin : G_A14_TH
         wire en = (at==1) ? a14_th1 : a14_th0;
-        always @(posedge i_clk) if (en) begin
+        always @(posedge i_clk) if (i_rst) th_hold[at] <= 8'd255;
+        else if (en) begin
             if (thfx) th_hold[at] <= thn[8*at +: 8];
-            else if (rq_t) th_hold[at] <= 8'd255;
             else if (pa) th_hold[at] <= thl[8*at +: 8];
             else if (rotR[0]) th_hold[at] <= thn[8*at +: 8];
             else th_hold[at] <= thS[at];
         end
 `ifdef A14_CHECK
-        wire orig = thfx || rq_t || (pa ? at!=1 :
+        wire orig = thfx || i_rst || (pa ? at!=1 :
                     !prep_d && (rotR[0] ? !xr : so[S_DRN] && `RDO));
-        always @(posedge i_clk) if (!rq_t && en !== orig)
+        always @(posedge i_clk) if (!i_rst && en !== orig)
             $fatal(1,"threshold enable %d",at);
 `endif
     end endgenerate
@@ -3255,7 +3244,7 @@ module SCE (                // DO NOT modify interface
         r370_bh <= r370_bhf(bq, r370_ljqn);
         if (st == S_DRN && !`RDO && !(pfe && (dn == 4'd7 || dn == 4'd8))) r370_bh <= r370_bhf(bqF, r370_ljqn);
         if (st == S_BT && dec) r370_bh <= xL ? r370_bhf(bqm1, r370_ljqn) : xR ? r370_bhf(bqp1, r370_ljqn) : r370_bhf(bq, r370_ljqn);
-        if (rq_s) r370_bh <= r370_bhf(5'd0, r370_ljqn);
+        if (i_rst) r370_bh <= r370_bhf(5'd0, r370_ljqn);
     end
 `ifdef SCE_DBG
     always @(posedge i_clk) if (^{bq, ljq} !== 1'bx && r370_bh !== r370_bhf(bq, ljq)) $display("R370 MISMATCH bhq %b bq %0d ljq %0d @%0t", r370_bh, bq, ljq, $time);
@@ -3291,16 +3280,16 @@ module SCE (                // DO NOT modify interface
     reg rs_ready, rs_slot;
     always @(posedge i_clk) rs_slot <= (p==11 || p==19);
     always @(posedge i_clk)
-        rs_ready <= !rq_c && (rs_seed || rs) && !rs_bad &&
+        rs_ready <= !i_rst && (rs_seed || rs) && !rs_bad &&
                     !pp_wrn && !pn1 && !rs_miss[1];
     wire rs_take = rs_ready && !rs_hi && !rs_zero;
     // rdg also asserts pa but clears both skip flags.
     wire a14_ths;
     logic q_a14_ths;
-    always_ff @(posedge i_clk) q_a14_ths <= !rq_t && !rq_c && bt_done && (lkN || rs_take);
+    always_ff @(posedge i_clk) q_a14_ths <= !i_rst && bt_done && (lkN || rs_take);
     assign a14_ths = q_a14_ths;
 `ifdef A14_CHECK
-    always @(posedge i_clk) if (!rq_c && a14_ths !== (pa && (lk || rs)))
+    always @(posedge i_clk) if (!i_rst && a14_ths !== (pa && (lk || rs)))
         $fatal(1,"threshold backup enable");
 `endif
 `ifdef RSK
@@ -3312,7 +3301,7 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) rs_bypass <= rs_min_load;
     wire a14_sbe;
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (!rq_c && rs_seed && gm && yck>3 &&
+    always @(posedge i_clk) if (!i_rst && rs_seed && gm && yck>3 &&
         rs_min_load !== (ycv<sbm)) $fatal(1,"suffix min mismatch k=%d",yck);
 `endif
 `endif
@@ -3325,8 +3314,8 @@ module SCE (                // DO NOT modify interface
                                                  rs_left<{5'd0,ckR[29:20]});
     always @(posedge i_clk) begin
         if (rs && rdv_d && rdk_d==3) rs_plast <= w_img==176 ? iqr[63:56] : iqr[191:184];
-        rs_test <= !rq_c && rs && s1v && s1k==2;
-        if (rq_c) begin
+        rs_test <= !i_rst && rs && s1v && s1k==2;
+        if (i_rst) begin
             rs_have<=0; rs_bad<=0; rs_hi<=0; rs_zero<=0;
         end else begin
             if (rs_cap) rs_have <= 1; else if (rs_grant) rs_have <= 0;
@@ -3394,7 +3383,7 @@ module SCE (                // DO NOT modify interface
 `endif
 `endif
     // When the next state is DRN, rdoT cannot set and rdg is low.
-    assign a14_replay = !rq_c && (`RDO || rs_fail ||
+    assign a14_replay = !i_rst && (`RDO || rs_fail ||
         (dmC && (ckR[16] ? r370_r95ne : r370_r95lt)));
     wire a14_ckrow = (og_k3 && (ckpe || (wrp && ckv))) || c6cap || rs_cap;
     always @(posedge i_clk) if (a14_ckrow) ckrw <= s3row;
@@ -3420,15 +3409,15 @@ module SCE (                // DO NOT modify interface
 `else
         if (pa && lk) for (k9 = 0; k9 < NL; k9 = k9 + 1) thS[k9] <= th[k9];
 `endif
-        if (a14_sbe) begin
-            if (rq_c) begin sbi <= 0; sbk <= 0; sbc <= 0; sbd <= 0; end
-            else if (rs_min_load || upd) begin
+        if (i_rst) begin sbi <= 0; sbk <= 0; sbc <= 0; sbd <= 0; end
+        else if (a14_sbe) begin
+            if (rs_min_load || upd) begin
                 sbi <= yci; sbk <= yck; sbc <= ycc; sbd <= ycd;
             end else begin
                 sbi <= im; sbk <= km; sbc <= cmn; sbd <= dm;
             end
         end
-        if (rq_c) begin
+        if (i_rst) begin
 `ifdef LSK_WRP
             hw <= 1'b0; hwD <= 1'b0; dmW <= 1'b0;
 `endif
@@ -3601,7 +3590,7 @@ module SCE (                // DO NOT modify interface
 `ifdef LSK_C6
 `ifdef CYC_C6D
     always @(posedge i_clk) begin
-        if (rq_c) deep <= 1'b0;
+        if (i_rst) deep <= 1'b0;
         else if (bt_done && cs6) deep <= !bqlo6;
         if (so[S_DRN]) low71 <= 1'b0;
         else if (so[S_BT] && bq < 5'd13) low71 <= 1'b1;
@@ -3636,7 +3625,7 @@ module SCE (                // DO NOT modify interface
         if (i_rst) c6r <= 7'd0; else if (bt_done) c6r <= 7'd1; else if (c6rd) c6r <= c6r + 7'd1;
     end
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (!rq_c) begin
+    always @(posedge i_clk) if (!i_rst) begin
         if (c6rd && pwr) $display("C6 PTR CONFLICT @%0t", $time);
         if (c6rd && hv6) $display("C6 RD WHILE HV @%0t", $time);
         if (c6cap && hv6 && !c6w) $display("C6 CK LOST row %0d @%0t", ckrw, $time);
@@ -3687,9 +3676,9 @@ module SCE (                // DO NOT modify interface
     reg [8*NL-1:0] thref; integer tq0;
     always @* begin thref = {8*NL{1'b1}}; for (tq0 = 0; tq0 < NL; tq0 = tq0 + 1) thref = tins(thref, tc[tq0], tq0); end
 `ifdef CYC_C6D
-    always @(posedge i_clk) if (!rq_t && rotR[0] && !pa && !prep_d && !xr && !((lkA || (lkC && deep)) && ar == 7'd1 && !wrp) && thn != thref) $display("TH HAZARD ar %0d @%0t", ar, $time);   // SCE331: lk && ar 1 is reloaded by thfx
+    always @(posedge i_clk) if (!i_rst && rotR[0] && !pa && !prep_d && !xr && !((lkA || (lkC && deep)) && ar == 7'd1 && !wrp) && thn != thref) $display("TH HAZARD ar %0d @%0t", ar, $time);   // SCE331: lk && ar 1 is reloaded by thfx
 `else
-    always @(posedge i_clk) if (!rq_t && rotR[0] && !pa && !prep_d && !xr && !(`DMK(3'd3) && ar == 7'd1 && !wrp) && thn != thref) $display("TH HAZARD ar %0d @%0t", ar, $time);   // SCE331: lk && ar 1 is reloaded by thfx
+    always @(posedge i_clk) if (!i_rst && rotR[0] && !pa && !prep_d && !xr && !(`DMK(3'd3) && ar == 7'd1 && !wrp) && thn != thref) $display("TH HAZARD ar %0d @%0t", ar, $time);   // SCE331: lk && ar 1 is reloaded by thfx
 `endif
     reg [8*NL-1:0] thref_d;  always @(posedge i_clk) thref_d <= thref;   // thfx reloads what th should have taken at the rotate (tc has stepped since)
     always @(posedge i_clk) if (thfx && thn != thref_d) $display("TH HAZARD thfx still unsettled @%0t", $time);
@@ -3779,7 +3768,7 @@ module SCE (                // DO NOT modify interface
     end
     integer nbot;
     always @(posedge i_clk) begin
-        if (rq_c || bt_done || rdg) nbot = 0;   // (row 127 streams in during S_IN in the input pass)
+        if (i_rst || bt_done || rdg) nbot = 0;   // (row 127 streams in during S_IN in the input pass)
         if (gm) nbot = nbot + 1;
         if (st == S_DRN && dn == DN && !lk && nbot != nC) $display("M HAZARD argmin count %0d @%0t", nbot, $time);
     end
@@ -3805,7 +3794,7 @@ module SCE (                // DO NOT modify interface
             end
     end
     integer wi;
-    always @(posedge i_clk) if (!rq_c) begin
+    always @(posedge i_clk) if (!i_rst) begin
         if (bt && s3v) $display("PW WRITE IN BT @%0t", $time);
         if (q_push && !q_pop && orv && orv2) $display("PW OVF DROP row %0d @%0t", s3row, $time);
         if (bt && (orv || orv2)) $display("PW OVF UNDRAINED @%0t", $time);
@@ -3816,21 +3805,21 @@ module SCE (                // DO NOT modify interface
 
     // SCE347 fl3: drain mode from the last fire of row 127 (S_IN or a DP pass) until pa
 `ifdef RSK
-    always @(posedge i_clk) if (rq_c || pa) tail <= 1'b0; else if (fv && frw == 7'd127 && fk == lastk_e) tail <= 1'b1;
+    always @(posedge i_clk) if (i_rst || pa) tail <= 1'b0; else if (fv && frw == 7'd127 && fk == lastk_e) tail <= 1'b1;
     // Mirror the original reset priorities. A completed backtrace installs
     // the next pass mode, a replay clears both skips, and pa ends drain.
     wire adv_tail_d = !pa && (tail || (fv && frw==7'd127 && fk==lastk_e));
     wire adv_skip_d = bt_done ? (lkN || rs_take) : (!rdg && (lk || rs));
-    wire adv_d = (!rqx[4] && fire_n) || (!rq_c && (adv_skip_d || adv_tail_d));
+    wire adv_d = (!i_rst && fire_n) || (!i_rst && (adv_skip_d || adv_tail_d));
     DFFHQX4 u_adv_u365_fq (.CK(i_clk), .D(adv_d), .Q(adv));
 `else
-    always @(posedge i_clk) if (rq_c || pa) tail <= 1'b0; else if (fv && frw == 7'd127 && fk == lastk) tail <= 1'b1;
+    always @(posedge i_clk) if (i_rst || pa) tail <= 1'b0; else if (fv && frw == 7'd127 && fk == lastk) tail <= 1'b1;
 `endif
 
     // Issue tags advance with their payload or repeat on a stall.
     // A change of pass (bt_done or rdg) has no valid s3 payload.
-    wire og_step_n = (!rqx[4] && fire_n) || (!rq_c && (lk || rs || adv_tail_d));
-    wire og_valid_n = !rq_c && (adv ? s2v : s3v);
+    wire og_step_n = (!i_rst && fire_n) || (!i_rst && (lk || rs || adv_tail_d));
+    wire og_valid_n = !i_rst && (adv ? s2v : s3v);
     wire [2:0] og_k_n = adv ? s2k : s3k;
     wire [6:0] og_row_n = adv ? s2row : s3row;
     wire og_last_n = adv ? s2k==lastk : s3l;
@@ -3841,8 +3830,8 @@ module SCE (                // DO NOT modify interface
                         (og_valid_n && c6pe && og_k_n==1) ||
                         (og_push_n && rs_seed && og_last_n && og_row_n!=0);
     wire og_out_n = (st_n==S_OUT) && (rw_n || (cv_n && r370_rg4d));
-    wire og_or_n = i_rst || og_out_n || (st_n!=S_OUT && og_capture_n);
-    wire og_oc_n = i_rst || og_out_n || (st_n!=S_OUT && wfl_q && wfd_q);
+    wire og_or_n = og_out_n || (st_n!=S_OUT && og_capture_n);
+    wire og_oc_n = og_out_n || (st_n!=S_OUT && wfl_q && wfd_q);
     logic q_og_oc;
     always_ff @(posedge i_clk) q_og_oc <= og_oc_n;
     assign og_oc = q_og_oc;
@@ -3863,30 +3852,30 @@ module SCE (                // DO NOT modify interface
     assign og_restore = q_og_restore;
     assign og_seed3 = og_k3 && rs_seed;
     logic q_og_lo;
-    always_ff @(posedge i_clk) q_og_lo <= og_ptr_n || (!rq_c && dmC);
+    always_ff @(posedge i_clk) q_og_lo <= og_ptr_n || (!i_rst && dmC);
     assign og_lo = q_og_lo;
     logic q_og_hi;
     always_ff @(posedge i_clk) q_og_hi <= og_ptr_n || (og_push_n && rs && og_k_n==1);
     assign og_hi = q_og_hi;
 `ifdef A14_CHECK
-    always @(posedge i_clk) if (!rq_c && {og_lo,og_hi} !== {dmM || pwr,og_restore || pwr})
+    always @(posedge i_clk) if (!i_rst && {og_lo,og_hi} !== {dmM || pwr,og_restore || pwr})
         $fatal(1,"oacc select");
 `endif
     logic q_og_read3;
-    always_ff @(posedge i_clk) q_og_read3 <= !rq_c && rdv_p2 && rdk_p2==3;
+    always_ff @(posedge i_clk) q_og_read3 <= !i_rst && rdv_p2 && rdk_p2==3;
     assign og_read3 = q_og_read3;
     logic q_og_read7;
-    always_ff @(posedge i_clk) q_og_read7 <= !rq_c && rdv_p2 && rdk_p2==7;
+    always_ff @(posedge i_clk) q_og_read7 <= !i_rst && rdv_p2 && rdk_p2==7;
     assign og_read7 = q_og_read7;
-    wire og_s12_n = !rq_c && (adv ? qav && qak==2 : s1v && s1k==2);
+    wire og_s12_n = !i_rst && (adv ? qav && qak==2 : s1v && s1k==2);
     logic q_og_s12;
     always_ff @(posedge i_clk) q_og_s12 <= og_s12_n;
     assign og_s12 = q_og_s12;
     logic q_og_nr_en;
-    always_ff @(posedge i_clk) q_og_nr_en <= (!rq_c && dmA) || (rs_seed && og_k3_n) || (rs && og_s12_n);
+    always_ff @(posedge i_clk) q_og_nr_en <= (!i_rst && dmA) || (rs_seed && og_k3_n) || (rs && og_s12_n);
     assign og_nr_en = q_og_nr_en;
     logic q_og_ck_en;
-    always_ff @(posedge i_clk) q_og_ck_en <= c6q2 || (!rq_c && rdv_p2 && (rdk_p2==7 || (rs && rdk_p2==3)));
+    always_ff @(posedge i_clk) q_og_ck_en <= c6q2 || (!i_rst && rdv_p2 && (rdk_p2==7 || (rs && rdk_p2==3)));
     assign og_ck_en = q_og_ck_en;
     wire og_prev_en = (rs && q0v && q0k==2) || pa || dmM;
     wire [14:0] og_prev_d = (rs && q0v && q0k==2) ? {5'd0,ckR[29:20]} :
@@ -3894,17 +3883,17 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) if (og_prev_en) mprev <= og_prev_d;
     integer og_x;
     integer og_y;
-    always @(posedge i_clk) if (og_oc) begin
-        if (rq_s) {oC[3],oC[2],oC[1],oC[0]} <= 32'd0;
-        else if (st!=S_OUT) {oC[3],oC[2],oC[1],oC[0]} <= {cw[4],cw[3],cw[2],cw[1]};
+    always @(posedge i_clk) if (i_rst) {oC[3],oC[2],oC[1],oC[0]} <= 32'd0;
+    else if (og_oc) begin
+        if (st!=S_OUT) {oC[3],oC[2],oC[1],oC[0]} <= {cw[4],cw[3],cw[2],cw[1]};
         else for (og_y=0; og_y<4; og_y=og_y+1)
             if (cur_vld && rg4) oC[og_y] <= oR[og_y];
             else if (cur_vld && rem[1:0]==0) oC[og_y] <= cwr[5+og_y];
             else oC[og_y] <= cwr[1+og_y];
     end
-    always @(posedge i_clk) if (og_or) begin
-        if (rq_s) {oR[3],oR[2],oR[1],oR[0]} <= 32'd0;
-        else begin
+    always @(posedge i_clk) if (i_rst) {oR[3],oR[2],oR[1],oR[0]} <= 32'd0;
+    else if (og_or) begin
+        begin
             if (st!=S_OUT) begin
                 if (rs_cap) {oR[3],oR[2],oR[1],oR[0]} <=
                     {nR95[11:0],oaccm[31:27],oaccm[23:19],oaccm[15:11],oaccm[7:3]};
@@ -3918,7 +3907,7 @@ module SCE (                // DO NOT modify interface
 `ifdef A14_CHECK
     wire og_orig_or = st==S_OUT ? rowin || (cur_vld && rg4) :
         (push && s3k==3 && (ckpe || (wrp && ckv))) || c6cap || rs_cap;
-    always @(posedge i_clk) if (!rq_c && !rq_s) begin
+    always @(posedge i_clk) if (!i_rst) begin
         if (og_oc !== (st==S_OUT ? rowin || (cur_vld && rg4) : dfr1))
             $fatal(1,"a14 output C mismatch %t",$time);
         if ({og_or,og_line,og_pwr,og_k3,og_restore,og_read3,og_read7,og_s12} !==
@@ -3935,7 +3924,7 @@ module SCE (                // DO NOT modify interface
 
     // A held tag cannot retire until push. On a pass change the
     // s3 pipeline and the retiring queue have already drained.
-    wire a14_retire_d = !rqx[5] && !pa && push && s3row==7'd127 && s3k==lastk_e;
+    wire a14_retire_d = !i_rst && !pa && push && s3row==7'd127 && s3k==lastk_e;
     logic q_a14_push;
     always_ff @(posedge i_clk) q_a14_push <= og_push_n;
     assign a14_push = q_a14_push;
@@ -3943,7 +3932,7 @@ module SCE (                // DO NOT modify interface
     always_ff @(posedge i_clk) q_a14_pop <= og_push_n || a14_retire_d;
     assign a14_pop = q_a14_pop;
 `ifdef A14_CHECK
-    always @(posedge i_clk) if (!rq_c && !rqx[5]) begin
+    always @(posedge i_clk) if (!i_rst) begin
         if ({a14_push,a14_pop} !== {push,pop_arg}) $fatal(1,"push/pop mismatch at %t",$time);
         if ((rdg || bt_done) && (og_valid_n || late_v || push)) $fatal(1,"undrained at %t",$time);
     end
@@ -4175,7 +4164,7 @@ module SCE (                // DO NOT modify interface
         dfr1 <= wfl_q && wfd_q;   dfr2 <= dfr1;                                         // fire cycle / cwr holds the chunk
         if (wfl_q && wfd_q) hrow <= rdr_d;
         // hb shares oC during the DP phase.    // fire cycle: a skip pass (5 reads / row) may pair it in the very next cycle
-        hv  <= (rq_s || pa) ? 1'b0 : dfr1 ? 1'b1 : prq ? 1'b0 : hv;
+        hv  <= (i_rst || pa) ? 1'b0 : dfr1 ? 1'b1 : prq ? 1'b0 : hv;
         prw <= prq;   rlw_r <= rlw;
         rm7 <= (rdk_p1 == 3'd7) && f7;   rm7d <= rm7;
     end
@@ -4205,21 +4194,21 @@ module SCE (                // DO NOT modify interface
 `endif
     // ------------------------------------------------------------------ SCE365 hand-instantiated output block
 `ifdef H365_OD
-    // h_os == so[S_OUT] (D identical to so[S_OUT]'s D: rqx[0] ? 0 : st_n == S_OUT), h_r4 == rg4: own copies per 8 od bits
+    // h_os == so[S_OUT] (D identical to so[S_OUT]'s D: i_rst ? 0 : st_n == S_OUT), h_r4 == rg4: own copies per 8 od bits
     // (dont_touch: no register merging), so the od select starts at a flop with fanout 8 instead of st's 4-bit decode.
     // hold = !(st == S_OUT && cur_vld && (rg4 || rowin)); od' = hold ? od : rg4 ? ow : mixw; stored inverted (h_qn = ~od).
-    wire        h_osd = !rqx[0] && (st_n == S_OUT);
+    wire        h_osd = !i_rst && (st_n == S_OUT);
 `ifdef R370_RG4
     wire        h_r4d = r370_rg4d;   // SCE371 RG4
 `else
-    wire        h_r4d = !rq_c && (rem_n >= 8'd4);
+    wire        h_r4d = !i_rst && (rem_n >= 8'd4);
 `endif
 `ifdef R393_OH
     reg  [1:0] soh;
     reg  [3:0] ohd;
     always @* begin
         soh = oh;
-        if (rq_s) soh = 2'd0;
+        if (i_rst) soh = 2'd0;
         else if (st == S_OUT) begin
             if (!cur_vld) begin if (rowin) soh = 2'd0; end
             else if (rg4) soh = oh;
@@ -4233,7 +4222,7 @@ module SCE (                // DO NOT modify interface
         DFFHQX4 u393_ob (.Q(ohqb[go]), .D(ohd[go]), .CK(i_clk));
     end endgenerate
 `ifdef SCE_DBG
-    always @(negedge i_clk) if (!rq_c && ^oh !== 1'bx && (ohqa !== (4'b0001 << oh) || ohqb !== (4'b0001 << oh))) $display("R393 OH MISMATCH %b %b %0d @%0t", ohqa, ohqb, oh, $time);
+    always @(negedge i_clk) if (!i_rst && ^oh !== 1'bx && (ohqa !== (4'b0001 << oh) || ohqb !== (4'b0001 << oh))) $display("R393 OH MISMATCH %b %b %0d @%0t", ohqa, ohqb, oh, $time);
 `endif
 `endif
     wire [3:0]  h_os, h_r4, h_ro, h_hd;
@@ -4245,7 +4234,7 @@ module SCE (                // DO NOT modify interface
 `ifdef R370_IQP
         // rw_n mirrors all rowin writes. This local copy avoids the central DFFTRX4 launch.
         wire row_ready;
-        DFFHQX2 u_row_u365_os (.Q(row_ready), .D(!rq_c && rw_n), .CK(i_clk));
+        DFFHQX2 u_row_u365_os (.Q(row_ready), .D(!i_rst && rw_n), .CK(i_clk));
         OR2X2   u365_ro (.Y(h_ro[gh]), .A(h_r4[gh]), .B(row_ready));
 `else
         OR2X2   u365_ro (.Y(h_ro[gh]), .A(h_r4[gh]), .B(rowin));
@@ -4264,31 +4253,29 @@ module SCE (                // DO NOT modify interface
         CLKINVX20 u365_po (.Y(o_out_data[gh]), .A(h_qn[gh]));
     end endgenerate
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (!rq_c && (h_os != {4{so[S_OUT]}} || h_r4 != {4{rg4}}))
+    always @(posedge i_clk) if (!i_rst && (h_os != {4{so[S_OUT]}} || h_r4 != {4{rg4}}))
         $display("H365 MISMATCH sel os %b/%b r4 %b/%b @%0t", h_os, so[S_OUT], h_r4, rg4, $time);
-    always @(negedge i_clk) if (!rq_c && ^od !== 1'bx && o_out_data !== od)
+    always @(negedge i_clk) if (!i_rst && ^od !== 1'bx && o_out_data !== od)
         $display("H365 MISMATCH od %h/%h @%0t", o_out_data, od, $time);
 `endif
 `endif
 `ifdef H365_RDY
-    // v23.2 (TA A105): o_in_ready must be low from the first i_clk rise with i_rst high, so the
-    // registered ready takes i_rst directly (rq_s is one cycle late): next ready = !i_rst && (rq_s || in_n).
-    // h_rd = !((rq_s | in_n) & !i_rst) in one OAI21 stage (no extra level on the rq_s/in_n -> u365_rdq path)
+    // TA A105: o_in_ready is low from the first i_clk rise with i_rst high; next ready = !i_rst && in_n.
     wire h_rd, h_rq, h_rstn;
     INVX2     u365_rdn (.Y(h_rstn), .A(i_rst));
-    OAI21X4   u365_rdd (.Y(h_rd), .A0(rq_s), .A1(in_n), .B0(h_rstn));
+    NAND2X4   u365_rdd (.Y(h_rd), .A(in_n), .B(h_rstn));
     DFFHQX4   u365_rdq (.Q(h_rq), .D(h_rd), .CK(i_clk));
     CLKINVX20 u365_rdo (.Y(o_in_ready), .A(h_rq));
     assign rdy = !h_rq;
 `ifdef SCE_DBG
-    always @(negedge i_clk) if (rdy_ref !== o_in_ready && !rq_c) $display("H365 MISMATCH rdy %b/%b @%0t", o_in_ready, rdy_ref, $time);
+    always @(negedge i_clk) if (rdy_ref !== o_in_ready && !i_rst) $display("H365 MISMATCH rdy %b/%b @%0t", o_in_ready, rdy_ref, $time);
 `endif
 `endif
     // ------------------------------------------------------------------ SCE365 S3 hand-instantiated flops
 `ifdef S3_TR
-    // st / orow: D = the shadow next state (st_n / orow_n mirror every control-block write; SCE_DBG checks st_n) with rq_c folded in
-    wire [3:0]  s3_std = rq_c ? S_IN : st_n;
-    wire [7:0]  s3_ord = rq_c ? 8'd0 : orow_n;
+    // st / orow: D = the shadow next state (st_n / orow_n mirror every control-block write; SCE_DBG checks st_n) with i_rst folded in
+    wire [3:0]  s3_std = i_rst ? S_IN : st_n;
+    wire [7:0]  s3_ord = i_rst ? 8'd0 : orow_n;
     genvar gs3;
     generate for (gs3 = 0; gs3 < 4; gs3 = gs3 + 1) begin : G3ST
         DFFHQX4 u3_st (.Q(st[gs3]), .D(s3_std[gs3]), .CK(i_clk));
@@ -4297,7 +4284,7 @@ module SCE (                // DO NOT modify interface
         DFFHQX2 u3_or (.Q(orow[gs3]), .D(s3_ord[gs3]), .CK(i_clk));
     end endgenerate
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (chk_on && !rq_c && (st !== st_o || orow !== orow_o))
+    always @(posedge i_clk) if (chk_on && !i_rst && (st !== st_o || orow !== orow_o))
         $display("S3 MISMATCH st %0d/%0d orow %0d/%0d @%0t", st, st_o, orow, orow_o, $time);
 `endif
 `endif
@@ -4308,11 +4295,11 @@ module SCE (                // DO NOT modify interface
 `define S3TN
 `endif
 `ifdef S3TN
-    // next tc lanes (the tc writes of the T block, rq_t folded in)
+    // next tc lanes (the tc writes of the T block, i_rst folded in)
     reg  [7:0] s3_tn [0:NL-1];   integer s3tk;
     always @* for (s3tk = 0; s3tk < NL; s3tk = s3tk + 1) begin
         s3_tn[s3tk] = tc[s3tk];
-        if (rq_t) s3_tn[s3tk] = 8'd255;
+        if (i_rst) s3_tn[s3tk] = 8'd255;
         else if (pa) s3_tn[s3tk] = (s3tk >= pend) ? 8'd255 : (pins == s3tk) ? bcol : tanc[s3tk];
         else if (prep_d) begin if (s3tk < pend) s3_tn[s3tk] = tstep(tc[s3tk], tsd[s3tk]); end
         else if (rotR[0]) begin if (s3tk < pend) s3_tn[s3tk] = a126 ? tanc[s3tk] : tstep(a127 ? tanc[s3tk] : tc[s3tk], tsd[s3tk]); end
@@ -4329,7 +4316,7 @@ module SCE (                // DO NOT modify interface
     end endgenerate
 `ifdef SCE_DBG
     integer s3tj;
-    always @(posedge i_clk) if (chk_on && !rq_c) for (s3tj = 0; s3tj < NL; s3tj = s3tj + 1)
+    always @(posedge i_clk) if (chk_on && !i_rst) for (s3tj = 0; s3tj < NL; s3tj = s3tj + 1)
         if (tc[s3tj] !== tc_o[s3tj]) $display("S3 MISMATCH tc[%0d] %0d/%0d @%0t", s3tj, tc[s3tj], tc_o[s3tj], $time);
 `endif
 `endif
@@ -4338,7 +4325,7 @@ module SCE (                // DO NOT modify interface
     reg  [PW-1:0] s3_pn;
     always @* begin
         s3_pn = pins;
-        if (rq_c) s3_pn = {PW{1'b0}};
+        if (i_rst) s3_pn = {PW{1'b0}};
         else case (st)
             S_ARG: s3_pn = wrp ? {PW{1'b0}} : pend;
             S_DRN: begin
@@ -4356,7 +4343,7 @@ module SCE (                // DO NOT modify interface
         DFFHQX2 u3_tp (.Q(tcP[gt3]), .D(s3_tpd[gt3]), .CK(i_clk));
     end endgenerate
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (chk_on && !rq_c && tcP !== tc[pins]) $display("S3 MISMATCH tcP %0d/%0d pins %0d @%0t", tcP, tc[pins], pins, $time);
+    always @(posedge i_clk) if (chk_on && !i_rst && tcP !== tc[pins]) $display("S3 MISMATCH tcP %0d/%0d pins %0d @%0t", tcP, tc[pins], pins, $time);
 `endif
 `endif
 `ifdef S3_PSEL
@@ -4364,7 +4351,7 @@ module SCE (                // DO NOT modify interface
     reg  [PW-1:0] s3_pp;
     always @* begin
         s3_pp = pins;
-        if (rq_c) s3_pp = {PW{1'b0}};
+        if (i_rst) s3_pp = {PW{1'b0}};
         else if (so[S_ARG]) s3_pp = wrp ? {PW{1'b0}} : pend;
         else if (so[S_DRN]) begin
             if (`RDO) s3_pp = pend - 1'b1;
@@ -4382,9 +4369,9 @@ module SCE (                // DO NOT modify interface
     always @* begin s3_ts = 8'd0; for (s3pk = 0; s3pk < NL; s3pk = s3pk + 1) s3_ts = s3_ts | ({8{psel[s3pk]}} & tc[s3pk]); end
     assign tcS = s3_ts;
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (chk_on && !rq_c && pins < NL && psel != ({{NL-1{1'b0}}, 1'b1} << pins))
+    always @(posedge i_clk) if (chk_on && !i_rst && pins < NL && psel != ({{NL-1{1'b0}}, 1'b1} << pins))
         $display("S3 MISMATCH psel %b pins %0d @%0t", psel, pins, $time);
-    always @(posedge i_clk) if (chk_on && !rq_c && lk && so[S_DP] && !pa && pins >= NL) $display("S3 MISMATCH pins %0d >= NL at rdoT @%0t", pins, $time);
+    always @(posedge i_clk) if (chk_on && !i_rst && lk && so[S_DP] && !pa && pins >= NL) $display("S3 MISMATCH pins %0d >= NL at rdoT @%0t", pins, $time);
 `endif
 `endif
 `ifdef S3_ICEN
@@ -4399,14 +4386,14 @@ module SCE (                // DO NOT modify interface
         DFFHQX2 u3_ic (.Q(icen[gi3]), .D(s3_igd[gi3 / 4]), .CK(i_clk));
     end endgenerate
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (chk_on && !rq_c && icen !== {{4{icenG[5]}}, {4{icenG[4]}}, {4{icenG[3]}}, {4{icenG[2]}}, {4{icenG[1]}}, {4{icenG[0]}}})
+    always @(posedge i_clk) if (chk_on && !i_rst && icen !== {{4{icenG[5]}}, {4{icenG[4]}}, {4{icenG[3]}}, {4{icenG[2]}}, {4{icenG[1]}}, {4{icenG[0]}}})
         $display("S3 MISMATCH icen %h/%h @%0t", icen, icenG, $time);
 `endif
 `endif
 `ifdef R370_SN
     // ------------------------------------------------------------------ SCE370: slot-counter lookahead flops, reset folded into D
     // SCE393 S10r: tN reset zero as hand AND2 (DC cannot fold it into an x/~x consensus; S8b tN[2] X-hang)
-    wire [4:0]  r370_tnd;   wire r393_nrk = !rq_k;
+    wire [4:0]  r370_tnd;   wire r393_nrk = !i_rst;
     genvar g393z;
     generate for (g393z = 0; g393z < 5; g393z = g393z + 1) begin : G393TZ
         AND2X1 u393_tz (.A(tN_d[g393z]), .B(r393_nrk), .Y(r370_tnd[g393z]));
@@ -4414,20 +4401,20 @@ module SCE (                // DO NOT modify interface
 `ifdef R370_SN7
     // SCE371 SN7 (GPT walls7): bit 7 with the slot-end event specialized for each current MSB
     wire [7:0]  r370_snd;
-    assign r370_snd[6:0] = rq_k ? 7'd0 : siN_d[6:0];
-    wire r370_snl = !(rq_k || bt_done || rdg);
+    assign r370_snd[6:0] = i_rst ? 7'd0 : siN_d[6:0];
+    wire r370_snl = !(i_rst || bt_done || rdg);
     wire r370_snc = dpL && (&siN[6:0]);
     wire r370_sne = r370_snl && r370_snc && !wf_n && rklast;
     wire r370_sns = r370_snl && !(r370_snc && tN == 5'd4);
     MX2X1 u370_sn7 (.A(r370_sne), .B(r370_sns), .S0(siN[7]), .Y(r370_snd[7]));
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (^{rq_k, siN_d[7]} !== 1'bx && r370_snd[7] !== (rq_k ? 1'b0 : siN_d[7])) $display("R370 MISMATCH sn7 %b/%b @%0t", r370_snd[7], rq_k ? 1'b0 : siN_d[7], $time);
+    always @(posedge i_clk) if (^{i_rst, siN_d[7]} !== 1'bx && r370_snd[7] !== (i_rst ? 1'b0 : siN_d[7])) $display("R370 MISMATCH sn7 %b/%b @%0t", r370_snd[7], i_rst ? 1'b0 : siN_d[7], $time);
 `endif
 `else
-    wire [7:0]  r370_snd = rq_k ? 8'd0 : siN_d;
+    wire [7:0]  r370_snd = i_rst ? 8'd0 : siN_d;
 `endif
-    wire        r370_dpd = !rq_k && (ld0 || (dpL && !(seN && siN[7])));
-    wire        r370_rkd = !rq_k && (ld0 ? (!rdg && pp_nR == 4'd2 && !lkL) : (!dpL || seN) ? (nRm1 == 4'd0 && !lk) : rd_n ? ({1'b0, rk} == nRm2) : rklast);
+    wire        r370_dpd = !i_rst && (ld0 || (dpL && !(seN && siN[7])));
+    wire        r370_rkd = !i_rst && (ld0 ? (!rdg && pp_nR == 4'd2 && !lkL) : (!dpL || seN) ? (nRm1 == 4'd0 && !lk) : rd_n ? ({1'b0, rk} == nRm2) : rklast);
     genvar g370s;
     generate for (g370s = 0; g370s < 5; g370s = g370s + 1) begin : G370T
         DFFHQX4 u370_tn (.Q(tN[g370s]), .D(r370_tnd[g370s]), .CK(i_clk));
@@ -4438,7 +4425,7 @@ module SCE (                // DO NOT modify interface
     DFFHQX4 u370_dp (.Q(dpL), .D(r370_dpd), .CK(i_clk));
     DFFHQX2 u370_rl (.Q(rklast), .D(r370_rkd), .CK(i_clk));
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (chk_on && !rq_k && (tN !== tN_o || siN !== siN_o || dpL !== dpL_o || rklast !== rklast_o))
+    always @(posedge i_clk) if (chk_on && !i_rst && (tN !== tN_o || siN !== siN_o || dpL !== dpL_o || rklast !== rklast_o))
         $display("R370 MISMATCH tN %0d/%0d siN %0d/%0d dpL %b/%b rklast %b/%b @%0t", tN, tN_o, siN, siN_o, dpL, dpL_o, rklast, rklast_o, $time);
 `endif
 `endif
@@ -4447,7 +4434,7 @@ module SCE (                // DO NOT modify interface
 `ifdef R370_RTP
     // nck yields 5..8, hence each row issues phases 0..nRm1 (4..7).
     wire [7:0] phase, advance, keep_phase, wrap_phase;
-    wire       clear_phase = rq_c || st == S_PREP;
+    wire       clear_phase = i_rst || st == S_PREP;
     wire       issue_window = (st == S_OUT) && so[S_OUT] && !orow[7];
     wire [7:0] can_issue;
     assign can_issue[0] = issue_window && ((!cur_vld && !rowin) || (cur_vld && rem[7:2] == 6'd6));
@@ -4457,7 +4444,7 @@ module SCE (                // DO NOT modify interface
     // Qualifiers independent of phase Q. Keep self-loops on a single AND-OR.
     assign keep_phase = phase & ~can_issue;
 `else
-    wire [3:0]  r370_rtd = rq_c ? 4'd0 : rt_n;
+    wire [3:0]  r370_rtd = i_rst ? 4'd0 : rt_n;
 `endif
     genvar g370r;
 `ifdef R370_RTP
@@ -4478,19 +4465,19 @@ module SCE (                // DO NOT modify interface
     assign rt = {1'b0, |phase[7:4], |(phase & 8'hcc), |(phase & 8'haa)};
 `endif
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (chk_on && !rq_c && rt !== rt_o) $display("R370 MISMATCH rt %0d/%0d @%0t", rt, rt_o, $time);
+    always @(posedge i_clk) if (chk_on && !i_rst && rt !== rt_o) $display("R370 MISMATCH rt %0d/%0d @%0t", rt, rt_o, $time);
 `endif
 `endif
 `ifdef R370_RTQ
     // ------------------------------------------------------------------ SCE370 RTQ (MAIN 12/03, SCE368 1.64 arcs nRm1_reg_3_ -> orow -88..-123 ps):
-    // r370_rteq == (rt == nRm1) every cycle. nRm1 <= nRs - 1 (nRs = bt_done ? pp_nR : nR, every cycle); rt <= rq_c ? 0 : rt_n with
+    // r370_rteq == (rt == nRm1) every cycle. nRm1 <= nRs - 1 (nRs = bt_done ? pp_nR : nR, every cycle); rt <= i_rst ? 0 : rt_n with
     // rt_n = 0 (S_PREP; S_OUT issue at rt == nRm1), rt + 1 (S_OUT issue otherwise), rt (else). So (rt' == nRm1') is selected from
     // three flop-only compares against nRs: 0 == nRs - 1, rt + 1 == nRs - 1, rt == nRs - 1 (4-bit wrap). The rt_n / orow_n shadow
     // uses the flag; the control-block reference rt_o / orow_o keeps the original compare (SCE_DBG MISMATCH checks stay independent).
     wire [3:0]  r370_nRs = bt_done ? pp_nR : nR;
     wire        r370_eq0 = r370_nRs == 4'd1, r370_eq1 = rt + 4'd2 == r370_nRs, r370_eqh = rt + 4'd1 == r370_nRs;
     always @(posedge i_clk)
-        r370_rteq <= (rq_c || st == S_PREP) ? r370_eq0 : (st == S_OUT && o_iss) ? (r370_rteq ? r370_eq0 : r370_eq1) : r370_eqh;
+        r370_rteq <= (i_rst || st == S_PREP) ? r370_eq0 : (st == S_OUT && o_iss) ? (r370_rteq ? r370_eq0 : r370_eq1) : r370_eqh;
 `ifdef SCE_DBG
     always @(posedge i_clk) if (^{rt, nRm1} !== 1'bx && r370_rteq !== (rt == nRm1)) $display("R370 MISMATCH rteq %b rt %0d nRm1 %0d @%0t", r370_rteq, rt, nRm1, $time);
 `endif
@@ -4498,8 +4485,8 @@ module SCE (                // DO NOT modify interface
 `ifdef R370_K7
     // ------------------------------------------------------------------ SCE370 K7 (MAIN 12/03, SCE368 1.64 arc rdA_reg_1_ -> ia16_r_reg_6_ -64 ps):
     // the checkpoint-steal selects ckg / ckt test rd_k == 7 (rd_k = rdA[2:0]); r370_k7 is that compare registered with rdA's own
-    // load (rqx[0]: rdA <= 0; else rdA <= {rdr_n, rdk_n}), so the ia16_r / iwen16_r / icenG select starts at a flop.
-    always @(posedge i_clk) r370_k7 <= rqx[0] ? 1'b0 : (rdk_n == 3'd7);
+    // load (i_rst: rdA <= 0; else rdA <= {rdr_n, rdk_n}), so the ia16_r / iwen16_r / icenG select starts at a flop.
+    always @(posedge i_clk) r370_k7 <= i_rst ? 1'b0 : (rdk_n == 3'd7);
 `ifdef SCE_DBG
     always @(posedge i_clk) if (^rdA[2:0] !== 1'bx && r370_k7 !== (rd_k == 3'd7)) $display("R370 MISMATCH k7 %b rd_k %0d @%0t", r370_k7, rd_k, $time);
 `endif
@@ -4507,7 +4494,7 @@ module SCE (                // DO NOT modify interface
 `ifdef R370_BTP
 `ifdef SCE_DBG
     // reference: the original row-127 step expressions
-    always @(posedge i_clk) if (!rq_c && ^{c0l, d127, im, km, cmn} !== 1'bx && (r370_bld !== ((d127 == 2'd1) ? {l127[0], l127[5:1]} : (d127 == 2'd2) ? {l127[4:0], l127[5]} : l127) ||
+    always @(posedge i_clk) if (!i_rst && ^{c0l, d127, im, km, cmn} !== 1'bx && (r370_bld !== ((d127 == 2'd1) ? {l127[0], l127[5:1]} : (d127 == 2'd2) ? {l127[4:0], l127[5]} : l127) ||
         r370_bqd !== ((d127 == 2'd1 && l127[0]) ? q127 - 5'd1 : (d127 == 2'd2 && l127[5]) ? q127 + 5'd1 : q127) ||
         r370_bcd !== ((d127 == 2'd1) ? c127 - 8'd1 : (d127 == 2'd2) ? c127 + 8'd1 : c127)))
         $display("R370 MISMATCH btp bl %b bq %0d bc %0d @%0t", r370_bld, r370_bqd, r370_bcd, $time);
@@ -4520,21 +4507,14 @@ module SCE (                // DO NOT modify interface
     // ------------------------------------------------------------------ SCE370 PPS: pins <= s3_pp (one-hot so[] decode, same writes)
     always @(posedge i_clk) pins <= s3_pp;
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (!rq_c && ^r370_pins_o !== 1'bx && pins !== r370_pins_o) $display("R370 MISMATCH pins %0d/%0d @%0t", pins, r370_pins_o, $time);
+    always @(posedge i_clk) if (!i_rst && ^r370_pins_o !== 1'bx && pins !== r370_pins_o) $display("R370 MISMATCH pins %0d/%0d @%0t", pins, r370_pins_o, $time);
 `endif
 `endif
 `ifdef R370_XRQ
     // SCE370 XRQ (12/03): the XR async resets (yv / ycv / sbm / bl, 51 bits) come from a registered i_rst, so RN release is
     // launched by a clock edge (recovery / removal timed as reg -> RN) instead of the TB input timing (DC-SDF gate sim: RN recovery
     // violation in 331/331 cases with i_rst on RN); a reset pulse between edges is ignored (spec: synchronous active-high reset).
-    reg         r370_xrq;
-`ifdef R370_XRS
-    always @(posedge i_clk) r370_xrq <= i_rst;
-    // synopsys sync_set_reset "r370_xrq"
-`else
-    always @(posedge i_clk) r370_xrq <= i_rst;
-`endif
-`define R370XRR r370_xrq
+`define R370XRR i_rst
 `else
 `define R370XRR i_rst
 `endif
@@ -4542,8 +4522,8 @@ module SCE (                // DO NOT modify interface
     // ------------------------------------------------------------------ SCE370 XR_A: X-free yv / ycv / sbm (async reset 0, DFFRHQ)
     // Original: no reset (X until the first load); never consumed before it (RTL sims pass with X, SEQ map_uninit proves it).
 `ifdef R370_XRS
-    always @(posedge i_clk) yv <= yvn & {15{!r370_xrq}};   // SCE370 XRS: D-side gate
-    always @(posedge i_clk) if (r370_xrq) ycv <= 15'd0; else ycv <= yv;   // SCE370 XRS: DFFTR
+    always @(posedge i_clk) yv <= yvn & {15{!i_rst}};   // SCE370 XRS: D-side gate
+    always @(posedge i_clk) if (i_rst) ycv <= 15'd0; else ycv <= yv;   // SCE370 XRS: DFFTR
 `else
     always @(posedge i_clk or posedge `R370XRR)
         if (`R370XRR) begin yv <= 15'd0; ycv <= 15'd0; end
@@ -4561,19 +4541,19 @@ module SCE (                // DO NOT modify interface
 `ifdef R370_XRS
     always @(posedge i_clk)   // SCE370 XRS: DFFTR
 `ifdef RSK
-        if (a14_sbe) begin
-            if (r370_xrq) sbm <= 15'd0;
-            else sbm <= (rs_min_load || upd) ? ycv : bm;
+        if (i_rst) sbm <= 15'd0;
+        else if (a14_sbe) begin
+            sbm <= (rs_min_load || upd) ? ycv : bm;
         end
 `else
-        if (r370_xrq) sbm <= 15'd0; else if (r370_sbe) sbm <= upd ? ycv : bm;
+        if (i_rst) sbm <= 15'd0; else if (r370_sbe) sbm <= upd ? ycv : bm;
 `endif
 `else
     always @(posedge i_clk or posedge `R370XRR)
         if (`R370XRR) sbm <= 15'd0; else if (r370_sbe) sbm <= upd ? ycv : bm;
 `endif
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (!rq_c && ^r370_sbm_o !== 1'bx && sbm !== r370_sbm_o) $display("R370 MISMATCH sbm %h/%h @%0t", sbm, r370_sbm_o, $time);
+    always @(posedge i_clk) if (!i_rst && ^r370_sbm_o !== 1'bx && sbm !== r370_sbm_o) $display("R370 MISMATCH sbm %h/%h @%0t", sbm, r370_sbm_o, $time);
 `endif
 `endif
 `ifdef R370_XPROBE
@@ -4581,7 +4561,7 @@ module SCE (                // DO NOT modify interface
     genvar g370x;
     generate for (g370x = 0; g370x < 24; g370x = g370x + 1) begin : G370XP
         reg w0 = 1'b0; integer nb = 0;
-        always @(posedge i_clk) if (!rq_c) begin
+        always @(posedge i_clk) if (!i_rst) begin
             if (!w0 && G_IMG[g370x].u_img.CEN === 1'b0 && G_IMG[g370x].u_img.WEN === 1'b0 && G_IMG[g370x].u_img.A === 10'd0) begin
                 w0 <= 1'b1; $display("R370 XP A0W img %0d noop_before %0d @%0t", g370x, nb, $time);
             end
@@ -4593,7 +4573,7 @@ module SCE (                // DO NOT modify interface
     // ------------------------------------------------------------------ SCE370 XR_C: X-free bl (async reset 0, DFFRHQ); same two loads
 `ifdef R370_BLR
 `ifdef R370_XRS
-    wire [3:0] a14_bl_lo = {4{!r370_xrq}} & ((st == S_BT && dec) ? {bl_n[5], bl_n[2:0]} :
+    wire [3:0] a14_bl_lo = {4{!i_rst}} & ((st == S_BT && dec) ? {bl_n[5], bl_n[2:0]} :
                                              (st == S_DRN && !`RDO) ? {r370_bld[5], r370_bld[2:0]} : {bl[5], bl[2:0]});
 `else
     always @(posedge i_clk or posedge `R370XRR)
@@ -4608,7 +4588,7 @@ module SCE (                // DO NOT modify interface
     MX2X1 u370_bl3 (.A(r370_blrd[3]), .B(r370_blnr[3]), .S0(!rdoM), .Y(r370_blx[3]));
     MX2X1 u370_bl4 (.A(r370_blrd[4]), .B(r370_blnr[4]), .S0(!rdoM), .Y(r370_blx[4]));
 `ifdef R370_XRS
-    wire [5:0] a14_bl = {a14_bl_lo[3],r370_blx & {2{!r370_xrq}},a14_bl_lo[2:0]};
+    wire [5:0] a14_bl = {a14_bl_lo[3],r370_blx & {2{!i_rst}},a14_bl_lo[2:0]};
     generate for (og_b=0;og_b<6;og_b=og_b+1) begin : G_A14_BL
         logic q_bl;
         always_ff @(posedge i_clk) q_bl <= a14_bl[og_b];
@@ -4622,7 +4602,7 @@ module SCE (                // DO NOT modify interface
     reg [5:0] r370_blr_o;   // local reference: the original bl update
 `ifdef R370_XRS
     always @(posedge i_clk)
-        if (r370_xrq) r370_blr_o <= 6'd0;
+        if (i_rst) r370_blr_o <= 6'd0;
 `else
     always @(posedge i_clk or posedge `R370XRR)
         if (`R370XRR) r370_blr_o <= 6'd0;
@@ -4649,7 +4629,7 @@ module SCE (                // DO NOT modify interface
 `endif
 `endif
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (!rq_c && ^r370_bl_o !== 1'bx && bl !== r370_bl_o) $display("R370 MISMATCH bl %b/%b @%0t", bl, r370_bl_o, $time);
+    always @(posedge i_clk) if (!i_rst && ^r370_bl_o !== 1'bx && bl !== r370_bl_o) $display("R370 MISMATCH bl %b/%b @%0t", bl, r370_bl_o, $time);
 `endif
 `endif
 `ifdef R370_YV
@@ -4661,7 +4641,7 @@ module SCE (                // DO NOT modify interface
         ylt_y   <= |(r370_yc & r370_ys);
     end
 `ifdef SCE_DBG
-    always @(posedge i_clk) if (chk_on && !rq_c && ^ylt_y_o !== 1'bx && ylt_y !== ylt_y_o) $display("R370 MISMATCH ylt_y %b/%b @%0t", ylt_y, ylt_y_o, $time);
+    always @(posedge i_clk) if (chk_on && !i_rst && ^ylt_y_o !== 1'bx && ylt_y !== ylt_y_o) $display("R370 MISMATCH ylt_y %b/%b @%0t", ylt_y, ylt_y_o, $time);
 `endif
 `endif
 `ifdef SCE_DBG
@@ -4689,7 +4669,7 @@ module SCE (                // DO NOT modify interface
     reg [NL-1:0] r370_fbr; integer r370_fbk;
     always @(posedge i_clk) for (r370_fbk = 0; r370_fbk < NL; r370_fbk = r370_fbk + 1)
         r370_fbr[r370_fbk] <= pa1 ? ({1'b0, th[r370_fbk]} >= r370_qb32) : ({1'b0, thq[r370_fbk]} >= r370_qb32);
-    always @(posedge i_clk) if (!rq_c && ^r370_fbr !== 1'bx && dlbig !== r370_fbr) $display("R370 MISMATCH fbdlb %b/%b @%0t", dlbig, r370_fbr, $time);
+    always @(posedge i_clk) if (!i_rst && ^r370_fbr !== 1'bx && dlbig !== r370_fbr) $display("R370 MISMATCH fbdlb %b/%b @%0t", dlbig, r370_fbr, $time);
 `endif
 `endif
 `ifdef R370_I22R
@@ -4730,7 +4710,7 @@ module SCE (                // DO NOT modify interface
         if (^pk[9*r370_oq + 8] !== 1'bx && r370_ovc[r370_oq] !== pk[9*r370_oq + 8]) $display("R370 MISMATCH i22ovc q%0d %b/%b @%0t", r370_oq, r370_ovc[r370_oq], pk[9*r370_oq + 8], $time);
     // reference at every real banks 20..23 write edge (CEN = 0 and WEN = 0)
     integer r370_i22n = 0;
-    always @(posedge i_clk) if (r370_cen[5] === 1'b0 && (iwen[4] | icenG[5]) === 1'b0) begin
+    always @(posedge i_clk) if ((iwen[4] | icenG[5]) === 1'b0) begin
         r370_i22n = r370_i22n + 1;
         if (r370_td !== (ovw_r ? od_r : idat_c[191:160])) $display("R370 MISMATCH i22w %h/%h @%0t", r370_td, ovw_r ? od_r : idat_c[191:160], $time);
     end
@@ -4740,7 +4720,7 @@ module SCE (                // DO NOT modify interface
 `ifdef R370_ICG
     // ------------------------------------------------------------------ SCE370: SRAM clock gating replaces CEN gating
     // icen / pcen_r are the registered access enables of the original (CEN = 1: no op). Here the SRAM clock edge is suppressed
-    // instead (TLATNCA: E latched while CK is low, ECK = CK & E), and CEN is 0 except in the cycle after reset is sampled.
+    // instead (TLATNCA: E latched while CK is low, ECK = CK & E), and CEN is tied 0; icenG / pcen_r reset to 1 (no write).
     genvar g370;
     generate
 `ifndef R370_WG
@@ -4751,22 +4731,7 @@ module SCE (                // DO NOT modify interface
         TLATNCAX16 u370_pg (.ECK(r370_pck[g370]), .E(!pcen_r[g370]), .CK(i_clk));
     end
 `endif
-    for (g370 = 0; g370 < 7; g370 = g370 + 1) begin : G370C
-`ifdef R370_CF4
-        DFFHQX4 u370_cf (.Q(r370_cen[g370]), .D(rq_c), .CK(i_clk));   // SCE370 CF4: init CEN launch (SCE371/GPT img22w: -29 ps)
-`else
-        DFFHQX2 u370_cf (.Q(r370_cen[g370]), .D(rq_c), .CK(i_clk));
-`endif
-    end endgenerate
-`ifdef SCE_DBG
-    integer k370;
-    always @(posedge i_clk) begin
-        for (k370 = 0; k370 < 24; k370 = k370 + 1) if (r370_cen[k370 / 4] !== 1'b0 && icenG[k370 / 4] !== 1'b1)
-            $display("R370 CEN img %0d cen %b en %b @%0t", k370, r370_cen[k370 / 4], !icenG[k370 / 4], $time);
-        for (k370 = 0; k370 < 4; k370 = k370 + 1) if (r370_cen[6] !== 1'b0 && pcen_r[k370] !== 1'b1)
-            $display("R370 CEN ptr %0d cen %b en %b @%0t", k370, r370_cen[6], !pcen_r[k370], $time);
-    end
-`endif
+    endgenerate
 `ifdef SCE_DBG
 `ifdef R370_WG
     // MAIN 12/02: no SRAM write while the original CEN = 1 (WEN' = 0 only when CEN_orig = 0), on the actual SRAM pins;
@@ -4823,12 +4788,12 @@ module SCE (                // DO NOT modify interface
     always @* begin
         for (k371 = 0; k371 < 24; k371 = k371 + 1) begin
             r371_oc[k371] = icenG[k371 / 4];
-            r371_ow[k371] = ((k371 >= 16 && k371 < 20) ? iwen16_r : iwen[(k371 >= 20) ? 4 : k371 / 6]) | icenG[k371 / 4] | r370_cen[k371 / 4];
+            r371_ow[k371] = ((k371 >= 16 && k371 < 20) ? iwen16_r : iwen[(k371 >= 20) ? 4 : k371 / 6]) | icenG[k371 / 4];
             r371_oa[k371] = ((k371 >= 16 && k371 < 20) ? ia16_r : ia[(k371 >= 20) ? k371 - 16 : k371 / 6]) & {10{!icenG[k371 / 4]}};
         end
         for (k371 = 0; k371 < 4; k371 = k371 + 1) begin
             r371_oc[24 + k371] = pcen_r[k371];
-            r371_ow[24 + k371] = pwen_r[k371] | pcen_r[k371] | r370_cen[6];
+            r371_ow[24 + k371] = pwen_r[k371] | pcen_r[k371];
             r371_oa[24 + k371] = pa_r[k371] & {10{!pcen_r[k371]}};
         end
     end
@@ -4845,7 +4810,7 @@ module SCE (                // DO NOT modify interface
     reg [1023:0] r371_wm [0:27];  reg r371_go;  integer n371c, n371x, n371m;
     initial begin for (k371 = 0; k371 < 28; k371 = k371 + 1) r371_wm[k371] = 1024'd0; r371_go = 0; n371c = 0; n371x = 0; n371m = 0; end
     always @(posedge i_clk) begin
-        if (rq_c === 1'b1) r371_go <= 1'b1;
+        if (i_rst === 1'b1) r371_go <= 1'b1;
         for (k371 = 0; k371 < 28; k371 = k371 + 1) begin
             if (r371_go && r371_pc[k371] === 1'b0 && r371_ow[k371] !== 1'bx && (r371_pw_[k371] !== r371_ow[k371] || (r371_oc[k371] === 1'b0 && r371_pa_[k371] !== r371_oa[k371]))) begin
                 n371m = n371m + 1;
@@ -4866,12 +4831,12 @@ module SCE (                // DO NOT modify interface
 `endif
 `ifdef R370_OVG
     // SCE370 OVG: next-state of the ovf_go support registers (same expressions / reset priority as their own loads)
-    wire       r370_nfin6 = rqx[0] || in_n;
-    wire       r370_nfrd  = !rqx[0] && (ld0 || rd_n || ord_n);
-    wire       r370_nfwr  = !rqx[0] && wf_n;
-    wire       r370_nsot  = !rqx[0] && (st_n == S_TAIL);
-    wire [2:0] r370_nrdk  = rqx[0] ? 3'd0 : rdk_n;
-    wire       r370_nfv   = !rqx[4] && fire_n;
+    wire       r370_nfin6 = i_rst || in_n;
+    wire       r370_nfrd  = !i_rst && (ld0 || rd_n || ord_n);
+    wire       r370_nfwr  = !i_rst && wf_n;
+    wire       r370_nsot  = !i_rst && (st_n == S_TAIL);
+    wire [2:0] r370_nrdk  = i_rst ? 3'd0 : rdk_n;
+    wire       r370_nfv   = !i_rst && fire_n;
     always @(posedge i_clk) begin
         r370_gT <= r370_nsot || r370_nfin6;
         r370_gA <= !(r370_nfv && fk_n != 3'd7);
@@ -4914,7 +4879,7 @@ module SCE (                // DO NOT modify interface
     genvar gbt;
     generate
 
-    wire [4:0] a14_bq_d = rq_s ? 5'd0 : dec ? bq_n :
+    wire [4:0] a14_bq_d = i_rst ? 5'd0 : dec ? bq_n :
         (st == S_DRN && !`RDO && !(pfe && (dn == 4'd7 || dn == 4'd8))) ? bqF : bq;
     wire [4:0] a14_bq_q;
     assign bq = a14_bq_q;
@@ -4924,7 +4889,7 @@ module SCE (                // DO NOT modify interface
         assign a14_bq_q[gbt] = q_a14_bq_q;
     end
 
-    wire [6:0] a14_ra_d = rq_c ? 7'd0 :
+    wire [6:0] a14_ra_d = i_rst ? 7'd0 :
         (st == S_DRN && dn == DN && !`RDO && !pfe) ? {5'd31, 2'd1} :
         issue ? {ra_i, 2'd3} :
         (so[S_DRN] && dn == 4'd6 && pfa) ? {5'd31, 2'd1} : {ra, ent};
@@ -4936,7 +4901,7 @@ module SCE (                // DO NOT modify interface
         assign a14_ra_q[gbt] = q_a14_ra_q;
     end
 
-    wire [7:0] a14_w_img_d = rq_c ? 8'd188 : (wrp && (bt_done || rdg)) ? wdp : w_img;
+    wire [7:0] a14_w_img_d = i_rst ? 8'd188 : (wrp && (bt_done || rdg)) ? wdp : w_img;
     wire [7:0] a14_w_img_q;
     assign w_img = a14_w_img_q;
     for (gbt = 0; gbt < 8; gbt = gbt + 1) begin : G_BT_W_IMG
@@ -4945,7 +4910,7 @@ module SCE (                // DO NOT modify interface
         assign a14_w_img_q[gbt] = q_a14_w_img_q;
     end
     wire [4:0] a14_ljq = pp_wl / 8'd6;
-    wire [11:0] a14_ljd6_d = rq_c ? {5'd31, 4'd8, 3'd7} :
+    wire [11:0] a14_ljd6_d = i_rst ? {5'd31, 4'd8, 3'd7} :
         bt_done ? {a14_ljq, pp_nC, pp_lk[2:0]} : {r370_ljd6, nC, lastk};
     wire [11:0] a14_ljd6_q;
     assign {r370_ljd6, nC, lastk} = a14_ljd6_q;
@@ -4957,7 +4922,7 @@ module SCE (                // DO NOT modify interface
 
     wire a14_ckpe = !rs_take && !lkN && !pn1 && (pp_wrn ? (p == 6'd3 || p == 6'd15) : ckwin);
     wire [1:0] a14_miss = (rs && !rs_miss[1]) ? rs_miss + 2'd1 : rs_miss;
-    wire [7:0] a14_rs_d = rq_c ? 8'd0 :
+    wire [7:0] a14_rs_d = i_rst ? 8'd0 :
         bt_done ? {rs_take, pp_wrn && !lkN && !rs_hi && rs_slot,
                    lkN, lkN && !cw6, lkN && cw6, a14_ckpe, rs_miss} :
         rdg ? {5'd0, rs ? (w_img != 8'd168 || p == 6'd22) : !lkC, a14_miss} :
@@ -4973,11 +4938,11 @@ module SCE (                // DO NOT modify interface
     // Keep late controls of small banks on data pins.
     genvar ax;
     generate
-    wire [6:0] a14_ir_d = rq_c ? 7'd0 : ir + 7'd1;
+    wire [6:0] a14_ir_d = i_rst ? 7'd0 : ir + 7'd1;
     reg  [6:0] a14_ir_q;
     assign ir = a14_ir_q;
-    always @(posedge i_clk) if (rq_c || (st==S_IN && in_v && ic==7 && il==4)) a14_ir_q <= a14_ir_d;
-    wire [5:0] a14_in_d = rq_c ? 6'd0 : {ic_n,il_n};
+    always @(posedge i_clk) if (i_rst || (st==S_IN && in_v && ic==7 && il==4)) a14_ir_q <= a14_ir_d;
+    wire [5:0] a14_in_d = i_rst ? 6'd0 : {ic_n,il_n};
     wire [5:0] a14_in_q;
     assign {ic,il} = a14_in_q;
     for (ax=0; ax<6; ax=ax+1) begin : G_A14_IN
@@ -4985,7 +4950,7 @@ module SCE (                // DO NOT modify interface
         always_ff @(posedge i_clk) q_a14_in_q <= a14_in_d[ax];
         assign a14_in_q[ax] = q_a14_in_q;
     end
-    wire [14:0] a14_bm_d = rq_c ? 15'h7fff : bt_done ? (lk_n ? sbm : 15'h7fff) :
+    wire [14:0] a14_bm_d = i_rst ? 15'h7fff : bt_done ? (lk_n ? sbm : 15'h7fff) :
         (rdg || (bmi_q && !lk)) ? 15'h7fff : upd ? ycv : bm;
     wire [14:0] a14_bm_q;
     assign bm = a14_bm_q;
@@ -5002,23 +4967,23 @@ module SCE (                // DO NOT modify interface
     reg  [7:0] a14_cz_q;
     assign cz = a14_cz_q;
     always @(posedge i_clk) if (q0v && q0k==lastk_e && !lk) a14_cz_q <= a14_cz_d;
-    wire [12:0] a14_ar_d = (rq_t || pa) ? {7'd0,4'b0010,2'b00} :
+    wire [12:0] a14_ar_d = (i_rst || pa) ? {7'd0,4'b0010,2'b00} :
         {ar + 7'd1, rsel[2:0], rsel[3], (ar==7'd125), a126};
     reg  [12:0] a14_ar_q;
     assign {ar,rsel,a126,a127} = a14_ar_q;
-    always @(posedge i_clk) if (rq_t || pa || (!prep_d && rotR[0])) a14_ar_q <= a14_ar_d;
+    always @(posedge i_clk) if (i_rst || pa || (!prep_d && rotR[0])) a14_ar_q <= a14_ar_d;
     endgenerate
     // Cache load and candidate updates share one clock. bms_q carries
     // the one-cycle delay of the cache transfer. The grant and candidate
     // compares are those of the previous pipeline stage.
-    wire a14_win_d = !i_rst && ((!rq_c && bt_done && lk_n) ||
-        (!rqx[5] && bvp[3] && ((rq_c || rdg || bt_done) ? yv!=15'h7fff :
+    wire a14_win_d = !i_rst && ((bt_done && lk_n) ||
+        (bvp[3] && ((rdg || bt_done) ? yv!=15'h7fff :
                               upd ? |(r370_yc & r370_ys) : yv<bm)));
     logic q_a14_win;
     always_ff @(posedge i_clk) q_a14_win <= a14_win_d;
     assign a14_win = q_a14_win;
 `ifdef A14_CHECK
-    always @(posedge i_clk) if (!rq_c && a14_win !== (upd || bms_q))
+    always @(posedge i_clk) if (!i_rst && a14_win !== (upd || bms_q))
         $fatal(1,"a14 cache winner enable");
 `endif
     // Mirror the winner pipeline. bvp[3] drains before a replay or BT
@@ -5027,12 +4992,12 @@ module SCE (                // DO NOT modify interface
     wire a14_prefix = !rs && !rs_seed && !lk && (c6m ? bkp[3]==3'd1 : a14_init);
     wire a14_suffix = rs_seed && (a14_init || (bkp[3][2] &&
                        (rs_min_load ? |(r370_yc & r370_ys) : yv<sbm)));
-    wire a14_sbe_d = i_rst || (!rqx[5] && bvp[3] && (a14_prefix || a14_suffix));
+    wire a14_sbe_d = (!i_rst && bvp[3] && (a14_prefix || a14_suffix));
     logic q_a14_sbe;
     always_ff @(posedge i_clk) q_a14_sbe <= a14_sbe_d;
     assign a14_sbe = q_a14_sbe;
 `ifdef A14_CHECK
-    always @(posedge i_clk) if (!rq_c &&
+    always @(posedge i_clk) if (!i_rst &&
         a14_sbe !== (rs_min_load || (r370_sbe && !rs && !rs_seed)))
         $fatal(1,"saved winner enable");
 `endif
