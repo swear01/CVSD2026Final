@@ -21,4 +21,4 @@ b = next(k for k, l in enumerate(e) if l.startswith("Blackbox summary"))
 c = rd("classify.txt")[0].split(". 28/28")
 lvs = [l.rstrip().replace("\t", "    ") for l in e[j:j+18]] + ["", "Blackbox (expected, SRAM has no transistor view):"] + \
       [l.rstrip().replace("\t", "    ") for l in e[b:b+7]] + ["", c[0].strip() + ".", "28/28" + c[1]]
-render(lvs, f"{O}/lvs_result.png", "IC Validator LVS (SRAM black box), team055 v25.1, SCE.gds vs SCE_pr.v")
+render(lvs, f"{O}/lvs_result.png", "IC Validator LVS (SRAM black box), team055 v25.1, SCE.gds vs SCE_pg.v")
