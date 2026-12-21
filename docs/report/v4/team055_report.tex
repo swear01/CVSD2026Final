@@ -92,7 +92,7 @@ $3+1 \times \texttt{8192x8}$ & 3\,B/cycle & $\sim 4\times$ worse & Rejected: $\s
 $48 \times \texttt{1024x8}$ & 48\,B/cycle & Worse & Rejected: $2\times$ SRAM area while bounded by $11\text{k}$ I/O cycles \\
 Incremental DP (48\,KB $M$) & 24\,B/cycle & $\sim 1.5\times$ worse & Rejected: storing full $M$ matrix doubles SRAM macro count \\
 $23 \times \texttt{1024x8}$ & 23\,B/cycle & Infeasible & Rejected: capacity overflow during pass 0 before seam 1 retires \\
-\textbf{$28 \times \texttt{1024x8}$ (Chosen)} & \textbf{24\,B/cycle} & \textbf{Optimal} & \textbf{24 image banks + 4 RL-free pointer banks ($1.47\,\text{M}\,\mu\text{m}^2$ LEF macro footprint)} \\
+\textbf{$28 \times \texttt{1024x8}$ (Chosen)} & \textbf{24\,B/cycle} & \textbf{Optimal} & \textbf{24 image banks + 4 RL-free pointer banks ($1.47\,\text{M}\,\mu\text{m}^2$ Innovus macro area)} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -165,7 +165,7 @@ The design is floorplanned as a $4 \times 7$ macro grid with 97 standard-cell ro
 \textbf{Metric} & \textbf{Result} \\
 \midrule
 Die Area (\texttt{summaryReport.rpt}) & $2,677,466.878\,\mu\text{m}^2$ ($2016.18 \times 1327.99\,\mu\text{m}$) \\
-Macro / Std-Cell LEF Area & $1,470,781.712\,\mu\text{m}^2$ (28 macros) / $721,651.307\,\mu\text{m}^2$ \\
+Macro (Innovus) / Std-Cell Area & $1,470,781.712\,\mu\text{m}^2$ (28 macros) / $721,651.307\,\mu\text{m}^2$ \\
 Std-Cell Density (\texttt{SCE\_postRoute.summary}) & $93.566\%$ ($100.000\%$ with fillers; $65,653$ leaf insts) \\
 Synthesis Timing (\texttt{02\_SYN}) & Setup \texttt{MET} ($+0.02\,\text{ns}$ at $1.90\,\text{ns}$), Hold \texttt{MET} ($+0.07\,\text{ns}$) \\
 Post-Route STA (TA SDC $2.900\,\text{ns}$, SI-on) & Setup WNS $+0.201\,\text{ns}$, Hold WNS $+0.003\,\text{ns}$, $0$ violating paths, $0$ custom path groups \\
@@ -186,7 +186,7 @@ Formality LEC (Syn vs.\ Post-Route) & $10,920$ passing, $0$ failing, $0$ aborted
 \centering
 \includegraphics[width=\linewidth]{fig/sram_zoom.png}
 \end{minipage}
-\caption{Native Cadence Innovus APR views of \texttt{v23.1} (\texttt{v24.1} keeps the identical die, rows, and placement of all 28 macros): (left) full-chip layout ($2016.18 \times 1327.99\,\mu\text{m}$, $2,677,466.878\,\mu\text{m}^2$, $4 \times 7$ \texttt{sram\_1024x8\_t13} array); (right) close-up of SRAM macro pins, M6 power stripes, and routed standard-cell channels.}
+\caption{Native Cadence Innovus APR views of \texttt{v24.1}: (left) full-chip layout ($2016.18 \times 1327.99\,\mu\text{m}$, $2,677,466.878\,\mu\text{m}^2$, $4 \times 7$ \texttt{sram\_1024x8\_t13} array); (right) close-up of SRAM macro pins, M6 power stripes, and routed standard-cell channels.}
 \label{fig:layout}
 \end{figure}
 
@@ -200,7 +200,7 @@ Formality LEC (Syn vs.\ Post-Route) & $10,920$ passing, $0$ failing, $0$ aborted
 \centering
 \includegraphics[width=\linewidth]{fig/lvs_result.png}
 \end{minipage}
-\caption{Physical signoff verification excerpts for \texttt{v23.1} (\texttt{v24.1} re-verified: DRC 0, LVS top-level clean): (left) ICV DRC summary; (right) ICV LVS results.}
+\caption{Physical signoff verification excerpts for \texttt{v24.1}: (left) ICV DRC summary; (right) ICV LVS results.}
 \label{fig:drclvs}
 \end{figure}
 
@@ -250,7 +250,7 @@ All 18 official \texttt{ta\_v3} simulations (\texttt{PAT0}--\texttt{PAT5} across
 
 \begin{itemize}
   \item \textbf{Cycle Floor Proximity:} For two 32-seam runs, the theoretical I/O plus full-image read floor is $\sim 86.4\text{k}$ cycles ($\sim 11\text{k}$ I/O cycles per pattern plus 31 DP passes at 24\,B/cycle and backtrace). With \texttt{R-Skip}, our $90,026$ cycles sit within $4.2\%$ of this full-scan bound.
-  \item \textbf{Area \& Timing Limits:} Die area ($2,677,466.878\,\mu\text{m}^2$, 97 rows) is bounded by the 28 SRAM macros ($1,470,782\,\mu\text{m}^2$ LEF macro footprint; $1,947,604\,\mu\text{m}^2$ physical GDS bounding box) plus $721,651\,\mu\text{m}^2$ of standard cells at $93.566\%$ density. The period is bounded by \texttt{sram\_1024x8\_t13} ($T_{\min} = 1.536\,\text{ns}$, $\text{CLK}\!\to\!\text{Q} = 1.574\,\text{ns}$ max, $\text{PW}_{\text{low},\min} = 0.887\,\text{ns}$).
+  \item \textbf{Area \& Timing Limits:} Die area ($2,677,466.878\,\mu\text{m}^2$, 97 rows) is bounded by the 28 SRAM macros (Innovus-reported macro area $1,470,782\,\mu\text{m}^2$; LEF/GDS outline $28 \times 287.51 \times 241.93 = 1,947,604\,\mu\text{m}^2$) plus $721,651\,\mu\text{m}^2$ of standard cells at $93.566\%$ density. The period is bounded by \texttt{sram\_1024x8\_t13} ($T_{\min} = 1.536\,\text{ns}$, $\text{CLK}\!\to\!\text{Q} = 1.574\,\text{ns}$ max, $\text{PW}_{\text{low},\min} = 0.887\,\text{ns}$).
 \end{itemize}
 
 \end{document}
