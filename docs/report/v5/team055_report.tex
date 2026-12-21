@@ -166,10 +166,10 @@ The design is floorplanned as a $4 \times 7$ macro grid with 97 standard-cell ro
 \textbf{Metric} & \textbf{Result} \\
 \midrule
 Die Area (\texttt{summaryReport.rpt}) & $2,677,466.878\,\mu\text{m}^2$ ($2016.18 \times 1327.99\,\mu\text{m}$) \\
-Macro (Innovus) / Std-Cell Area & $1,470,781.712\,\mu\text{m}^2$ (28 macros) / $@STDA@\,\mu\text{m}^2$ \\
-Std-Cell Density (\texttt{SCE\_postRoute.summary}) & $@DEN@\%$ ($100.000\%$ with fillers; $@STD@$ std cells) \\
+Macro (Innovus) / Std-Cell Area & $1,470,781.712\,\mu\text{m}^2$ (28 macros) / $721,651.307\,\mu\text{m}^2$ \\
+Std-Cell Density (\texttt{SCE\_postRoute.summary}) & $93.573\%$ ($100.000\%$ with fillers; $65,653$ std cells) \\
 Synthesis Timing (\texttt{02\_SYN}) & Setup \texttt{MET} ($+0.00\,\text{ns}$ at $1.90\,\text{ns}$), Hold \texttt{MET} ($+0.07\,\text{ns}$) \\
-Post-Route STA (TA SDC $2.900\,\text{ns}$, SI-on) & Setup WNS $@SU@\,\text{ns}$, Hold WNS $@HO@\,\text{ns}$, $0$ violating paths, $0$ custom path groups \\
+Post-Route STA (TA SDC $2.900\,\text{ns}$, SI-on) & Setup WNS $+0.200\,\text{ns}$, Hold WNS $+0.003\,\text{ns}$, $0$ violating paths, $0$ custom path groups \\
 Innovus DRC / Connectivity / Antenna & $0$ geom DRC / $0$ opens or shorts / $0$ antenna violations \\
 ICV DRC / LVS / Overlap (\texttt{Q25}) & $0$ DRC / see note below / Pass ($0$ overlaps, min gap $0.6\,\mu\text{m}$) \\
 Formality (Reference Netlist vs.\ Post-Route) & $10,920$ passing, $0$ failing, $0$ aborted compare points \\
@@ -217,7 +217,7 @@ Table~\ref{tab:evolution} tracks our progression from the initial clean APR clos
 \begin{table}[htbp]
 \centering
 \small
-\setlength{\tabcolsep}{3.5pt}
+\setlength{\tabcolsep}{2.5pt}
 \caption{Design Evolution Across Major Milestones}
 \label{tab:evolution}
 \begin{tabular}{@{}lrrrr@{}}
@@ -229,7 +229,7 @@ Initial Clean APR (\texttt{R18s}) & $2,375,409$ & $1.800$ & $98,941$ & $4.230 \t
 Previous Compliant (\texttt{v21.1}, 98r, SI-on) & $2,684,907$ & $1.680$ & $91,155$ & $4.112 \times 10^{11}$ \\
 Compliant + \texttt{R-Skip} (\texttt{v22.1}, 98r, SI-on) & $2,684,907$ & $1.600$ & $90,026$ & $3.867 \times 10^{11}$ \\
 Submitted (\texttt{v23.1/2}, 97r, SI-on) & $2,677,467$ & $1.600$ & $90,026$ & $3.857 \times 10^{11}$ \\
-\textbf{Reset/Handshake Fix (\texttt{v25.1}, 97r, SI-on)} & $\mathbf{2,677,467}$ & $\mathbf{1.600}$ & $\mathbf{90,026}$ & $\mathbf{3.857 \times 10^{11}}$ \\
+\textbf{Reset/Handshake (\texttt{v25.1}, 97r)} & $\mathbf{2,677,467}$ & $\mathbf{1.600}$ & $\mathbf{90,026}$ & $\mathbf{3.857 \times 10^{11}}$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -255,7 +255,7 @@ All 18 official \texttt{ta\_v3} simulations (\texttt{PAT0}--\texttt{PAT5} across
 
 \begin{itemize}
   \item \textbf{Cycle Floor Proximity:} For two 32-seam runs, the theoretical I/O plus full-image read floor is $\sim 86.4\text{k}$ cycles ($\sim 11\text{k}$ I/O cycles per pattern plus 31 DP passes at 24\,B/cycle and backtrace). With \texttt{R-Skip}, our $90,026$ cycles sit within $4.2\%$ of this full-scan bound.
-  \item \textbf{Area \& Timing Limits:} Die area ($2,677,466.878\,\mu\text{m}^2$, 97 rows) is bounded by the 28 SRAM macros (Innovus-reported macro area $1,470,782\,\mu\text{m}^2$; LEF/GDS outline $28 \times 287.51 \times 241.93 = 1,947,604\,\mu\text{m}^2$) plus $@STDAI@\,\mu\text{m}^2$ of standard cells at $@DEN@\%$ density. The period is bounded by \texttt{sram\_1024x8\_t13} ($T_{\min} = 1.536\,\text{ns}$, $\text{CLK}\!\to\!\text{Q} = 1.574\,\text{ns}$ max, $\text{PW}_{\text{low},\min} = 0.887\,\text{ns}$).
+  \item \textbf{Area \& Timing Limits:} Die area ($2,677,466.878\,\mu\text{m}^2$, 97 rows) is bounded by the 28 SRAM macros (Innovus-reported macro area $1,470,782\,\mu\text{m}^2$; LEF/GDS outline $28 \times 287.51 \times 241.93 = 1,947,604\,\mu\text{m}^2$) plus $721,651\,\mu\text{m}^2$ of standard cells at $93.573\%$ density. The period is bounded by \texttt{sram\_1024x8\_t13} ($T_{\min} = 1.536\,\text{ns}$, $\text{CLK}\!\to\!\text{Q} = 1.574\,\text{ns}$ max, $\text{PW}_{\text{low},\min} = 0.887\,\text{ns}$).
 \end{itemize}
 
 \end{document}
