@@ -768,7 +768,8 @@ module SCE (                // DO NOT modify interface
     always @(posedge i_clk) begin
 `ifdef M_ICEN
 `ifdef CYC_A
-        icenG <= ini_c ? 6'h3f : {o_cen[0], (icen_c[16] || ckmask || rlw) && !(ckg || ckt), icen_c[12], icen_c[8] || rlw, icen_c[4] || rlw, icen_c[0] || rlw};
+        icenG <= (i_rst || ini_c) ? 6'h3f :   // TA A142: SRAM WEN is 1 (no write) from the first i_clk rise with i_rst high
+                 {o_cen[0], (icen_c[16] || ckmask || rlw) && !(ckg || ckt), icen_c[12], icen_c[8] || rlw, icen_c[4] || rlw, icen_c[0] || rlw};
 `else
         icenG <= ini_c ? 6'h3f : {o_cen[0], (icen_c[16] || ckmask) && !(ckg || ckt), icen_c[12], icen_c[8], icen_c[4], icen_c[0]};
 `endif
@@ -1264,7 +1265,7 @@ module SCE (                // DO NOT modify interface
 `else
             pa_r[pg]   <= btp ? {bgrp[pg], bqa[pg]} : pwr ? {s3rm[6:2], s3k, wiq[pg]} : {c6a[6:2], 3'd7, c6a[1:0]};
 `endif
-            pcen_r[pg] <= ini_c ? 1'b1 : btp ? !issue : !(pwr || c6w || c6rd);
+            pcen_r[pg] <= (i_rst || ini_c) ? 1'b1 : btp ? !issue : !(pwr || c6w || c6rd);
             pwen_r[pg] <= btp ? 1'b1   : !(pwr || c6w);
 `else
             pa_r[pg]   <= btp ? {bgrp[pg], bqa[pg]} : {s3rm[6:2], s3k, wiq[pg]};
@@ -2308,7 +2309,7 @@ module SCE (                // DO NOT modify interface
                                             // one-hot ic * 6 + il (ic 7 il 5 is never reached), ir == 127 (registered, set >= 47 cycles before use)
     wire [46:0] inpos_n = in_v ? {inpos[45:0], inpos[46]} : inpos;
     wire       in_end = in_v && inpos[46] && irl;
-    assign     ini_d  = so[S_IN] && ({ic, il, ir} == 13'd0) && !in_v && !i_in_valid;   // FSM initial state: nothing received yet
+    assign     ini_d  = so[S_IN] && ({ic, il, ir} == 13'd0) && !in_v && !(i_in_valid && rdy);   // FSM initial state: nothing received yet
     wire       dp_n   = (bt_done && !pn1) || rdg || (so[S_DP] && !(slot_end && last_slot));
     wire       pre_n  = 1'b0;
     wire       prep_n = bt_done && pn1;
@@ -2556,9 +2557,9 @@ module SCE (                // DO NOT modify interface
         end else begin
             so <= 10'd1 << st_n;
             so[S_BT] <= r370_btn;   // SCE370: direct decode (== st_n == S_BT)
-            in_v <= i_in_valid && (st == S_IN);
-            for (rs0 = 0; rs0 < 6; rs0 = rs0 + 1) ldA[rs0] <= rdv_p2 || (i_in_valid && in_n && ilg_n[rs0]);
-            inqR <= {6{i_in_valid && in_n}};
+            in_v <= i_in_valid && rdy;   // TA A120-2: a word is taken only when i_in_valid and o_in_ready are both high (rdy == o_in_ready == S_IN except right after reset)
+            for (rs0 = 0; rs0 < 6; rs0 = rs0 + 1) ldA[rs0] <= rdv_p2 || (i_in_valid && rdy && in_n && ilg_n[rs0]);
+            inqR <= {6{i_in_valid && rdy && in_n}};
         end
 `ifdef SCE_DBG
     always @(posedge i_clk) if (!inix[0] && r370_btn !== (st_n == S_BT)) $display("R370 MISMATCH sod %b st_n %0d @%0t", r370_btn, st_n, $time);
