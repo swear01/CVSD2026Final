@@ -11,4 +11,7 @@
 - `sims.txt`: PAT0-5 post at 1 ps and 10 ps, 12/12; early-valid with reset 2/3/5 cycles, RTL, gate and post, 36/36. RTL with a 1-cycle reset fails 3 of 4 cases (not required, A145). `accept_tar.txt`: 18/18 from the packed tar. `adversarial.tsv`: 13/13 post and 13/13 RTL.
 - `min_pulse_width.txt`: native Innovus pulse-width and period checks clean at 2.900 ns. At 1.600 ns all 28 SRAMs are reported, because the 0.1 ns uncertainty is subtracted; without it the worst low pulse is about 4 ps above the minimum.
 - Restoring the packed database and exporting again gives the same `SCE_pr.v` and `SCE_pr.sdf` (headers ignored).
-- ADFP confirmation run: not done yet.
+- ADFP confirmation run (cvsd-vm-2, Innovus DDI 25.10, dc_shell 2026.03, VCS 2024.09-sp2), 2026-12-22: `flow/v6/adfp/all.sh`, values read from screenshots of `result.txt`.
+  - Run 2 (`~/v6adfp_confirm2`, 16:26-17:23): synthesis from RTL gives the same `SCE_syn.v` (header ignored), setup +0.03, hold +0.07, area 2751759.449548; the restored database gives the same `SCE_pr.v` and `SCE_pr.sdf`, setup +0.298, hold +0.004, DRC, connectivity, antenna, pulse width and clock checks clean; simulations 24/24 PASS (RTL, gate, post, post with the regenerated files; PAT0-5), golden cycles, 0 timing violations.
+  - Run 1 (`~/v6adfp_confirm`): the remote terminal closed at 14:41:46 and SIGHUP killed DC and gate PAT5 in spite of `nohup`; everything else passed. Run 2 used `setsid`.
+  - Not done on ADFP: a new GDS export, a comparison of the gate-level SDF, ICV and Formality. The packed reports are the ones from our own machine (same numbers).
