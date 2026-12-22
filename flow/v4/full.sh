@@ -1,0 +1,3 @@
+# full.sh STEP HOST : ship SCE_pr.{v,sdf} of an ECO round to host5 and start 1.600 sims, both timescales
+W=$(cat ~/.agent-worktrees/cvsd-final-sce-main/exp/o2/rows/eco/v232e1/$1/work); ssh -o BatchMode=yes $2 "until grep -Fxq O3_TA_DONE $W/run.out || [ -s /var/tmp/v4/eco/$1.rc ]; do sleep 1; done; ssh -o BatchMode=yes host5 mkdir -p /var/tmp/v4/pr/$1; rsync -a $W/pkg/chk/SCE_pr.v $W/pkg/chk/SCE_pr.sdf host5:/var/tmp/v4/pr/$1/" 2>/dev/null
+ssh -o BatchMode=yes host5 "cd /var/tmp/v4; for ts in 1ps 10ps; do setsid nohup bash post.sh /var/tmp/v4/pr/$1 $1 1.6 '0 1 2 3 4 5' \$ts > post/${1}_1.6_\$ts.txt 2>&1 </dev/null & done" 2>/dev/null; echo started $1 $W

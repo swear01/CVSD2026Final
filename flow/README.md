@@ -1,4 +1,4 @@
-# flow/: scripts that produced v23.1
+# flow/: scripts that produced v23.1 (v26.1 is in `v6/`)
 
 Every file here was moved from the tree at tag `archive/pre-cleanup-1218` (`git show archive/pre-cleanup-1218:<old path>`).
 Scripts are historical records. They still point at the old absolute paths (saved copies of untracked inputs: see `inputs_v231/` below) (`~/.agent-worktrees/cvsd-final-sce-main/exp/...`,
@@ -6,7 +6,7 @@ Scripts are historical records. They still point at the old absolute paths (save
 
 v23.1 = a14c RTL (`SCE.v` sha f0022377) -> DC (`SCE_syn.v` 3d0b5590) -> reclaim netlist -> 97-row APR draw 8650 (CTS leaf transition 0.15, "lt15")
 -> TA-DB export (SI on + A76) -> data/clock ECO chain e8a..e8t, s3, s4d, cb2, cb3 -> pack -> sign-off.
-Trace sources: first line of `V23.1_MANIFEST.sha256`, `docs/LEDGER.md` (12/17 entries), `docs/acceptance/`, the `base`/`work` pointer files of each ECO step.
+Trace sources: first line of `docs/acceptance/V23.1_MANIFEST.sha256`, `docs/LEDGER.md` (12/17 entries), `docs/acceptance/`, the `base`/`work` pointer files of each ECO step.
 
 ## Order
 

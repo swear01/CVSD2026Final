@@ -1,0 +1,256 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.1cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+
+
+\setlength{\parskip}{0.42em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{2em}
+\setlist[itemize]{leftmargin=1.4em, itemsep=0.2em, topsep=0.2em}
+\setlist[enumerate]{leftmargin=1.5em, itemsep=0.2em, topsep=0.2em}
+
+\title{\textbf{CVSD 2026 Fall (115-1) Final Project Report}\\
+\large Seam Carving Engine (SCE)}
+\author{Team 055 \\
+\small Ssu-Wei Huang (\texttt{STUDENT_ID}) \quad Wei-Lin Chen (\texttt{STUDENT_ID})}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present the design, physical implementation, and signoff verification of a bit-exact hardware Seam Carving Engine (\texttt{SCE}) in TSMC 130\,nm CMOS technology. The engine performs content-aware vertical seam removal on $188 \times 128$ 8-bit grayscale images using forward-energy dynamic programming (DP) for $8$ to $32$ seams. Guided by an Area $\times$ Time ($A \times T$) cost model where die area is dominated by SRAM macros, we adopt a 28-macro architecture built exclusively from \texttt{sram\_1024x8\_t13} instances: 24 image banks delivering 24 pixels/cycle and 4 back-pointer banks compressed to 1.5\,bit/cell via a proven RL-free encoding bound. Combined with 24-lane pipelined DP, lazy compaction ($NL=4$), bidirectional Left-Skip and floating-cut Right-Skip (\texttt{R-Skip}) speculation, SI-aware APR closure, and targeted clock/cold-data ECOs, the sealed \texttt{v24.1} deliverable achieves a die area of $2,677,466.878\,\mu\text{m}^2$ (97 standard-cell rows), a declared post-layout clock period of $1.600\,\text{ns}$ (aligned to the $0.02\,\text{ns}$ grid), and $90,026$ total cycles across the 32-seam \texttt{PAT2}+\texttt{PAT5} benchmarks, yielding an $A \times T$ score of $3.85667 \times 10^{11}\,\mu\text{m}^2\!\cdot\text{ns}$ with zero DRC/LVS/LEC/antenna errors and full functional pass across all 18 official simulations and 13 extreme adversarial post-layout SDF tests. Relative to the previous submission (\texttt{v23.2}), \texttt{v24.1} changes only the reset scheme (\texttt{i\_rst} is no longer registered); every output after reset is cycle-identical.
+\end{abstract}
+
+\section{Algorithm Design}
+
+\subsection{Forward-Energy Seam Carving Formulation}
+Given an $H \times W$ ($128 \times 188$) 8-bit grayscale image $p$, each iteration identifies and removes one continuous vertical seam of minimal forward energy. For pixel $p_{i,j}$ at row $i$ and column $j$, let $U = p_{i-1,j}$, $L = p_{i,(j-1) \bmod W}$, and $R = p_{i,(j+1) \bmod W}$ (wrapping horizontally at $j=0$ and $j=W-1$). The three transition costs are:
+\begin{equation}
+C_U(i,j) = |R - L|, \qquad
+C_L(i,j) = C_U(i,j) + |U - L|, \qquad
+C_R(i,j) = C_U(i,j) + |U - R|,
+\end{equation}
+with $C_U(0,j) = C_L(0,j) = C_R(0,j) = 0$ and $M(0,j) = 0$ on the top row. For $i \ge 1$, the minimum cumulative cost $M(i,j)$ obeys the DP recurrence:
+\begin{equation}
+M(i,j) = \min \begin{cases}
+M(i-1, j) + C_U(i,j) & \text{(priority 1: top)} \\
+M(i-1, j-1) + C_L(i,j) & \text{(priority 2: top-left, } j > 0\text{)} \\
+M(i-1, j+1) + C_R(i,j) & \text{(priority 3: top-right, } j < W-1\text{)}
+\end{cases}
+\end{equation}
+Ties are broken strictly in the order $\text{top} > \text{top-left} > \text{top-right}$, and backtrace starts from the leftmost minimum in the bottom row ($i=127$). Pixels along the traced seam are removed, shifting remaining right-hand pixels left by one column.
+
+\subsection{Algorithmic Analysis and Improvements}
+To minimize $A \times T$ without sacrificing bit-exactness on arbitrary hidden images (\texttt{PAT6}/\texttt{PAT7}), we established five key algorithmic properties:
+
+\begin{enumerate}
+  \item \textbf{RL-Free 1.5\,bit/cell Back-Pointer Compression (6 $\to$ 4 SRAM Macros).}
+  Consider any adjacent column pair $(j, j+1)$ on row $i$. If cell $j$ selects top-right ($R$, from $j+1$), then $M(i-1, j+1) + C_R(i,j) < M(i-1, j) + C_U(i,j)$ strictly (since top has higher tie priority). Simultaneously, if cell $j+1$ selected top-left ($L$, from $j$), we would require $M(i-1, j) + C_L(i, j+1) \le M(i-1, j+1) + C_U(i, j+1)$. Summing these inequalities yields $|U_j - R_j| + |U_{j+1} - L_{j+1}| < 0$, which is impossible because absolute differences are non-negative. Thus, an adjacent $(R, L)$ pointer pair never occurs. Each column pair has at most 8 valid combinations ($3^2 - 1 = 8$, or $3$\,bits per pair = $1.5$\,bit/cell). Packing 3 lane pairs (9 bits) per quarter (8 bits in pointer SRAM plus 1 overflow bit in unused chunk-7 slots of image banks 20--23) reduces pointer storage to the minimum of 4 \texttt{sram\_1024x8\_t13} macros.
+
+  \item \textbf{Exact 15-Bit Cumulative Cost $M$ vs.\ Bit-Width Reduction.}
+  Although per-row normalization ($M(i,j) - \min_k M(i,k)$) with 11-bit saturation matches natural test images, we constructed an adversarial switching-corridor image where stored relative costs reach $5,100$ and 11-bit saturation produces a wrong seam. Since a winning path satisfies $M(i,j) - \min_k M(i,k) \le 255 \times (127 - i) \le 32,385$, we retain a full 15-bit $M$ datapath to guarantee 100\% bit-exactness on unknown hidden patterns.
+
+  \item \textbf{Lazy Compaction ($NL = 4$).}
+  Rewriting compacted rows into SRAM after every seam incurs heavy write-back cycles. We defer compaction for up to $NL = 4$ seams by maintaining sorted per-row seam thresholds. Incoming pixels are compacted on the fly as they stream out of SRAM; full write-back occurs once every 4 seams, and the final output pass drops any remaining pending seams on the fly.
+
+  \item \textbf{Left-Skip Speculation with Checkpointing.}
+  Passes whose active seam remains to the right of column 98 (or column 50 in late passes) leave the left-hand DP matrix unchanged. We checkpoint the boundary cost and overflow state at the pivot column; subsequent passes skip reading and recomputing leading chunks unless a mismatch or left-crossing occurs, in which case the pass is replayed in full.
+
+  \item \textbf{Floating-Cut Right-Skip (\texttt{R-Skip}).}
+  Mirroring Left-Skip on the right side, a write-back pass seeds a checkpoint at column 72, and the skip boundary shifts left by one lane per pending seam. Right and left skips operate on disjoint passes and share four image bank slots for state storage, reducing \texttt{PAT5} from $48,261$ to $47,132$ cycles ($-1,129$ cycles in \texttt{v23.1}).
+\end{enumerate}
+
+\section{Hardware Implementation}
+
+\subsection{Memory Architecture and Design Space Exploration}
+Because SRAM macros account for over $70\%$ of the chip bounding area, selecting the optimal memory organization is the primary $A \times T$ lever (Table~\ref{tab:dse}).
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\caption{Memory Architecture Design Space Exploration}
+\label{tab:dse}
+\begin{tabular}{@{}lllp{5.8cm}@{}}
+\toprule
+\textbf{Candidate} & \textbf{Bandwidth} & \textbf{Est.\ $A \times T$} & \textbf{Verdict \& Bottleneck} \\
+\midrule
+$3+1 \times \texttt{8192x8}$ & 3\,B/cycle & $\sim 4\times$ worse & Rejected: $\sim 390\text{k}$ cycles and slower macro ($T_{\min}=2.18\,\text{ns}$) \\
+$48 \times \texttt{1024x8}$ & 48\,B/cycle & Worse & Rejected: $2\times$ SRAM area while bounded by $11\text{k}$ I/O cycles \\
+Incremental DP (48\,KB $M$) & 24\,B/cycle & $\sim 1.5\times$ worse & Rejected: storing full $M$ matrix doubles SRAM macro count \\
+$23 \times \texttt{1024x8}$ & 23\,B/cycle & Infeasible & Rejected: capacity overflow during pass 0 before seam 1 retires \\
+\textbf{$28 \times \texttt{1024x8}$ (Chosen)} & \textbf{24\,B/cycle} & \textbf{Optimal} & \textbf{24 image banks + 4 RL-free pointer banks ($1.47\,\text{M}\,\mu\text{m}^2$ Innovus macro area)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 28 \texttt{sram\_1024x8\_t13} macros are organized as:
+\begin{itemize}
+  \item \textbf{24 Image Banks:} Pixel $(r, j)$ maps to bank $j \bmod 24$ at address $8r + \lfloor j / 24 \rfloor$. Each read fetches a 24-pixel chunk in a single cycle (8 cycles per 188-pixel row; $128 \times 8 = 1024$ words exact fit).
+  \item \textbf{4 Pointer Banks (Quarter-Checkerboard):} Four consecutive rows $r = 4g + j + 1$ and 6-column quarter $q = \lfloor c / 6 \rfloor$ map to pointer macro $(r + q) \bmod 4$ at address $\{g, q\}$. One simultaneous read across all 4 macros returns 4 rows of pointers (3 lane pairs $\times$ 3 bits = 9 bits per quarter, with the 9th overflow bit stored in image bank $20+M$ at $\{g, j, 7\}$ bit $k$).
+\end{itemize}
+
+\subsection{Top-Level Architecture, Datapath, and Signoff Engineering}
+Figure~\ref{fig:arch} illustrates the top-level hardware architecture of \texttt{SCE}.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    font=\small,
+    >=Stealth,
+    blk/.style={draw, rounded corners=2pt, fill=blue!5, minimum height=0.85cm, align=center, inner sep=4pt},
+    sram/.style={draw, rounded corners=2pt, fill=yellow!15, minimum height=0.85cm, align=center, inner sep=4pt},
+    ctrl/.style={draw, rounded corners=2pt, fill=green!7, minimum height=0.8cm, align=center, inner sep=4pt},
+    arr/.style={->, thick}
+]
+\node[blk] (in) {\texttt{i\_in\_data[31:0]}\\(\texttt{valid/ready})};
+\node[sram, right=0.55cm of in] (img) {\textbf{24$\times$ Image SRAM}\\(\texttt{1024x8}, 24\,px/cyc)};
+\node[blk, right=0.55cm of img] (dp) {\textbf{24-Lane DP}\\(\texttt{q0/qa/s1/s2/s3} + \texttt{ML/FL})};
+\node[blk, right=0.55cm of dp] (arg) {\textbf{Streamed Argmin}\\(9-cyc Drain + \texttt{cz})};
+
+\node[ctrl, below=0.75cm of img] (comp) {\textbf{On-the-Fly Compactor}\\(\texttt{th} Sorter + \texttt{G\_PL} $NL{=}4$)};
+\node[sram, below=0.75cm of dp] (ptr) {\textbf{4$\times$ Pointer SRAM}\\(Quarter Checkerboard)};
+\node[ctrl, below=0.75cm of arg] (bt) {\textbf{4-Row/Read Backtrace}\\+ \texttt{L-Skip} / \texttt{R-Skip}};
+\node[blk, below=0.75cm of in] (out) {\texttt{oC/oR} Gearbox\\$\to$ \texttt{o\_out\_data[31:0]}};
+
+\draw[arr] (in) -- (img);
+\draw[arr] (img) -- (comp);
+\draw[arr] (comp) -- (dp);
+\draw[arr] (dp) -- (arg);
+\draw[arr] (dp) -- (ptr);
+\draw[arr] (arg) -- (bt);
+\draw[arr] (ptr) -- (bt);
+\draw[arr] (bt) -- (comp);
+\draw[arr] (comp) -- (out);
+\end{tikzpicture}%
+}
+\caption{Top-level block diagram of the Seam Carving Engine (\texttt{SCE}).}
+\label{fig:arch}
+\end{figure}
+
+Key datapath and signoff techniques include:
+\begin{itemize}
+  \item \textbf{24-Lane Pipelined DP \& \texttt{ML}/\texttt{FL} Shift Line:} The DP datapath evaluates 24 pixels/cycle across stages \texttt{q0/qa/s1/s2/s3}: \texttt{s1} registers the candidate path sums ($s_U, s_L, s_R$), combinational comparison after \texttt{s1} is registered at \texttt{s2} into \texttt{winbase}/\texttt{ltl}/\texttt{ltr}, and \texttt{s3} forms pointer codes. The previous-row $M$ line uses a chunk shift register (\texttt{ML} + 3 \texttt{FL} stages, 24 lanes $\times$ 15 bits) with a fixed read tap at $n_C - 5$, while column-0's wrapped $|p_1 - p_{\text{last}}|$ term (\texttt{cz}) is deferred and folded cleanly.
+  \item \textbf{Streamed Argmin \& 4-Row Composite Backtrace:} As row-127 chunks exit \texttt{s2}, a streamed reduction (12 pairs $\to$ 6 winners $\to$ 3 finalists $\to$ running minimum, leftmost on ties) completes in a 9-cycle drain (\texttt{DN=9}). Each pointer SRAM read decodes a 4-row group via a composite 4-row chain across 6 start lanes, re-reading only upon quarter boundary exit.
+  \item \textbf{X-State Elimination, Reset, ICGs, \& Synthesis:} \texttt{i\_rst} is synchronous and never registered: it directly resets the FSM state, input handshake, and output registers, so \texttt{o\_in\_ready} and \texttt{o\_out\_valid} are 0 after the first \texttt{i\_clk} rising edge with \texttt{i\_rst} high. The other control registers are initialized in the FSM initial state (no input accepted yet); pure datapath registers have no reset. After reset, all outputs are cycle-identical to \texttt{v23.2}. All 28 SRAM \texttt{CEN} pins are tied active (\texttt{TIELO}) to eliminate \texttt{CEN} setup bottlenecks, and \texttt{R370\_NOICG} leaves clock gating exclusively to Design Compiler (\texttt{-gate\_clock}: 298 \texttt{TLATNCAX12} ICGs in the synthesized netlist, merged by CCOpt into 73 ICGs of sizes X2--X8 after clock-tree synthesis). Synthesis runs with \texttt{CYCLE 1.90} and restores the TA \texttt{0.1} uncertainty before reporting (\texttt{timing\_max} $+0.02\,\text{ns}$, \texttt{timing\_min} $+0.07\,\text{ns}$).
+  \item \textbf{SI-Aware Signoff \& Targeted Clock/Data ECO:} Routing forbids pin feedthrough on SRAM macros (\texttt{-routeAllowPinAsFeedthrough} \texttt{false}). Post-route closure enables SI-on (\texttt{setSIMode} \texttt{-setup\_slack 3.0} \texttt{-hold\_slack 3.0}) and removes all custom path groups before signoff. Targeted ECO applies 4 single-sink clock sibling taps (\texttt{CLKINVX1}; 3 launch-side, 1 capture-side), 8 data-cell upsizes, 2 output-driver upsizes, 1 output-driver move, and 3 \texttt{AND3X1}$\to$\texttt{AND3X2} swaps for M1 spacing to close timing at $1.600\,\text{ns}$ in 97 rows.
+\end{itemize}
+
+\section{APR Results}
+
+The design is floorplanned as a $4 \times 7$ macro grid with 97 standard-cell rows ($2016.18 \times 1327.99\,\mu\text{m}$), $2\,\mu\text{m}$ M7/M8 VDD/VSS core power rings, $2\,\mu\text{m}$ M6 vertical power stripes, follow-pin power rails, and core fillers, using the official TA v3 \texttt{sram\_1024x8\_t13.vclef}. Table~\ref{tab:apr_summary} summarizes the \texttt{v24.1} signoff metrics, Figure~\ref{fig:layout} shows the full-chip Innovus layout and macro channel zoom, and Figure~\ref{fig:drclvs} shows the ICV DRC/LVS signoff verification.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\caption{APR and Signoff Summary (\texttt{v24.1}, 97 Standard-Cell Rows, SI-On)}
+\label{tab:apr_summary}
+\begin{tabular}{@{}lp{8.6cm}@{}}
+\toprule
+\textbf{Metric} & \textbf{Result} \\
+\midrule
+Die Area (\texttt{summaryReport.rpt}) & $2,677,466.878\,\mu\text{m}^2$ ($2016.18 \times 1327.99\,\mu\text{m}$) \\
+Macro (Innovus) / Std-Cell Area & $1,470,781.712\,\mu\text{m}^2$ (28 macros) / $721,651.307\,\mu\text{m}^2$ \\
+Std-Cell Density (\texttt{SCE\_postRoute.summary}) & $93.566\%$ ($100.000\%$ with fillers; $65,653$ leaf insts) \\
+Synthesis Timing (\texttt{02\_SYN}) & Setup \texttt{MET} ($+0.02\,\text{ns}$ at $1.90\,\text{ns}$), Hold \texttt{MET} ($+0.07\,\text{ns}$) \\
+Post-Route STA (TA SDC $2.900\,\text{ns}$, SI-on) & Setup WNS $+0.201\,\text{ns}$, Hold WNS $+0.003\,\text{ns}$, $0$ violating paths, $0$ custom path groups \\
+Innovus DRC / Connectivity / Antenna & $0$ geom DRC / $0$ opens or shorts / $0$ antenna violations \\
+ICV DRC / LVS / Overlap (\texttt{Q25}) & $0$ DRC / Clean (SRAM blackbox class only) / Pass ($0$ overlaps, min gap $0.6\,\mu\text{m}$) \\
+Formality LEC (Syn vs.\ Post-Route) & $10,920$ passing, $0$ failing, $0$ aborted compare points \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.55\linewidth}
+\centering
+\includegraphics[width=\linewidth]{fig/full_chip.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.42\linewidth}
+\centering
+\includegraphics[width=\linewidth]{fig/sram_zoom.png}
+\end{minipage}
+\caption{Native Cadence Innovus APR views of \texttt{v24.1}: (left) full-chip layout ($2016.18 \times 1327.99\,\mu\text{m}$, $2,677,466.878\,\mu\text{m}^2$, $4 \times 7$ \texttt{sram\_1024x8\_t13} array); (right) close-up of SRAM macro pins, M6 power stripes, and routed standard-cell channels.}
+\label{fig:layout}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{fig/drc_result.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{fig/lvs_result.png}
+\end{minipage}
+\caption{Physical signoff verification excerpts for \texttt{v24.1}: (left) ICV DRC summary; (right) ICV LVS results.}
+\label{fig:drclvs}
+\end{figure}
+
+\section{Performance Evaluation}
+
+\subsection{Architectural and Physical Evolution}
+Table~\ref{tab:evolution} tracks our progression from the initial clean APR closure to the sealed \texttt{v24.1} deliverable. Moving from 6 to 4 pointer banks, adding lazy compaction ($NL=4$), Left-Skip and floating-cut \texttt{R-Skip}, complying with SI-on and zero custom path groups, and tightening from 98 rows (\texttt{v22.1}) to 97 rows (\texttt{v23.1}) via targeted clock/cold-data ECOs reduced total $A \times T$ to $3.85667 \times 10^{11}\,\mu\text{m}^2\!\cdot\text{ns}$. The \texttt{v23.2} and \texttt{v24.1} reset fixes re-run synthesis and APR with an unchanged cycle count.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\caption{Design Evolution Across Major Milestones}
+\label{tab:evolution}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Milestone} & \textbf{Die Area ($\mu\text{m}^2$)} & \textbf{Period (ns)} & \textbf{PAT2+PAT5} & \textbf{Score ($A \times T$)} \\
+\midrule
+Initial Clean APR (\texttt{R18s}) & $2,375,409$ & $1.800$ & $98,941$ & $4.230 \times 10^{11}$ \\
+\texttt{wbp0} Package (\texttt{v6}, 98r) & $2,599,383$ & $1.730$ & $91,160$ & $4.099 \times 10^{11}$ \\
+Previous Compliant (\texttt{v21.1}, 98r, SI-on) & $2,684,907$ & $1.680$ & $91,155$ & $4.112 \times 10^{11}$ \\
+Compliant + \texttt{R-Skip} (\texttt{v22.1}, 98r, SI-on) & $2,684,907$ & $1.600$ & $90,026$ & $3.867 \times 10^{11}$ \\
+Submitted (\texttt{v23.1/2}, 97r, SI-on) & $2,677,467$ & $1.600$ & $90,026$ & $3.857 \times 10^{11}$ \\
+\textbf{Direct Reset (\texttt{v24.1}, 97r, SI-on)} & $\mathbf{2,677,467}$ & $\mathbf{1.600}$ & $\mathbf{90,026}$ & $\mathbf{3.857 \times 10^{11}}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Simulation Results and Bottleneck Analysis}
+All 18 official \texttt{ta\_v3} simulations (\texttt{PAT0}--\texttt{PAT5} across \texttt{01\_RTL} at $10.0\,\text{ns}$, \texttt{03\_GATE} at $2.60\,\text{ns}$, and \texttt{05\_POST} at $1.600\,\text{ns}$) pass with identical cycle counts and zero post-reset timing violations (both standard $10\,\text{ps}$ and $1\,\text{ps}$ timescale checks). A reset monitor added outside the TA testbench checks \texttt{o\_in\_ready}$\,=0$ and \texttt{o\_out\_valid}$\,=0$ at every \texttt{i\_clk} rising edge after the first one with \texttt{i\_rst} high, in RTL, gate-level, and post-layout runs. All 13 adversarial post-layout SDF tests (covering \texttt{0x00/0xFF} output toggling at odd seam counts, 24-bank simultaneous switching, exact $M=32,385$ saturation, switching corridors, Left-Skip/CZ rollback triggers, and $35\%$ random input stalls) pass at $1.600\,\text{ns}$ ($1\,\text{ps}$, \texttt{+maxdelays}) with zero mismatches and zero post-reset violations. The total \texttt{PAT2}+\texttt{PAT5} time is $900,260.00\,\text{ns}$ for \texttt{01\_RTL} at $10.0\,\text{ns}$, $234,067.60\,\text{ns}$ for \texttt{03\_GATE} at $2.60\,\text{ns}$, and $144,041.60\,\text{ns}$ for \texttt{05\_POST} at $1.600\,\text{ns}$. Table~\ref{tab:patterns} lists the 32-seam results.
+
+\begin{table}[htbp]
+\centering
+\caption{32-Seam Post-Layout Performance Summary (\texttt{v24.1}, Declared Period $1.600\,\text{ns}$)}
+\label{tab:patterns}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Pattern} & \textbf{Seam Count} & \textbf{Sim.\ Cycles} & \textbf{Sim.\ Time (ns)} \\
+\midrule
+\texttt{PAT2} (\texttt{IMG00}) & 32 & $42,894$ & $68,630.40$ \\
+\texttt{PAT5} (\texttt{IMG01}) & 32 & $47,132$ & $75,411.20$ \\
+\midrule
+\textbf{Total (\texttt{PAT2} + \texttt{PAT5})} & \textbf{64} & $\mathbf{90,026}$ & $\mathbf{144,041.60}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Cycle Floor Proximity:} For two 32-seam runs, the theoretical I/O plus full-image read floor is $\sim 86.4\text{k}$ cycles ($\sim 11\text{k}$ I/O cycles per pattern plus 31 DP passes at 24\,B/cycle and backtrace). With \texttt{R-Skip}, our $90,026$ cycles sit within $4.2\%$ of this full-scan bound.
+  \item \textbf{Area \& Timing Limits:} Die area ($2,677,466.878\,\mu\text{m}^2$, 97 rows) is bounded by the 28 SRAM macros (Innovus-reported macro area $1,470,782\,\mu\text{m}^2$; LEF/GDS outline $28 \times 287.51 \times 241.93 = 1,947,604\,\mu\text{m}^2$) plus $721,651\,\mu\text{m}^2$ of standard cells at $93.566\%$ density. The period is bounded by \texttt{sram\_1024x8\_t13} ($T_{\min} = 1.536\,\text{ns}$, $\text{CLK}\!\to\!\text{Q} = 1.574\,\text{ns}$ max, $\text{PW}_{\text{low},\min} = 0.887\,\text{ns}$).
+\end{itemize}
+
+\end{document}
