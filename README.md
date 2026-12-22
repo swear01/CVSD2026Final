@@ -1,51 +1,52 @@
 # CVSD final project: Seam Carving Engine (SCE), team055
 
 Hardware seam-carving engine for an 188x128 8-bit image (remove `i_seam_num` = 8..32 vertical seams with forward energy, stream the result out).
-Flow: RTL -> Design Compiler synthesis -> Innovus place-and-route -> gate-level and post-layout simulation. TSMC 0.13 um; 28 `sram_1024x8_t13` macros (24 image + 4 back-pointer).
-Spec: `docs/materials/115-1_final.pdf`. Design notes: `docs/NOTES.md`.
+Flow: RTL -> Design Compiler synthesis -> Innovus place-and-route -> gate-level and post-layout simulation. TSMC 0.13 um; 32 `sram_1024x8_t13` macros (24 image, 5 pointer, 3 border).
+Spec: `docs/materials/115-1_final.pdf`. Architecture: `flow/v7/SPEC.md`.
 
-## Final result: v26.1 (submission v6, 2026-12-22)
+## Team
+
+team055: [swear01](https://github.com/swear01) and [No-one-Here1111](https://github.com/No-one-Here1111).
+
+## Final result: v27.1 (submission v7, 2026-12-23 06:08)
 
 | Item | Value |
 |---|---|
-| Clock period (declared) | 1.600 ns |
-| Cycles PAT2 + PAT5 | 90,026 (42,894 + 47,132) |
-| Die area | 2,677,466.878 um^2 (97 standard-cell rows) |
-| Score proxy AT = area x period x cycles | 3.85667e11 (same as v23.1 and v23.2) |
-| Checks passed | STA at APR CYCLE 2.90 (setup +0.298, hold +0.004 ns), RTL/gate/post simulation PAT0-5, 13 adversarial cases, Innovus and ICV DRC, LEC of the DC netlist against the layout, full confirmation run on ADFP |
-| Not fully passed | Formality RTL against the DC netlist: 9,159 pass, 2,268 fail, cause not fully proven. Raw ICV LVS is FAIL on the SRAM black-box ports only |
-| Submitted | ADFP `cvsd_hw_team055_final_v6.tar.gz`, sha256 `1ca312dc233a67017aaaa1c71f73c423ff0a562dcd45e05c3f72ba5e59e7f67c`; COOL attempt 4 `team055_final_v6.tar.gz`, sha256 `d5860a182c434834a3496422e5a71d1aec8865985a651bed8fc11380f3c549a9` |
+| Clock period (declared) | 1.74 ns |
+| Cycles PAT2 + PAT5 | 60,819 (29,538 + 31,281) |
+| Die area | 3,428,046.408 um^2 (140 standard-cell rows) |
+| Score proxy AT = area x period x cycles | 3.62773e11 (v26.1: 3.85667e11, -5.94 %). The hidden image PAT7 is not included |
+| Checks passed | STA at APR CYCLE 2.900 (setup +0.142, hold +0.010 ns), RTL/gate/post simulation PAT0-5, post-layout also at 1 ps, Innovus and ICV DRC, Formality of the DC netlist against the layout (20,601 pass, 0 fail), full package check on ADFP |
+| Not fully passed or open | Raw ICV LVS is FAIL on the SRAM black-box ports only. More in `docs/acceptance/v7/RESULT.md` |
+| Submitted | ADFP `cvsd_hw_team055_final_v7.tar.gz`, sha256 `501c4e841c1f95970fe9b34ffe4680f5b1d0ecba01490ae8e69cd2d6e51c90df`; COOL attempt 5 `team055_final_v7.tar.gz`, sha256 `939574513be247a5bac3e28b6cddf31398e69e0b930cecfc1434dac8b87bc32e` |
 
-v26.1 replaces v23.2 because v23.2 broke two reset rulings: `i_rst` was registered before use (A113) and `o_out_valid` went low too late (A162).
-Acceptance details: `docs/acceptance/v6/RESULT.md`. Older versions: `docs/acceptance/` (v23.1, v4, v5).
+v27.1 replaces v26.1 (submission v6, 1.600 ns, 90,026 cycles, 2,677,466.878 um^2). It is a new architecture: the path costs are computed from the top and from the bottom at the same time, and each pass recomputes only the columns that the last seam can have changed.
+Older versions: `docs/acceptance/` and the GitHub Releases.
 
 ## Directory guide
 
 | Path | Contents |
 |---|---|
-| `00_TB` .. `05_POST`, `reports/`, `sram_*` | Submission files (testbench, RTL, synthesis, gate netlist, APR database and reports, post-layout netlist, design.spec, SRAM kits). Byte-exact v26.1 package files plus the `*_run` and `99_clean` helpers; do not edit. |
-| `V26.1_MANIFEST.sha256` | Checksums of the submission files. Line format `sha size label path`. Large binaries (SDF, GDS, `final.dat`) are not tracked in git; they are in the v26.1 GitHub Release tar, so run the check inside the extracted tar. |
-| `docs/` | `LEDGER.md` full decision and result log; `NOTES.md` design notes; `LEMMAS.md` proven bounds; `goal/` compliance, bounds and seal notes; `report/` report draft, materials, layout shots; `acceptance/` acceptance evidence per version; `materials/` course spec and starter kit. |
-| `flow/` | Scripts, not runnable as-is. `v4/`, `v5/`, `v6/` hold the later flows (v26.1 = `v6/`, ADFP check in `v6/adfp/`); the other directories are v23.1, see `flow/README.md`. |
-| `tools/` | General helpers (golden model `tools/model/sce.py`, cycle model, lemma checks, sim and syn wrappers). |
+| `00_TB` .. `05_POST`, `reports/`, `sram_*` | Submission files (testbench, RTL, synthesis reports, APR reports, design.spec, SRAM kits). The v27.1 package files plus the `*_run` and `99_clean` helpers; do not edit. |
+| `V27.1_MANIFEST.sha256` | Checksums of all submission files. Line format `sha size label path`. Lines marked `v27.1*` are files that were generated again on the ADFP machine: same content, other date lines. Netlists, SDF, GDS, `final.dat` and the report PDF are neither in git nor in the release; they are in the submitted archives and our own backup. |
+| `docs/` | `acceptance/` evidence per version; `report/` report sources; `materials/` course spec and starter kit; `LEDGER.md`, `NOTES.md`, `LEMMAS.md`, `goal/` cover the designs up to v26.1. |
+| `flow/` | Scripts, not runnable as-is. v27.1 = `v7/` (split RTL sources, synthesis, layout, sign-off, packaging, test bench, C++ model); `v4/` to `v6/` and the other directories are older, see `flow/README.md`. |
+| `tools/` | General helpers for the older designs (golden model `tools/model/sce.py`, cycle model, lemma checks, sim and syn wrappers). |
 
 Experiment runs, logs and older candidates were removed from this tree. Full history: tag `archive/pre-cleanup-1218`
 (`git show archive/pre-cleanup-1218:<old path>`).
 
-## Verify v26.1
+## Verify v27.1
 
 ```bash
-# copy the manifest into the extracted release tar (team055_final/) and run there: every submission file must match the manifest (format: sha size label path)
-awk 'NR>1 && $1 !~ /^#/ {print $1"  "$4}' V26.1_MANIFEST.sha256 | sha256sum -c --quiet && echo ALL OK
+# in the repository root: checks every tracked submission file
+awk '$1 !~ /^#/ {print $1"  "$4}' V27.1_MANIFEST.sha256 | sha256sum -c --quiet --ignore-missing && echo ALL OK
 ```
 
-Simulations need VCS and the TSMC libraries. Run `01_run`, `03_run`, `05_run` in `01_RTL`, `03_GATE`, `05_POST` (filelists `rtl_sim.f`, `gate_sim.f`, `post_sim.f`).
-Expected cycles: PAT0 18464, PAT2 42894, PAT5 47132. The 1 ps post-layout results are in `docs/acceptance/v6/sims.txt`.
-
-## Rebuild from the trace
-
-v26.1: DC `h54yu30c40` -> APR draw 8740 -> ECO steps s1, s2, t2, t4, t5, t6 (`flow/v6/eco/steps`) -> `pack6.sh` -> `sign6.sh`. v23.1: `flow/README.md` lists the steps (DC a14c -> 97-row APR draw 8650 -> ECO chain -> pack -> sign-off) with original paths, and what was never tracked.
+Simulations need VCS, the TSMC libraries and the netlists and SDF from the archive. Run `01_run`, `03_run`, `05_run` in `01_RTL`, `03_GATE`, `05_POST`.
+Expected cycles PAT0-5: 15,874, 19,111, 29,538, 18,762, 26,879, 31,281. Periods: RTL 10.0, gate 3.5, post 1.74 ns.
+`00_TB/testbench.sv` and the LEF in `sram_1024x8_t13/` are the first course version; the results here were made with testbench and SRAM LEF version 3 from the course.
 
 ## More
 
-Project wiki (history, architecture, techniques by type, pitfalls, TA rulings, figures): https://github.com/swear01/cvsd-final-sce/wiki
+Project wiki (history, techniques, pitfalls, TA rulings): https://github.com/swear01/cvsd-final-sce/wiki
