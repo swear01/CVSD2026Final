@@ -1481,19 +1481,27 @@ module SCE (                // DO NOT modify interface
     wire [23:0] rs_lu, rs_ru, rs_rl;
     genvar rs_g;
     generate for(rs_g=0;rs_g<24;rs_g=rs_g+1) begin : G_RS_U
-        if (rs_g==13) begin : early
-            wire [2:0] u=mwr[rs_g][2:0];
-            wire [2:0] l=mwr[rs_g-1][2:0]+qdl[rs_g][2:0]+qls[rs_g];
-            wire [2:0] r=mwr[rs_g+1][2:0]+qdr[rs_g][2:0]+qrs[rs_g];
-            reg lu,ru,rl;
-            always @(posedge i_clk) if (adv) begin lu<=l<u; ru<=r<u; rl<=r<l; end
-            assign rs_lu[rs_g]={sL_r[rs_g][14:3],1'b0} < {sU_r[rs_g][14:3],lu};
-            assign rs_ru[rs_g]={sR_r[rs_g][14:3],1'b0} < {sU_r[rs_g][14:3],ru};
-            assign rs_rl[rs_g]={sR_r[rs_g][14:3],1'b0} < {sL_r[rs_g][14:3],rl};
-        end else begin : direct
-            assign rs_lu[rs_g]=sL_r[rs_g]<sU_r[rs_g];
-            assign rs_ru[rs_g]=sR_r[rs_g]<sU_r[rs_g];
-            assign rs_rl[rs_g]=sR_r[rs_g]<sL_r[rs_g];
+        // SCE v6: the low bits of the three compares are decided at s1 (same inputs and enable as sU_r / sL_r / sR_r); s2 compares the rest
+        if (1) begin : early
+            localparam integer KU = (rs_g < 2) ? 3 : 5, KR = (rs_g < 2) ? 3 : 4;
+            wire [14:0] mc = mwr[0] + {7'd0, czd};       // lanes 0 / 1: column 0's M with the missing cz
+            wire [14:0] lm = (rs_g == 0) ? msave : (rs_g == 1) ? mc : mwr[(rs_g + 23) % 24];
+            wire [14:0] um = (rs_g == 0) ? mc : mwr[rs_g];
+            wire [KU-1:0] u  = um[KU-1:0];
+            wire [KU-1:0] l  = lm[KU-1:0] + qdl[rs_g][KU-1:0] + qls[rs_g];
+            wire [KU-1:0] r  = mwr[rs_g+1][KU-1:0] + qdr[rs_g][KU-1:0] + qrs[rs_g];
+            wire [KR-1:0] l2 = lm[KR-1:0] + qdl[rs_g][KR-1:0] + qls[rs_g];
+            wire [KR-1:0] r2 = mwr[rs_g+1][KR-1:0] + qdr[rs_g][KR-1:0] + qrs[rs_g];
+            reg lu, ru, rl;
+            always @(posedge i_clk) if (adv) begin lu <= l < u; ru <= r < u; rl <= r2 < l2; end
+            assign rs_lu[rs_g] = {sL_r[rs_g][14:KU],1'b0} < {sU_r[rs_g][14:KU],lu};
+            assign rs_ru[rs_g] = {sR_r[rs_g][14:KU],1'b0} < {sU_r[rs_g][14:KU],ru};
+            assign rs_rl[rs_g] = {sR_r[rs_g][14:KR],1'b0} < {sL_r[rs_g][14:KR],rl};
+`ifdef V6_CHK
+            always @(negedge i_clk) if (^{sU_r[rs_g], sL_r[rs_g], sR_r[rs_g]} !== 1'bx &&
+                {rs_lu[rs_g], rs_ru[rs_g], rs_rl[rs_g]} !== {sL_r[rs_g] < sU_r[rs_g], sR_r[rs_g] < sU_r[rs_g], sR_r[rs_g] < sL_r[rs_g]})
+                $display("SM V6 compare mismatch lane %0d @%0t", rs_g, $time);
+`endif
         end
     end endgenerate
 `endif
@@ -1646,6 +1654,7 @@ module SCE (                // DO NOT modify interface
 `endif
     reg  [3:0]  wsel [0:5];
     reg  [5:0]  ysel;
+    reg  [2:0]  yselh;
     reg  [14:0] w4n [0:5];   reg [4:0] w4in [0:5];
     reg  [14:0] yvn;         reg [4:0] yin;
     integer q0, q1, q2;
@@ -1669,7 +1678,14 @@ module SCE (                // DO NOT modify interface
         ysel[1] = f6[0] && !f6[2];
         ysel[2] = f6[1] && f6[2];
         yvn = 15'd0; yin = 5'd0; ydn = 2'd0;
-        for (q0 = 0; q0 < 3; q0 = q0 + 1) if (ysel[q0]) begin yvn = yvn | w6[q0]; yin = yin | {q0[1:0],w6i[q0]}; ydn = ydn | w6d[q0]; end
+        // SCE v6: the high bits of the minimum are the minimum of the high bits, so they wait for a 10-bit compare only
+        yselh = {w6[2][14:5] < w6[0][14:5] && w6[2][14:5] < w6[1][14:5], w6[1][14:5] < w6[0][14:5] && !(w6[2][14:5] < w6[1][14:5]),
+                 !(w6[1][14:5] < w6[0][14:5] || w6[2][14:5] < w6[0][14:5])};
+        for (q0 = 0; q0 < 3; q0 = q0 + 1) begin
+            if (yselh[q0]) yvn[14:5] = yvn[14:5] | w6[q0][14:5];
+            if (ysel[q0]) begin yvn[4:0] = yvn[4:0] | w6[q0][4:0]; yin = yin | {q0[1:0],w6i[q0]}; ydn = ydn | w6d[q0]; end
+        end
+
 
     end
 

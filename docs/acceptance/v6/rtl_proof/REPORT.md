@@ -1,0 +1,11 @@
+# t6_97 獨立審查
+
+**結論：沒有證據要求撤回 clock ECO。RTL 優化的二態證明成立；不要宣稱已證明四態全晶片等價或 RTL→DC Formality 通過。**
+
+- 檔案身份：已核對 host5 DC 的 RTL 與申報 RTL（2ca5a06e），DC 網表（51cd4d43）；host3 最終網表（d85b41cd）、SDF（064ca695）。DC→layout 的 Formality 真正讀入的兩份網表亦核對 SHA；既有 status.rpt 有 11,051 個通過點。
+- 差異侷限：v5→54y 的 RTL diff 三個 hunk；54→54y 只增加高位選擇器。檢視預處理後 RTL，兩組累加器與三個新 flag 的更新條件都是 i_clk 正緣且 adv。以既有 K5/4 miter (`lanes.sv`) 在這個目錄重跑每一 lane 的二態 SAT 時序歸納；24/24 通過（`lane*.log`）。檢查三種比較都等於完整 15-bit unsigned 比較，包括 lane 0/1 的 msave / czd、lane 13 的 v5 特例。低位累加等於完整模加的低 K 位。首次共同載入後，任意 stall 都保存不變量；reset 不單獨清 flag。`loaded` 屏蔽首次載入前的無效狀態，這不是任意獨立初始化的全狀態等價證明。
+- `proof.sv` 從兩份原始 RTL 擷取 `assign f6`、`ysel` 至 `ydn` 的迴圈；以同一組任意 45 位候選數、9 位索引及 6 位方向作為輸入，Yosys SAT (`yv.log`) 無二態反例。完整 winner 的高位必為最小高位；上半部平手可選不同 lane，但所選高位相同。低位、索引、方向仍取原來的 winner。沒有新增 yselh 暫存器；此組合證明不需任何可達性前提。
+- `x_tb.sv` 是針對比較器的四態 VCS 測試，不是全晶片模擬。三候選給 32/33 不定、33、34，old yvn=0、new yvn=32（`x.log`）。Verilog 的完整 relational comparison 遇 X 產生 X，而 procedural if 不取該分支；新版已知高位仍可獨立勝出。未證此例可沿合法影像／reset／padding 路徑進入有效結果；不可據此斷定功能錯誤。若需要補證，對齊底列有效標籤，在實際採用 min 時確認各參與候選已知，或證明兩版對外相同；不要要求每個無效週期 w6 都已知。
+- 另一條證明鏈已確認失敗：host1 `/var/tmp/v6sign/lec/rtl_h54y/status.rpt:33` RTL→DC 9,159 pass / 2,268 fail（1,719 matched、549 unmatched）；`guidance.rpt:35` 有 13 條 retiming_finished 被拒，沒有 guide_hier_map；`analyze.rpt` 亦有未配對 cone input。這是未解風險，既非已知晶片反例，亦不能以 retiming 當作排除所有失敗的證明。建議先解析 retiming guidance，再以序列等價或 reset 可達的外部失配軌跡分辨。rc=0 只是程序結束。
+- A43-2／Q46 #989675：明確允許自行選點、以 Innovus ECO 修改；A193 禁止 DC 階段手動建 clock tree，A129 要求維持極性、頻率和功能。讀 syn.tcl 未見 DC 手插 O2SKW；`SCE_pr.v:42425` 起九顆均為 CLKINVX1，腳本以同一 leaf inverter 的輸入作 sibling，非在既有時脈串入單級反相。既有整鏈 audit 記錄七顆換尺寸／同極性換型，沒有未宣告的 master 變化。#999360 仍要求重產對應成果與三層模擬。A190-2 的 native STA minimum pulse/period 證據未獨立核實；外部摘要不是替代品。
+- 最終 DB 的 SDC：2.900 ns、0.1 uncertainty、輸出與 reset 輸入的 I/O delay 為 1。讀既有 timing summary/setup +298 ps、hold +4 ps，Innovus 最終 antenna/place/DRC/connectivity 都為零；ICV DRC clean，raw LVS FAIL（31/79 SRAM blackbox ports、0 頂層失配），A16 依 Innovus 交件報告，不能稱 ICV LVS clean。最終 DEF 的 M6 在 VDD/VSS 皆有 2 µm 垂直 stripe。1.600 是另外變更週期及暫用約束的 guide，r2r +3 ps；pd_reg_15_/D 的自訂 cover −2 ps 是 falling required 減 max(rise/fall arrival)，非原生 signoff slack。現有 0/2/5/7 post 摘要通過；未重跑他方 signoff、13 種圖案與 reset 測試，未查最後兩包或對外傳送。

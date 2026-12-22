@@ -400,11 +400,16 @@ proc o10_opt {rounds ff} {
   puts "O10 start [o2_fmt [o2_m]] conn [o2_conn]"; o2_connfix; puts "O10 connfix [o2_fmt [o2_m]] conn [o2_conn]"
   set ck {}; set sq {}; set nfix 0
   foreach p [dbGet top.insts] { set n [dbGet $p.name]; set m [dbGet $p.cell.name]
-    if {[string match sram* $m] || [string match TLAT* $m]} { lappend ck $n } elseif {[o3_clocky $n]} { lappend ck $n } elseif {[o3_seq $m]} { lappend sq $n } elseif {[dbGet $p.pStatus] eq "fixed" && ![string match FILL* $m] && ![string match ANT* $m] && ![string match TIE* $m]} { dbSet $p.pStatus placed; incr nfix } }
+    if {[string match sram* $m] || [string match TLAT* $m]} { lappend ck $n } elseif {[o3_seq $m]} { if {![string match FILL* $m] && ![string match ANT* $m] && ![string match TIE* $m]} { lappend sq $n } } elseif {[o3_clocky $n]} { lappend ck $n } elseif {[dbGet $p.pStatus] eq "fixed" && ![string match FILL* $m] && ![string match ANT* $m] && ![string match TIE* $m]} { dbSet $p.pStatus placed; incr nfix } }
   puts "O10 clock cells [llength $ck] flops [llength $sq] data cells unfixed $nfix"
-  foreach n $ck { set_dont_touch [get_cells $n] true }; if {!$ff} { foreach n $sq { set_dont_touch [get_cells $n] true } }
-  foreach p [dbGet -p top.nets.isClock 1] { catch {setAttribute -net [dbGet $p.name] -skip_routing true} }
-  foreach {o v} {-usefulSkew false -usefulSkewPostRoute false -setupTargetSlack 0.004 -fixFanoutLoad false -fixDrc false -postRouteAreaReclaim none} { if {[catch {setOptMode $o $v} e]} { puts "O10 optmode $o $v: $e" } }
+  # O10FF: 0 = clock cells and flops FIXED + dont_touch, clock nets not rerouted; 1 = flops may be resized and moved; 2 = as 1 + post-route useful skew
+  foreach n $ck { if {$ff < 2} { set_dont_touch [get_cells $n] true }; dbSet [ip $n].pStatus fixed }
+  if {!$ff} { foreach n $sq { set_dont_touch [get_cells $n] true; dbSet [ip $n].pStatus fixed } }
+  if {!$ff} { foreach p [dbGet -p top.nets.isClock 1] { catch {setAttribute -net [dbGet $p.name] -skip_routing true} } }
+  set usk [expr {$ff == 2 ? "true" : "false"}]
+  foreach {o v} [list -usefulSkew $usk -usefulSkewPostRoute $usk -setupTargetSlack 0.004 -holdTargetSlack 0.0 -fixFanoutLoad false -postRouteAreaReclaim none] { if {[catch {setOptMode $o $v} e]} { puts "O10 optmode $o $v: $e" } }
+  # the 1 ns I/O delays stay (TA A143); output paths can never meet 1.600 with them, so only their priority is lowered
+  foreach {g w} {reg2reg high reg2cgate high default low} { if {[catch {setPathGroupOptions $g -effortLevel $w} e]} { puts "O10 group $g: $e" } }
   setOptMode -effort high; setNanoRouteMode -drouteFixAntenna true
   for {set r 1} {$r <= $rounds} {incr r} {
     if {[catch {optDesign -postRoute -setup -outDir tmp/opt$r -prefix o10_$r} e]} { puts "O10 round $r ERROR $e"; break }
@@ -413,6 +418,7 @@ proc o10_opt {rounds ff} {
     saveDesign DBS/o10_$r.dat }
   foreach n [concat $ck $sq] { set_dont_touch [get_cells $n] false }
   foreach p [dbGet -p top.nets.isClock 1] { catch {setAttribute -net [dbGet $p.name] -skip_routing false} }
+  foreach g {reg2reg reg2cgate default} { catch {resetPathGroupOptions $g} }
   catch {purge} e; puts "O10 purge $e"; a1_mode o10_end }
 if {[info exists ::env(O10OPT)] && $::env(O10OPT) > 0} { o10_opt $::env(O10OPT) [expr {[info exists ::env(O10FF)] ? $::env(O10FF) : 0}] }
 # v4 12/21: data-side output fixes. O2OUTMOVE="inst:x:y ..." moves an output driver next to its port column (nearest free slot);
