@@ -4,16 +4,16 @@ Team number: team055
 
 # [course template lines removed]
 RTL-SIM clock period (ns): 10.0
-RTL-SIM total simulation time (ns): 900260.00
+RTL-SIM total simulation time (ns): 608190.00
 
 # [course template lines removed]
-GATE-SIM clock period (ns): 2.60
-GATE-SIM total simulation time (ns): 234067.60
+GATE-SIM clock period (ns): 3.5
+GATE-SIM total simulation time (ns): 212866.50
 
 # [course template lines removed]
-POST-SIM clock period (ns): 1.600
-POST-SIM total simulation time (ns): 144041.60
+POST-SIM clock period (ns): 1.74
+POST-SIM total simulation time (ns): 105825.06
 
-APR area (um^2): 2677466.878
+APR area (um^2): 3428046.408
 
 # [course template lines removed]
