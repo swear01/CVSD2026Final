@@ -35,7 +35,7 @@ Experiment runs, logs and older candidates were removed from this tree. Full his
 ## Verify v26.1
 
 ```bash
-# run inside the extracted release tar (team055_final/): every submission file must match the manifest (format: sha size label path)
+# copy the manifest into the extracted release tar (team055_final/) and run there: every submission file must match the manifest (format: sha size label path)
 awk 'NR>1 && $1 !~ /^#/ {print $1"  "$4}' V26.1_MANIFEST.sha256 | sha256sum -c --quiet && echo ALL OK
 ```
 
