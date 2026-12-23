@@ -1,0 +1,1362 @@
+# U_n2 (export, freeze and package name v80c_Uz_150f56): every edit in order, from the Innovus logs (<CMD> lines).
+# SRAM map sram_slots.txt, settings full_run/env.sh. Kept states only; trials that were taken back are left out where noted.
+
+== draw U_n2: tool steps and edits by the draw scripts (SRAM placement, clock pairs, fixes before routing)
+placeInstance IMG_3__u_img 0.0 522.37 R0
+placeInstance IMG_7__u_img 287.76 0.0 MX
+placeInstance IMG_11__u_img 287.76 522.37 R0
+placeInstance IMG_15__u_img 575.52 0.0 MX
+placeInstance IMG_19__u_img 575.52 522.37 R0
+placeInstance IMG_23__u_img 1438.8 0.0 MX
+placeInstance PTR_0__u_ptr 863.28 0.0 MX
+placeInstance PTR_4__u_ptr 863.28 764.55 MX
+placeInstance IMG_0__u_img 0.0 0.0 MX
+placeInstance IMG_1__u_img 1438.8 522.37 R0
+placeInstance IMG_2__u_img 1726.56 0.0 MX
+placeInstance IMG_4__u_img 1726.56 522.37 R0
+placeInstance IMG_5__u_img 2014.32 0.0 MX
+placeInstance IMG_6__u_img 2014.32 522.37 R0
+placeInstance IMG_8__u_img 0.0 764.55 MX
+placeInstance IMG_9__u_img 0.0 1279.54 R0
+placeInstance IMG_10__u_img 287.76 764.55 MX
+placeInstance IMG_12__u_img 287.76 1279.54 R0
+placeInstance IMG_13__u_img 575.52 764.55 MX
+placeInstance IMG_14__u_img 575.52 1279.54 R0
+placeInstance IMG_16__u_img 1438.8 764.55 MX
+placeInstance IMG_17__u_img 1438.8 1279.54 R0
+placeInstance IMG_18__u_img 1726.56 764.55 MX
+placeInstance IMG_20__u_img 1726.56 1279.54 R0
+placeInstance IMG_21__u_img 2014.32 764.55 MX
+placeInstance IMG_22__u_img 2014.32 1279.54 R0
+placeInstance WAL_0__u_wal 1151.04 764.55 MX
+placeInstance WAL_1__u_wal 863.28 1279.54 R0
+placeInstance WAL_2__u_wal 1151.04 1279.54 R0
+placeInstance PTR_1__u_ptr 1151.04 0.0 MX
+placeInstance PTR_2__u_ptr 863.28 522.37 R0
+placeInstance PTR_3__u_ptr 1151.04 522.37 R0
+addNet V7_PAIR_0_n
+addNet V7_PAIR_0_o
+addInst -cell CLKINVX4 -inst V7_PAIR_0_A
+addInst -cell NOR2X4 -inst V7_PAIR_0_B
+detachTerm IMG_0__u_img CLK
+attachTerm V7_PAIR_0_A A i_clk
+attachTerm V7_PAIR_0_A Y V7_PAIR_0_n
+attachTerm V7_PAIR_0_B A V7_PAIR_0_n
+attachTerm V7_PAIR_0_B Y V7_PAIR_0_o
+attachTerm V7_PAIR_0_B B V7_PAIR_0_n
+attachTerm IMG_0__u_img CLK V7_PAIR_0_o
+placeInstance V7_PAIR_0_A 174.8 241.93 MX -placed
+placeInstance V7_PAIR_0_B 176.64 241.93 MX -placed
+addNet V7_PAIR_1_n
+addNet V7_PAIR_1_o
+addInst -cell CLKINVX4 -inst V7_PAIR_1_A
+addInst -cell NOR2X4 -inst V7_PAIR_1_B
+detachTerm IMG_1__u_img CLK
+attachTerm V7_PAIR_1_A A i_clk
+attachTerm V7_PAIR_1_A Y V7_PAIR_1_n
+attachTerm V7_PAIR_1_B A V7_PAIR_1_n
+attachTerm V7_PAIR_1_B Y V7_PAIR_1_o
+attachTerm V7_PAIR_1_B B V7_PAIR_1_n
+attachTerm IMG_1__u_img CLK V7_PAIR_1_o
+placeInstance V7_PAIR_1_A 1613.68 518.68 R0 -placed
+placeInstance V7_PAIR_1_B 1615.52 518.68 R0 -placed
+addNet V7_PAIR_2_n
+addNet V7_PAIR_2_o
+addInst -cell CLKINVX4 -inst V7_PAIR_2_A
+addInst -cell NOR2X4 -inst V7_PAIR_2_B
+detachTerm IMG_2__u_img CLK
+attachTerm V7_PAIR_2_A A i_clk
+attachTerm V7_PAIR_2_A Y V7_PAIR_2_n
+attachTerm V7_PAIR_2_B A V7_PAIR_2_n
+attachTerm V7_PAIR_2_B Y V7_PAIR_2_o
+attachTerm V7_PAIR_2_B B V7_PAIR_2_n
+attachTerm IMG_2__u_img CLK V7_PAIR_2_o
+placeInstance V7_PAIR_2_A 1901.18 241.93 MX -placed
+placeInstance V7_PAIR_2_B 1903.02 241.93 MX -placed
+addNet V7_PAIR_3_n
+addNet V7_PAIR_3_o
+addInst -cell CLKINVX4 -inst V7_PAIR_3_A
+addInst -cell NOR2X4 -inst V7_PAIR_3_B
+detachTerm IMG_3__u_img CLK
+attachTerm V7_PAIR_3_A A i_clk
+attachTerm V7_PAIR_3_A Y V7_PAIR_3_n
+attachTerm V7_PAIR_3_B A V7_PAIR_3_n
+attachTerm V7_PAIR_3_B Y V7_PAIR_3_o
+attachTerm V7_PAIR_3_B B V7_PAIR_3_n
+attachTerm IMG_3__u_img CLK V7_PAIR_3_o
+placeInstance V7_PAIR_3_A 174.8 518.68 R0 -placed
+placeInstance V7_PAIR_3_B 176.64 518.68 R0 -placed
+addNet V7_PAIR_4_n
+addNet V7_PAIR_4_o
+addInst -cell CLKINVX4 -inst V7_PAIR_4_A
+addInst -cell NOR2X4 -inst V7_PAIR_4_B
+detachTerm IMG_4__u_img CLK
+attachTerm V7_PAIR_4_A A i_clk
+attachTerm V7_PAIR_4_A Y V7_PAIR_4_n
+attachTerm V7_PAIR_4_B A V7_PAIR_4_n
+attachTerm V7_PAIR_4_B Y V7_PAIR_4_o
+attachTerm V7_PAIR_4_B B V7_PAIR_4_n
+attachTerm IMG_4__u_img CLK V7_PAIR_4_o
+placeInstance V7_PAIR_4_A 1901.18 518.68 R0 -placed
+placeInstance V7_PAIR_4_B 1903.02 518.68 R0 -placed
+addNet V7_PAIR_5_n
+addNet V7_PAIR_5_o
+addInst -cell CLKINVX4 -inst V7_PAIR_5_A
+addInst -cell NOR2X4 -inst V7_PAIR_5_B
+detachTerm IMG_5__u_img CLK
+attachTerm V7_PAIR_5_A A i_clk
+attachTerm V7_PAIR_5_A Y V7_PAIR_5_n
+attachTerm V7_PAIR_5_B A V7_PAIR_5_n
+attachTerm V7_PAIR_5_B Y V7_PAIR_5_o
+attachTerm V7_PAIR_5_B B V7_PAIR_5_n
+attachTerm IMG_5__u_img CLK V7_PAIR_5_o
+placeInstance V7_PAIR_5_A 2189.14 241.93 MX -placed
+placeInstance V7_PAIR_5_B 2190.98 241.93 MX -placed
+addNet V7_PAIR_6_n
+addNet V7_PAIR_6_o
+addInst -cell CLKINVX4 -inst V7_PAIR_6_A
+addInst -cell NOR2X4 -inst V7_PAIR_6_B
+detachTerm IMG_6__u_img CLK
+attachTerm V7_PAIR_6_A A i_clk
+attachTerm V7_PAIR_6_A Y V7_PAIR_6_n
+attachTerm V7_PAIR_6_B A V7_PAIR_6_n
+attachTerm V7_PAIR_6_B Y V7_PAIR_6_o
+attachTerm V7_PAIR_6_B B V7_PAIR_6_n
+attachTerm IMG_6__u_img CLK V7_PAIR_6_o
+placeInstance V7_PAIR_6_A 2189.14 518.68 R0 -placed
+placeInstance V7_PAIR_6_B 2190.98 518.68 R0 -placed
+addNet V7_PAIR_7_n
+addNet V7_PAIR_7_o
+addInst -cell CLKINVX4 -inst V7_PAIR_7_A
+addInst -cell NOR2X4 -inst V7_PAIR_7_B
+detachTerm IMG_7__u_img CLK
+attachTerm V7_PAIR_7_A A i_clk
+attachTerm V7_PAIR_7_A Y V7_PAIR_7_n
+attachTerm V7_PAIR_7_B A V7_PAIR_7_n
+attachTerm V7_PAIR_7_B Y V7_PAIR_7_o
+attachTerm V7_PAIR_7_B B V7_PAIR_7_n
+attachTerm IMG_7__u_img CLK V7_PAIR_7_o
+placeInstance V7_PAIR_7_A 462.3 241.93 MX -placed
+placeInstance V7_PAIR_7_B 464.14 241.93 MX -placed
+addNet V7_PAIR_8_n
+addNet V7_PAIR_8_o
+addInst -cell CLKINVX4 -inst V7_PAIR_8_A
+addInst -cell NOR2X4 -inst V7_PAIR_8_B
+detachTerm IMG_8__u_img CLK
+attachTerm V7_PAIR_8_A A i_clk
+attachTerm V7_PAIR_8_A Y V7_PAIR_8_n
+attachTerm V7_PAIR_8_B A V7_PAIR_8_n
+attachTerm V7_PAIR_8_B Y V7_PAIR_8_o
+attachTerm V7_PAIR_8_B B V7_PAIR_8_n
+attachTerm IMG_8__u_img CLK V7_PAIR_8_o
+placeInstance V7_PAIR_8_A 174.8 1006.48 MX -placed
+placeInstance V7_PAIR_8_B 176.64 1006.48 MX -placed
+addNet V7_PAIR_9_n
+addNet V7_PAIR_9_o
+addInst -cell CLKINVX4 -inst V7_PAIR_9_A
+addInst -cell NOR2X4 -inst V7_PAIR_9_B
+detachTerm IMG_9__u_img CLK
+attachTerm V7_PAIR_9_A A i_clk
+attachTerm V7_PAIR_9_A Y V7_PAIR_9_n
+attachTerm V7_PAIR_9_B A V7_PAIR_9_n
+attachTerm V7_PAIR_9_B Y V7_PAIR_9_o
+attachTerm V7_PAIR_9_B B V7_PAIR_9_n
+attachTerm IMG_9__u_img CLK V7_PAIR_9_o
+placeInstance V7_PAIR_9_A 174.8 1275.85 R0 -placed
+placeInstance V7_PAIR_9_B 176.64 1275.85 R0 -placed
+addNet V7_PAIR_10_n
+addNet V7_PAIR_10_o
+addInst -cell CLKINVX4 -inst V7_PAIR_10_A
+addInst -cell NOR2X4 -inst V7_PAIR_10_B
+detachTerm IMG_10__u_img CLK
+attachTerm V7_PAIR_10_A A i_clk
+attachTerm V7_PAIR_10_A Y V7_PAIR_10_n
+attachTerm V7_PAIR_10_B A V7_PAIR_10_n
+attachTerm V7_PAIR_10_B Y V7_PAIR_10_o
+attachTerm V7_PAIR_10_B B V7_PAIR_10_n
+attachTerm IMG_10__u_img CLK V7_PAIR_10_o
+placeInstance V7_PAIR_10_A 462.3 1006.48 MX -placed
+placeInstance V7_PAIR_10_B 464.14 1006.48 MX -placed
+addNet V7_PAIR_11_n
+addNet V7_PAIR_11_o
+addInst -cell CLKINVX4 -inst V7_PAIR_11_A
+addInst -cell NOR2X4 -inst V7_PAIR_11_B
+detachTerm IMG_11__u_img CLK
+attachTerm V7_PAIR_11_A A i_clk
+attachTerm V7_PAIR_11_A Y V7_PAIR_11_n
+attachTerm V7_PAIR_11_B A V7_PAIR_11_n
+attachTerm V7_PAIR_11_B Y V7_PAIR_11_o
+attachTerm V7_PAIR_11_B B V7_PAIR_11_n
+attachTerm IMG_11__u_img CLK V7_PAIR_11_o
+placeInstance V7_PAIR_11_A 462.3 518.68 R0 -placed
+placeInstance V7_PAIR_11_B 464.14 518.68 R0 -placed
+addNet V7_PAIR_12_n
+addNet V7_PAIR_12_o
+addInst -cell CLKINVX4 -inst V7_PAIR_12_A
+addInst -cell NOR2X4 -inst V7_PAIR_12_B
+detachTerm IMG_12__u_img CLK
+attachTerm V7_PAIR_12_A A i_clk
+attachTerm V7_PAIR_12_A Y V7_PAIR_12_n
+attachTerm V7_PAIR_12_B A V7_PAIR_12_n
+attachTerm V7_PAIR_12_B Y V7_PAIR_12_o
+attachTerm V7_PAIR_12_B B V7_PAIR_12_n
+attachTerm IMG_12__u_img CLK V7_PAIR_12_o
+placeInstance V7_PAIR_12_A 462.3 1275.85 R0 -placed
+placeInstance V7_PAIR_12_B 464.14 1275.85 R0 -placed
+addNet V7_PAIR_13_n
+addNet V7_PAIR_13_o
+addInst -cell CLKINVX4 -inst V7_PAIR_13_A
+addInst -cell NOR2X4 -inst V7_PAIR_13_B
+detachTerm IMG_13__u_img CLK
+attachTerm V7_PAIR_13_A A i_clk
+attachTerm V7_PAIR_13_A Y V7_PAIR_13_n
+attachTerm V7_PAIR_13_B A V7_PAIR_13_n
+attachTerm V7_PAIR_13_B Y V7_PAIR_13_o
+attachTerm V7_PAIR_13_B B V7_PAIR_13_n
+attachTerm IMG_13__u_img CLK V7_PAIR_13_o
+placeInstance V7_PAIR_13_A 750.26 1006.48 MX -placed
+placeInstance V7_PAIR_13_B 752.1 1006.48 MX -placed
+addNet V7_PAIR_14_n
+addNet V7_PAIR_14_o
+addInst -cell CLKINVX4 -inst V7_PAIR_14_A
+addInst -cell NOR2X4 -inst V7_PAIR_14_B
+detachTerm IMG_14__u_img CLK
+attachTerm V7_PAIR_14_A A i_clk
+attachTerm V7_PAIR_14_A Y V7_PAIR_14_n
+attachTerm V7_PAIR_14_B A V7_PAIR_14_n
+attachTerm V7_PAIR_14_B Y V7_PAIR_14_o
+attachTerm V7_PAIR_14_B B V7_PAIR_14_n
+attachTerm IMG_14__u_img CLK V7_PAIR_14_o
+placeInstance V7_PAIR_14_A 750.26 1275.85 R0 -placed
+placeInstance V7_PAIR_14_B 752.1 1275.85 R0 -placed
+addNet V7_PAIR_15_n
+addNet V7_PAIR_15_o
+addInst -cell CLKINVX4 -inst V7_PAIR_15_A
+addInst -cell NOR2X4 -inst V7_PAIR_15_B
+detachTerm IMG_15__u_img CLK
+attachTerm V7_PAIR_15_A A i_clk
+attachTerm V7_PAIR_15_A Y V7_PAIR_15_n
+attachTerm V7_PAIR_15_B A V7_PAIR_15_n
+attachTerm V7_PAIR_15_B Y V7_PAIR_15_o
+attachTerm V7_PAIR_15_B B V7_PAIR_15_n
+attachTerm IMG_15__u_img CLK V7_PAIR_15_o
+placeInstance V7_PAIR_15_A 750.26 241.93 MX -placed
+placeInstance V7_PAIR_15_B 752.1 241.93 MX -placed
+addNet V7_PAIR_16_n
+addNet V7_PAIR_16_o
+addInst -cell CLKINVX4 -inst V7_PAIR_16_A
+addInst -cell NOR2X4 -inst V7_PAIR_16_B
+detachTerm IMG_16__u_img CLK
+attachTerm V7_PAIR_16_A A i_clk
+attachTerm V7_PAIR_16_A Y V7_PAIR_16_n
+attachTerm V7_PAIR_16_B A V7_PAIR_16_n
+attachTerm V7_PAIR_16_B Y V7_PAIR_16_o
+attachTerm V7_PAIR_16_B B V7_PAIR_16_n
+attachTerm IMG_16__u_img CLK V7_PAIR_16_o
+placeInstance V7_PAIR_16_A 1613.68 1006.48 MX -placed
+placeInstance V7_PAIR_16_B 1615.52 1006.48 MX -placed
+addNet V7_PAIR_17_n
+addNet V7_PAIR_17_o
+addInst -cell CLKINVX4 -inst V7_PAIR_17_A
+addInst -cell NOR2X4 -inst V7_PAIR_17_B
+detachTerm IMG_17__u_img CLK
+attachTerm V7_PAIR_17_A A i_clk
+attachTerm V7_PAIR_17_A Y V7_PAIR_17_n
+attachTerm V7_PAIR_17_B A V7_PAIR_17_n
+attachTerm V7_PAIR_17_B Y V7_PAIR_17_o
+attachTerm V7_PAIR_17_B B V7_PAIR_17_n
+attachTerm IMG_17__u_img CLK V7_PAIR_17_o
+placeInstance V7_PAIR_17_A 1613.68 1275.85 R0 -placed
+placeInstance V7_PAIR_17_B 1615.52 1275.85 R0 -placed
+addNet V7_PAIR_18_n
+addNet V7_PAIR_18_o
+addInst -cell CLKINVX4 -inst V7_PAIR_18_A
+addInst -cell NOR2X4 -inst V7_PAIR_18_B
+detachTerm IMG_18__u_img CLK
+attachTerm V7_PAIR_18_A A i_clk
+attachTerm V7_PAIR_18_A Y V7_PAIR_18_n
+attachTerm V7_PAIR_18_B A V7_PAIR_18_n
+attachTerm V7_PAIR_18_B Y V7_PAIR_18_o
+attachTerm V7_PAIR_18_B B V7_PAIR_18_n
+attachTerm IMG_18__u_img CLK V7_PAIR_18_o
+placeInstance V7_PAIR_18_A 1901.18 1006.48 MX -placed
+placeInstance V7_PAIR_18_B 1903.02 1006.48 MX -placed
+addNet V7_PAIR_19_n
+addNet V7_PAIR_19_o
+addInst -cell CLKINVX4 -inst V7_PAIR_19_A
+addInst -cell NOR2X4 -inst V7_PAIR_19_B
+detachTerm IMG_19__u_img CLK
+attachTerm V7_PAIR_19_A A i_clk
+attachTerm V7_PAIR_19_A Y V7_PAIR_19_n
+attachTerm V7_PAIR_19_B A V7_PAIR_19_n
+attachTerm V7_PAIR_19_B Y V7_PAIR_19_o
+attachTerm V7_PAIR_19_B B V7_PAIR_19_n
+attachTerm IMG_19__u_img CLK V7_PAIR_19_o
+placeInstance V7_PAIR_19_A 750.26 518.68 R0 -placed
+placeInstance V7_PAIR_19_B 752.1 518.68 R0 -placed
+addNet V7_PAIR_20_n
+addNet V7_PAIR_20_o
+addInst -cell CLKINVX4 -inst V7_PAIR_20_A
+addInst -cell NOR2X4 -inst V7_PAIR_20_B
+detachTerm IMG_20__u_img CLK
+attachTerm V7_PAIR_20_A A i_clk
+attachTerm V7_PAIR_20_A Y V7_PAIR_20_n
+attachTerm V7_PAIR_20_B A V7_PAIR_20_n
+attachTerm V7_PAIR_20_B Y V7_PAIR_20_o
+attachTerm V7_PAIR_20_B B V7_PAIR_20_n
+attachTerm IMG_20__u_img CLK V7_PAIR_20_o
+placeInstance V7_PAIR_20_A 1901.18 1275.85 R0 -placed
+placeInstance V7_PAIR_20_B 1903.02 1275.85 R0 -placed
+addNet V7_PAIR_21_n
+addNet V7_PAIR_21_o
+addInst -cell CLKINVX4 -inst V7_PAIR_21_A
+addInst -cell NOR2X4 -inst V7_PAIR_21_B
+detachTerm IMG_21__u_img CLK
+attachTerm V7_PAIR_21_A A i_clk
+attachTerm V7_PAIR_21_A Y V7_PAIR_21_n
+attachTerm V7_PAIR_21_B A V7_PAIR_21_n
+attachTerm V7_PAIR_21_B Y V7_PAIR_21_o
+attachTerm V7_PAIR_21_B B V7_PAIR_21_n
+attachTerm IMG_21__u_img CLK V7_PAIR_21_o
+placeInstance V7_PAIR_21_A 2189.14 1006.48 MX -placed
+placeInstance V7_PAIR_21_B 2190.98 1006.48 MX -placed
+addNet V7_PAIR_22_n
+addNet V7_PAIR_22_o
+addInst -cell CLKINVX4 -inst V7_PAIR_22_A
+addInst -cell NOR2X4 -inst V7_PAIR_22_B
+detachTerm IMG_22__u_img CLK
+attachTerm V7_PAIR_22_A A i_clk
+attachTerm V7_PAIR_22_A Y V7_PAIR_22_n
+attachTerm V7_PAIR_22_B A V7_PAIR_22_n
+attachTerm V7_PAIR_22_B Y V7_PAIR_22_o
+attachTerm V7_PAIR_22_B B V7_PAIR_22_n
+attachTerm IMG_22__u_img CLK V7_PAIR_22_o
+placeInstance V7_PAIR_22_A 2189.14 1275.85 R0 -placed
+placeInstance V7_PAIR_22_B 2190.98 1275.85 R0 -placed
+addNet V7_PAIR_23_n
+addNet V7_PAIR_23_o
+addInst -cell CLKINVX4 -inst V7_PAIR_23_A
+addInst -cell NOR2X4 -inst V7_PAIR_23_B
+detachTerm IMG_23__u_img CLK
+attachTerm V7_PAIR_23_A A i_clk
+attachTerm V7_PAIR_23_A Y V7_PAIR_23_n
+attachTerm V7_PAIR_23_B A V7_PAIR_23_n
+attachTerm V7_PAIR_23_B Y V7_PAIR_23_o
+attachTerm V7_PAIR_23_B B V7_PAIR_23_n
+attachTerm IMG_23__u_img CLK V7_PAIR_23_o
+placeInstance V7_PAIR_23_A 1613.68 241.93 MX -placed
+placeInstance V7_PAIR_23_B 1615.52 241.93 MX -placed
+addNet V7_PAIR_24_n
+addNet V7_PAIR_24_o
+addInst -cell CLKINVX4 -inst V7_PAIR_24_A
+addInst -cell NOR2X4 -inst V7_PAIR_24_B
+detachTerm WAL_0__u_wal CLK
+attachTerm V7_PAIR_24_A A i_clk
+attachTerm V7_PAIR_24_A Y V7_PAIR_24_n
+attachTerm V7_PAIR_24_B A V7_PAIR_24_n
+attachTerm V7_PAIR_24_B Y V7_PAIR_24_o
+attachTerm V7_PAIR_24_B B V7_PAIR_24_n
+attachTerm WAL_0__u_wal CLK V7_PAIR_24_o
+placeInstance V7_PAIR_24_A 1325.72 1006.48 MX -placed
+placeInstance V7_PAIR_24_B 1327.56 1006.48 MX -placed
+addNet V7_PAIR_25_n
+addNet V7_PAIR_25_o
+addInst -cell CLKINVX4 -inst V7_PAIR_25_A
+addInst -cell NOR2X4 -inst V7_PAIR_25_B
+detachTerm WAL_1__u_wal CLK
+attachTerm V7_PAIR_25_A A i_clk
+attachTerm V7_PAIR_25_A Y V7_PAIR_25_n
+attachTerm V7_PAIR_25_B A V7_PAIR_25_n
+attachTerm V7_PAIR_25_B Y V7_PAIR_25_o
+attachTerm V7_PAIR_25_B B V7_PAIR_25_n
+attachTerm WAL_1__u_wal CLK V7_PAIR_25_o
+placeInstance V7_PAIR_25_A 1037.76 1275.85 R0 -placed
+placeInstance V7_PAIR_25_B 1039.6 1275.85 R0 -placed
+addNet V7_PAIR_26_n
+addNet V7_PAIR_26_o
+addInst -cell CLKINVX4 -inst V7_PAIR_26_A
+addInst -cell NOR2X4 -inst V7_PAIR_26_B
+detachTerm WAL_2__u_wal CLK
+attachTerm V7_PAIR_26_A A i_clk
+attachTerm V7_PAIR_26_A Y V7_PAIR_26_n
+attachTerm V7_PAIR_26_B A V7_PAIR_26_n
+attachTerm V7_PAIR_26_B Y V7_PAIR_26_o
+attachTerm V7_PAIR_26_B B V7_PAIR_26_n
+attachTerm WAL_2__u_wal CLK V7_PAIR_26_o
+placeInstance V7_PAIR_26_A 1325.72 1275.85 R0 -placed
+placeInstance V7_PAIR_26_B 1327.56 1275.85 R0 -placed
+addNet V7_PAIR_27_n
+addNet V7_PAIR_27_o
+addInst -cell CLKINVX4 -inst V7_PAIR_27_A
+addInst -cell NOR2X4 -inst V7_PAIR_27_B
+detachTerm PTR_0__u_ptr CLK
+attachTerm V7_PAIR_27_A A i_clk
+attachTerm V7_PAIR_27_A Y V7_PAIR_27_n
+attachTerm V7_PAIR_27_B A V7_PAIR_27_n
+attachTerm V7_PAIR_27_B Y V7_PAIR_27_o
+attachTerm V7_PAIR_27_B B V7_PAIR_27_n
+attachTerm PTR_0__u_ptr CLK V7_PAIR_27_o
+placeInstance V7_PAIR_27_A 1037.76 241.93 MX -placed
+placeInstance V7_PAIR_27_B 1039.6 241.93 MX -placed
+addNet V7_PAIR_28_n
+addNet V7_PAIR_28_o
+addInst -cell CLKINVX4 -inst V7_PAIR_28_A
+addInst -cell NOR2X4 -inst V7_PAIR_28_B
+detachTerm PTR_1__u_ptr CLK
+attachTerm V7_PAIR_28_A A i_clk
+attachTerm V7_PAIR_28_A Y V7_PAIR_28_n
+attachTerm V7_PAIR_28_B A V7_PAIR_28_n
+attachTerm V7_PAIR_28_B Y V7_PAIR_28_o
+attachTerm V7_PAIR_28_B B V7_PAIR_28_n
+attachTerm PTR_1__u_ptr CLK V7_PAIR_28_o
+placeInstance V7_PAIR_28_A 1325.72 241.93 MX -placed
+placeInstance V7_PAIR_28_B 1327.56 241.93 MX -placed
+addNet V7_PAIR_29_n
+addNet V7_PAIR_29_o
+addInst -cell CLKINVX4 -inst V7_PAIR_29_A
+addInst -cell NOR2X4 -inst V7_PAIR_29_B
+detachTerm PTR_2__u_ptr CLK
+attachTerm V7_PAIR_29_A A i_clk
+attachTerm V7_PAIR_29_A Y V7_PAIR_29_n
+attachTerm V7_PAIR_29_B A V7_PAIR_29_n
+attachTerm V7_PAIR_29_B Y V7_PAIR_29_o
+attachTerm V7_PAIR_29_B B V7_PAIR_29_n
+attachTerm PTR_2__u_ptr CLK V7_PAIR_29_o
+placeInstance V7_PAIR_29_A 1037.76 518.68 R0 -placed
+placeInstance V7_PAIR_29_B 1039.6 518.68 R0 -placed
+addNet V7_PAIR_30_n
+addNet V7_PAIR_30_o
+addInst -cell CLKINVX4 -inst V7_PAIR_30_A
+addInst -cell NOR2X4 -inst V7_PAIR_30_B
+detachTerm PTR_3__u_ptr CLK
+attachTerm V7_PAIR_30_A A i_clk
+attachTerm V7_PAIR_30_A Y V7_PAIR_30_n
+attachTerm V7_PAIR_30_B A V7_PAIR_30_n
+attachTerm V7_PAIR_30_B Y V7_PAIR_30_o
+attachTerm V7_PAIR_30_B B V7_PAIR_30_n
+attachTerm PTR_3__u_ptr CLK V7_PAIR_30_o
+placeInstance V7_PAIR_30_A 1325.72 518.68 R0 -placed
+placeInstance V7_PAIR_30_B 1327.56 518.68 R0 -placed
+addNet V7_PAIR_31_n
+addNet V7_PAIR_31_o
+addInst -cell CLKINVX4 -inst V7_PAIR_31_A
+addInst -cell NOR2X4 -inst V7_PAIR_31_B
+detachTerm PTR_4__u_ptr CLK
+attachTerm V7_PAIR_31_A A i_clk
+attachTerm V7_PAIR_31_A Y V7_PAIR_31_n
+attachTerm V7_PAIR_31_B A V7_PAIR_31_n
+attachTerm V7_PAIR_31_B Y V7_PAIR_31_o
+attachTerm V7_PAIR_31_B B V7_PAIR_31_n
+attachTerm PTR_4__u_ptr CLK V7_PAIR_31_o
+placeInstance V7_PAIR_31_A 1037.76 1006.48 MX -placed
+placeInstance V7_PAIR_31_B 1039.6 1006.48 MX -placed
+ecoChangeCell -inst ia_reg_3__3_ -cell DFFQXL -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst tmg_reg_1_ -cell DFFQXL -pinMap {D D CK CK Q Q}
+addNet sce334_qn_0
+detachTerm fa_reg_1__6_ Q
+attachTerm fa_reg_1__6_ QN sce334_qn_0
+addInst -cell INVX1 -inst sce334_qninv_0 -loc {216.66 1098.73}
+attachTerm sce334_qninv_0 A sce334_qn_0
+attachTerm sce334_qninv_0 Y {fa[16]}
+
+== hand edits after the second post-route pass
+# U_n2, layout U: every hand edit in order, from the Innovus session log (kept states only; trials taken back are left out)
+
+== u1: 495 commands
+setNanoRouteMode -routeWithTimingDriven false -routeWithSiDriven true -routeInsertAntennaDiode true -routeAntennaCellName ANTENNA -drouteFixAntenna true
+placeInstance u_dp/U18602 1335.84 1017.55 MY -placed
+placeInstance u_dp/U18601 1337.22 1017.55 MY -placed
+placeInstance u_dp/U15116 1338.14 1017.55 R0 -placed
+ecoChangeCell -inst u_dp/U2432 -cell XOR2X4
+placeInstance u_dp/U2432 1327.56 1017.55 R0 -placed
+placeInstance u_dp/U1197 0 0 R0 -placed
+ecoChangeCell -inst u_dp/wm8_reg_7__7_ -cell DFFHQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/wm8_reg_7__7_ 1333.54 467.02 R0 -placed
+ecoChangeCell -inst u_dp/wm8_reg_7__7_ -cell DFFHQX2
+placeInstance u_dp/wm8_reg_7__7_ 1336.3 467.02 R0 -placed
+placeInstance u_dp/U1197 1333.08 467.02 R0 -placed
+placeInstance u_dp/U1197 0 0 R0 -placed
+ecoChangeCell -inst u_dp/wm8_reg_7__7_ -cell DFFHQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/wm8_reg_7__7_ 1333.54 467.02 R0 -placed
+ecoChangeCell -inst u_dp/wm8_reg_7__7_ -cell DFFHQX2
+placeInstance u_dp/wm8_reg_7__7_ 1336.3 467.02 R0 -placed
+placeInstance u_dp/U1197 1333.08 467.02 R0 -placed
+placeInstance u_dp/U17896 0 0 R0 -placed
+placeInstance u_dp/U4725 2087.94 419.05 MX -placed
+placeInstance u_dp/U10050 2093.92 419.05 MX -placed
+ecoChangeCell -inst u_dp/U3903 -cell AOI22X2
+placeInstance u_dp/U3903 2089.32 419.05 MX -placed
+placeInstance u_dp/U24870 2081.04 419.05 R180 -placed
+placeInstance u_dp/U4718 2078.28 419.05 R180 -placed
+placeInstance u_dp/U17896 2084.26 419.05 MX -placed
+placeInstance u_dp/U16648 0 0 R0 -placed
+placeInstance u_dp/U3162 808.68 289.9 R0 -placed
+ecoChangeCell -inst u_dp/U12322 -cell NAND2X2
+placeInstance u_dp/U12322 809.6 289.9 R0 -placed
+placeInstance u_dp/FE_OCPC14047_FE_OFN223915_n 811.44 293.59 R180 -placed
+placeInstance u_dp/U16648 810.06 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_mg_mem_reg_7__2_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/u_mg_mem_reg_7__2_ 1696.02 1165.15 R0 -placed
+placeInstance U11514 205.16 485.47 R180 -placed
+ecoChangeCell -inst U9319 -cell AOI211X2
+placeInstance U9319 210.22 485.47 MX -placed
+placeInstance u_dp/U16772 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U16737 -cell AOI22X2
+placeInstance u_dp/U16737 2104.5 385.84 R0 -placed
+placeInstance u_dp/U4542 2105.42 393.22 MY -placed
+placeInstance u_dp/FE_OCPC9458_n8337 2103.12 393.22 R0 -placed
+placeInstance u_dp/U15357 2097.14 393.22 MY -placed
+placeInstance u_dp/U4329 2113.24 393.22 R0 -placed
+placeInstance u_dp/U4068 2117.84 393.22 R0 -placed
+placeInstance u_dp/U16980 2123.82 393.22 R0 -placed
+placeInstance u_dp/U16772 2106.8 393.22 R0 -placed
+ecoChangeCell -inst u_dp/u_px/U1090 -cell NOR4X6
+placeInstance u_dp/u_px/U1090 291.64 256.69 MX -placed
+placeInstance u_dp/u_px/U645 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_px/mem_reg_9__176_ -cell DFFQX2 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/u_px/mem_reg_9__176_ 509.68 478.09 MX -placed
+ecoChangeCell -inst u_dp/u_px/mem_reg_9__176_ -cell DFFQX1
+placeInstance u_dp/u_px/mem_reg_9__176_ 510.14 478.09 MX -placed
+placeInstance u_dp/u_px/U645 506.0 478.09 MX -placed
+placeInstance u_dp/u_px/U347 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_px/mem_reg_9__176_ -cell DFFQX2 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/u_px/mem_reg_9__176_ 510.14 478.09 MX -placed
+ecoChangeCell -inst u_dp/u_px/mem_reg_9__176_ -cell DFFQX1
+placeInstance u_dp/u_px/mem_reg_9__176_ 510.14 478.09 MX -placed
+placeInstance u_dp/u_px/U347 517.04 478.09 MX -placed
+placeInstance u_dp/u_px/U645 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_px/mem_reg_9__176_ -cell DFFQX2 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/u_px/mem_reg_9__176_ 509.68 478.09 MX -placed
+ecoChangeCell -inst u_dp/u_px/mem_reg_9__176_ -cell DFFQX1
+placeInstance u_dp/u_px/mem_reg_9__176_ 510.14 478.09 MX -placed
+placeInstance u_dp/u_px/U645 506.0 478.09 MX -placed
+placeInstance u_dp/u_px/U347 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_px/mem_reg_9__176_ -cell DFFQX2 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/u_px/mem_reg_9__176_ 510.14 478.09 MX -placed
+ecoChangeCell -inst u_dp/u_px/mem_reg_9__176_ -cell DFFQX1
+placeInstance u_dp/u_px/mem_reg_9__176_ 510.14 478.09 MX -placed
+placeInstance u_dp/u_px/U347 517.04 478.09 MX -placed
+placeInstance u_dp/U14392 1612.3 507.61 MX -placed
+placeInstance u_dp/FE_OFC12558_sl_82 1610.92 507.61 MX -placed
+placeInstance u_dp/U8858 1616.9 507.61 MX -placed
+placeInstance u_dp/U14383 1619.2 507.61 MX -placed
+ecoChangeCell -inst u_dp/U14393 -cell NAND3X2
+placeInstance u_dp/U14393 1613.68 507.61 MX -placed
+placeInstance U15019 0 0 R0 -placed
+placeInstance FE_OCPC12600_n10425 302.68 1231.57 MY -placed
+ecoChangeCell -inst U15008 -cell AOI22X2
+placeInstance U15008 304.06 1231.57 R0 -placed
+placeInstance U15019 306.36 1227.88 MX -placed
+placeInstance u_bt/U479 0 0 R0 -placed
+placeInstance u_bt/U1136 144.9 407.98 R0 -placed
+placeInstance u_bt/U2003 142.14 407.98 R0 -placed
+placeInstance u_bt/U2002 141.22 407.98 R0 -placed
+placeInstance u_bt/U1191 140.3 407.98 MY -placed
+placeInstance u_bt/U977 138.92 407.98 R0 -placed
+ecoChangeCell -inst u_bt/U1156 -cell AOI21X4
+placeInstance u_bt/U1156 145.82 407.98 R0 -placed
+placeInstance u_bt/U1282 145.82 404.29 MX -placed
+placeInstance u_bt/U975 144.44 404.29 MX -placed
+placeInstance u_bt/U31 150.88 404.29 MX -placed
+placeInstance u_bt/U479 147.2 404.29 MX -placed
+placeInstance u_dp/U29814 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U23472 -cell AOI21X2
+placeInstance u_dp/U23472 1162.42 481.78 R0 -placed
+placeInstance u_dp/U21523 1156.44 485.47 R180 -placed
+placeInstance u_dp/U21524 1155.06 485.47 R180 -placed
+placeInstance u_dp/U19313 1152.3 485.47 MX -placed
+placeInstance u_dp/U19345 1149.54 485.47 R180 -placed
+placeInstance u_dp/U5126 1147.24 485.47 MX -placed
+placeInstance u_dp/U19290 1144.48 485.47 MX -placed
+placeInstance u_dp/U10026 1142.18 485.47 MX -placed
+placeInstance u_dp/FE_OFC5093_m5_109 1140.8 485.47 R180 -placed
+placeInstance u_dp/U29754 1138.96 485.47 MX -placed
+placeInstance u_dp/U29753 1137.58 485.47 MX -placed
+placeInstance u_dp/U7907 1134.82 485.47 MX -placed
+placeInstance u_dp/U29874 1131.6 485.47 MX -placed
+placeInstance u_dp/U10024 1129.3 485.47 R180 -placed
+placeInstance u_dp/U5492 1127.92 485.47 MX -placed
+placeInstance u_dp/U10025 1126.54 485.47 MX -placed
+placeInstance u_dp/U29814 1157.36 485.47 MX -placed
+placeInstance u_dp/U29824 0 0 R0 -placed
+ecoChangeCell -inst u_dp/lr7_reg_9__9_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/lr7_reg_9__9_ 926.9 500.23 MX -placed
+placeInstance u_dp/U14044 931.96 496.54 R0 -placed
+placeInstance u_dp/U14858 928.74 496.54 MY -placed
+placeInstance u_dp/U14046 927.36 496.54 R0 -placed
+placeInstance u_dp/FE_OFC11530_n5507 937.02 496.54 R0 -placed
+placeInstance u_dp/U14042 938.4 496.54 MY -placed
+placeInstance u_dp/U14039 940.7 496.54 R0 -placed
+placeInstance u_dp/U1622 942.54 496.54 MY -placed
+placeInstance u_dp/U29436 943.92 496.54 MY -placed
+placeInstance u_dp/U29824 935.18 496.54 R0 -placed
+ecoChangeCell -inst u_dp/u_px/mem_reg_5__0_ -cell DFFQX2 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/u_px/mem_reg_5__0_ 557.52 1220.5 MX -placed
+placeInstance u_dp/r4_reg_13_ 1305.02 1264.78 MX -placed
+placeInstance u_dp/U30870 1303.18 1264.78 MX -placed
+placeInstance u_dp/U30878 1301.34 1264.78 MX -placed
+ecoChangeCell -inst u_dp/U33859 -cell AOI222X1
+placeInstance u_dp/U33859 1311.92 1264.78 MX -placed
+ecoChangeCell -inst FE_PHC14465_icen_0 -cell BUFX12
+placeInstance FE_PHC14465_icen_0 190.9 452.26 R0 -placed
+placeInstance u_dp/U30765 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX12
+placeInstance u_dp/FE_OFC5928_N5012 982.1 419.05 MX -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX8
+placeInstance u_dp/FE_OFC5928_N5012 979.8 422.74 R0 -placed
+placeInstance u_dp/U30765 982.1 419.05 R180 -placed
+placeInstance u_dp/U30765 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX12
+placeInstance u_dp/FE_OFC5928_N5012 982.1 419.05 MX -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX8
+placeInstance u_dp/FE_OFC5928_N5012 979.8 422.74 R0 -placed
+placeInstance u_dp/U30765 982.1 419.05 R180 -placed
+placeInstance FE_OFC11476_mk_72 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2112.78 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance FE_OFC11476_mk_72 2112.78 356.32 R0 -placed
+placeInstance u_dp/U32416 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2116.46 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance u_dp/U32416 2116.46 356.32 MY -placed
+placeInstance u_dp/u_kg/FE_OFC8447_sk4_7 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2109.1 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance u_dp/u_kg/FE_OFC8447_sk4_7 2108.18 356.32 R0 -placed
+placeInstance FE_OFC11476_mk_72 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2112.78 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance FE_OFC11476_mk_72 2112.78 356.32 R0 -placed
+placeInstance u_dp/U32416 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2116.46 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance u_dp/U32416 2116.46 356.32 MY -placed
+placeInstance u_dp/u_kg/FE_OFC8447_sk4_7 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2109.1 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance u_dp/u_kg/FE_OFC8447_sk4_7 2108.18 356.32 R0 -placed
+placeInstance FE_OFC11476_mk_72 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX6
+placeInstance u_dp/FE_OCPC11673_k8_84 2113.24 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance FE_OFC11476_mk_72 2112.78 356.32 R0 -placed
+placeInstance u_dp/U32416 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX6
+placeInstance u_dp/FE_OCPC11673_k8_84 2116.46 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance u_dp/U32416 2116.46 356.32 MY -placed
+placeInstance u_dp/u_kg/FE_OFC8447_sk4_7 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX6
+placeInstance u_dp/FE_OCPC11673_k8_84 2109.56 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance u_dp/u_kg/FE_OFC8447_sk4_7 2108.18 356.32 R0 -placed
+placeInstance U11557 0 0 R0 -placed
+ecoChangeCell -inst U6838 -cell AND3X4
+placeInstance U6838 390.08 374.77 MX -placed
+placeInstance U11575 394.22 371.08 MY -placed
+placeInstance U11557 392.84 371.08 R0 -placed
+placeInstance u_dp/U4832 2103.58 430.12 MY -placed
+ecoChangeCell -inst u_dp/U11080 -cell AOI22X4
+placeInstance u_dp/U11080 2097.14 430.12 R0 -placed
+placeInstance u_dp/u_kg/U1454 1991.8 315.73 MX -placed
+placeInstance u_dp/u_kg/U1451 1994.1 315.73 MX -placed
+ecoChangeCell -inst u_dp/u_kg/FE_OFC5691_ok8_4 -cell BUFX12
+placeInstance u_dp/u_kg/FE_OFC5691_ok8_4 1987.2 315.73 MX -placed
+placeInstance u_dp/U15049 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC5992_sd7_8 -cell BUFX8
+placeInstance u_dp/FE_OFC5992_sd7_8 1098.94 459.64 R0 -placed
+placeInstance u_dp/U15049 1098.02 463.33 MX -placed
+ecoChangeCell -inst U9638 -cell OAI22X4
+placeInstance U9638 1454.52 500.23 MX -placed
+ecoChangeCell -inst u_dp/FE_OFC3493_n29732 -cell INVX6
+placeInstance u_dp/FE_OFC3493_n29732 940.7 400.6 R0 -placed
+placeInstance u_dp/U590 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U3482 -cell NOR2X8
+placeInstance u_dp/U3482 933.8 1109.8 MX -placed
+ecoChangeCell -inst u_dp/U3482 -cell NOR2X6
+placeInstance u_dp/U3482 935.18 1109.8 R180 -placed
+placeInstance u_dp/U590 931.96 1109.8 R180 -placed
+placeInstance u_dp/U3484 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U3482 -cell NOR2X8
+placeInstance u_dp/U3482 935.18 1109.8 MX -placed
+ecoChangeCell -inst u_dp/U3482 -cell NOR2X6
+placeInstance u_dp/U3482 935.18 1109.8 R180 -placed
+placeInstance u_dp/U3484 939.32 1109.8 R180 -placed
+placeInstance u_dp/U4802 0 0 R0 -placed
+placeInstance u_dp/U3484 935.18 1109.8 R180 -placed
+ecoChangeCell -inst u_dp/U3482 -cell NOR2X8
+placeInstance u_dp/U3482 940.7 1109.8 MX -placed
+placeInstance u_dp/U4802 948.98 1106.11 R0 -placed
+placeInstance u_dp/u_kg/U718 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/U1295 -cell AOI22X2
+placeInstance u_dp/u_kg/U1295 2035.5 319.42 R0 -placed
+placeInstance u_dp/u_kg/U718 2035.5 315.73 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1090 -cell NAND4X6
+placeInstance u_dp/u_kg/U1090 2283.9 518.68 R0 -placed
+placeInstance u_dp/u_kg/U614 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2058.04 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U614 2057.12 293.59 R180 -placed
+placeInstance u_dp/u_kg/U23 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U23 2062.64 293.59 MX -placed
+placeInstance u_dp/u_kg/U613 0 0 R0 -placed
+placeInstance u_dp/u_kg/U23 2060.8 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2063.56 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U613 2065.4 293.59 MX -placed
+placeInstance u_dp/u_kg/U23 2062.64 293.59 MX -placed
+placeInstance u_dp/u_kg/U614 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2058.04 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U614 2057.12 293.59 R180 -placed
+placeInstance u_dp/u_kg/U23 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U23 2062.64 293.59 MX -placed
+placeInstance u_dp/u_kg/U613 0 0 R0 -placed
+placeInstance u_dp/u_kg/U23 2060.8 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2063.56 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U613 2065.4 293.59 MX -placed
+placeInstance u_dp/u_kg/U23 2062.64 293.59 MX -placed
+placeInstance u_dp/u_kg/FE_OCPC12394_ok8_6 2226.86 345.25 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U850 -cell AOI22X4
+placeInstance u_dp/u_kg/U850 2228.7 345.25 MX -placed
+placeInstance u_dp/u_kg/U898 2288.96 326.8 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/FE_PSBC14455_FE_OCPN226724_ok8_5 -cell BUFX16
+placeInstance u_dp/u_kg/FE_PSBC14455_FE_OCPN226724_ok8_5 2295.4 326.8 R0 -placed
+ecoChangeCell -inst u_dp/U31129 -cell NOR2X6
+placeInstance u_dp/U31129 1706.6 1157.77 R0 -placed
+placeInstance u_dp/u_kg/mem_reg_2__65_ 2180.4 282.52 R0 -placed
+placeInstance u_dp/u_kg/U1912 2178.1 282.52 MY -placed
+ecoChangeCell -inst u_dp/u_kg/U146 -cell AOI22X4
+placeInstance u_dp/u_kg/U146 2187.3 282.52 R0 -placed
+detachTerm u_dp/U11357 A1
+detachTerm u_dp/U11357 A0
+attachTerm u_dp/U11357 A1 u_dp/n36720
+attachTerm u_dp/U11357 A0 u_dp/n10715
+placeInstance u_dp/U25821 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U12302 -cell AOI22X2
+placeInstance u_dp/U12302 1228.2 422.74 R0 -placed
+ecoChangeCell -inst u_dp/U12302 -cell AOI22X1
+placeInstance u_dp/U12302 1233.26 419.05 R180 -placed
+placeInstance u_dp/U25821 1228.2 422.74 MY -placed
+placeInstance u_dp/U25821 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U12302 -cell AOI22X2
+placeInstance u_dp/U12302 1228.2 422.74 R0 -placed
+ecoChangeCell -inst u_dp/U12302 -cell AOI22X1
+placeInstance u_dp/U12302 1233.26 419.05 R180 -placed
+placeInstance u_dp/U25821 1228.2 422.74 MY -placed
+ecoChangeCell -inst u_dp/u_kg/U1089 -cell AOI22X4
+placeInstance u_dp/u_kg/U1089 2281.6 500.23 MX -placed
+placeInstance u_dp/u_kg/U1775 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/U202 -cell AOI22X2
+placeInstance u_dp/u_kg/U202 2166.14 304.66 R0 -placed
+placeInstance u_dp/u_kg/mem_reg_6__64_ 2158.32 308.35 MX -placed
+placeInstance u_dp/u_kg/mem_reg_6__60_ 2151.42 308.35 MX -placed
+placeInstance u_dp/u_kg/mem_reg_4__62_ 2167.98 308.35 MX -placed
+placeInstance u_dp/u_kg/mem_reg_5__62_ 2174.88 308.35 MX -placed
+placeInstance u_dp/u_kg/U1067 2181.78 308.35 MX -placed
+placeInstance u_dp/u_kg/U1779 2186.38 308.35 MX -placed
+placeInstance u_dp/u_kg/U1775 2165.22 308.35 MX -placed
+placeInstance u_dp/U9293 0 0 R0 -placed
+ecoChangeCell -inst u_dp/ac7_reg_10__2_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/ac7_reg_10__2_ 921.84 1024.93 R0 -placed
+placeInstance u_dp/U29493 917.7 1028.62 MX -placed
+placeInstance u_dp/U825 913.56 1028.62 MX -placed
+placeInstance u_dp/U9293 920.92 1028.62 MX -placed
+placeInstance u_dp/FE_OCPC12376_n1 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U16232 -cell XOR2X4
+placeInstance u_dp/U16232 1351.48 1061.83 R0 -placed
+placeInstance u_dp/U8488 1343.66 1054.45 R0 -placed
+placeInstance u_dp/U16230 1342.28 1054.45 R0 -placed
+placeInstance u_dp/U4572 1339.06 1054.45 MY -placed
+placeInstance u_dp/U14707 1335.84 1054.45 MY -placed
+placeInstance u_dp/U22309 1328.94 1054.45 R0 -placed
+placeInstance u_dp/u_mg_mem_reg_5__127_ 1322.04 1054.45 R0 -placed
+placeInstance u_dp/U1486 1353.78 1054.45 R0 -placed
+placeInstance u_dp/U16231 1355.16 1054.45 MY -placed
+placeInstance u_dp/U8607 1356.08 1054.45 R0 -placed
+placeInstance u_dp/FE_OCPC12376_n1 1347.34 1054.45 R0 -placed
+placeInstance u_dp/U16545 753.02 467.02 MY -placed
+ecoChangeCell -inst u_dp/U12462 -cell INVX4
+placeInstance u_dp/U12462 756.7 467.02 R0 -placed
+placeInstance u_dp/U28835 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC4849_su_186 -cell INVX2
+placeInstance u_dp/FE_OFC4849_su_186 922.76 404.29 MX -placed
+ecoChangeCell -inst u_dp/FE_OFC4849_su_186 -cell INVX1
+placeInstance u_dp/FE_OFC4849_su_186 922.76 404.29 MX -placed
+placeInstance u_dp/U28835 923.68 404.29 R180 -placed
+placeInstance u_dp/U6339 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC4849_su_186 -cell INVX2
+placeInstance u_dp/FE_OFC4849_su_186 926.9 407.98 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC4849_su_186 -cell INVX1
+placeInstance u_dp/FE_OFC4849_su_186 922.76 404.29 MX -placed
+placeInstance u_dp/U6339 926.9 407.98 R0 -placed
+placeInstance u_dp/U28835 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC4849_su_186 -cell INVX2
+placeInstance u_dp/FE_OFC4849_su_186 922.76 404.29 MX -placed
+ecoChangeCell -inst u_dp/FE_OFC4849_su_186 -cell INVX1
+placeInstance u_dp/FE_OFC4849_su_186 922.76 404.29 MX -placed
+placeInstance u_dp/U28835 923.68 404.29 R180 -placed
+placeInstance u_dp/U6339 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC4849_su_186 -cell INVX2
+placeInstance u_dp/FE_OFC4849_su_186 926.9 407.98 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC4849_su_186 -cell INVX1
+placeInstance u_dp/FE_OFC4849_su_186 922.76 404.29 MX -placed
+placeInstance u_dp/U6339 926.9 407.98 R0 -placed
+placeInstance u_dp/U4294 1368.04 1061.83 R0 -placed
+ecoChangeCell -inst u_dp/U3013 -cell XOR2X4
+placeInstance u_dp/U3013 1359.76 1061.83 R0 -placed
+detachTerm u_dp/U11822 B
+detachTerm u_dp/U11822 A
+attachTerm u_dp/U11822 B u_dp/n6595
+attachTerm u_dp/U11822 A u_dp/n105501
+placeInstance u_dp/U13678 0 0 R0 -placed
+placeInstance u_dp/U13677 983.02 400.6 R0 -placed
+ecoChangeCell -inst u_dp/U1376 -cell NAND2BX4
+placeInstance u_dp/U1376 984.86 400.6 R0 -placed
+ecoChangeCell -inst u_dp/U1376 -cell NAND2BX2
+placeInstance u_dp/U1376 986.24 400.6 R0 -placed
+placeInstance u_dp/U13678 985.32 400.6 R0 -placed
+placeInstance u_dp/U13677 983.48 400.6 R0 -placed
+placeInstance u_dp/U13677 0 0 R0 -placed
+placeInstance u_dp/U13678 987.16 400.6 R0 -placed
+ecoChangeCell -inst u_dp/U1376 -cell NAND2BX4
+placeInstance u_dp/U1376 983.02 400.6 R0 -placed
+ecoChangeCell -inst u_dp/U1376 -cell NAND2BX2
+placeInstance u_dp/U1376 986.24 400.6 R0 -placed
+placeInstance u_dp/U13677 983.48 400.6 R0 -placed
+placeInstance u_dp/U13678 985.32 400.6 R0 -placed
+placeInstance u_dp/U13678 0 0 R0 -placed
+placeInstance u_dp/U13677 983.02 400.6 R0 -placed
+ecoChangeCell -inst u_dp/U1376 -cell NAND2BX4
+placeInstance u_dp/U1376 984.86 400.6 R0 -placed
+ecoChangeCell -inst u_dp/U1376 -cell NAND2BX2
+placeInstance u_dp/U1376 986.24 400.6 R0 -placed
+placeInstance u_dp/U13678 985.32 400.6 R0 -placed
+placeInstance u_dp/U13677 983.48 400.6 R0 -placed
+placeInstance u_dp/U13677 0 0 R0 -placed
+placeInstance u_dp/U13678 987.16 400.6 R0 -placed
+ecoChangeCell -inst u_dp/U1376 -cell NAND2BX4
+placeInstance u_dp/U1376 983.02 400.6 R0 -placed
+ecoChangeCell -inst u_dp/U1376 -cell NAND2BX2
+placeInstance u_dp/U1376 986.24 400.6 R0 -placed
+placeInstance u_dp/U13677 983.48 400.6 R0 -placed
+placeInstance u_dp/U13678 985.32 400.6 R0 -placed
+placeInstance u_dp/u_kg/U141 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/U229 -cell NAND4X4
+placeInstance u_dp/u_kg/U229 2281.14 308.35 MX -placed
+placeInstance u_dp/u_kg/U476 2280.68 304.66 R0 -placed
+placeInstance u_dp/u_kg/U475 2277.92 304.66 MY -placed
+placeInstance u_dp/u_kg/U482 2275.62 304.66 R0 -placed
+placeInstance u_dp/u_kg/U479 2272.86 304.66 MY -placed
+placeInstance u_dp/u_kg/mem_reg_0__84_ 2265.5 304.66 R0 -placed
+placeInstance u_dp/FE_OFC5873_kr_84 2263.2 304.66 MY -placed
+placeInstance u_dp/u_kg/mem_reg_1__77_ 2255.84 304.66 R0 -placed
+placeInstance u_dp/u_kg/mem_reg_2__108_ 2248.94 304.66 R0 -placed
+placeInstance u_dp/u_kg/U141 2283.44 304.66 R0 -placed
+detachTerm u_dp/u_kg/U888 A1
+detachTerm u_dp/u_kg/U888 A0
+attachTerm u_dp/u_kg/U888 A1 {u_dp/u_kg/mem[406]}
+attachTerm u_dp/u_kg/U888 A0 u_dp/u_kg/FE_PSBN228426_FE_OCPN226724_ok8_5
+placeInstance u_dp/FE_OCPC12187_join4 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U31130 -cell NOR2X4
+placeInstance u_dp/U31130 1748.92 1161.46 MX -placed
+ecoChangeCell -inst u_dp/U31130 -cell NOR2X2
+placeInstance u_dp/U31130 1748.92 1161.46 MX -placed
+placeInstance u_dp/FE_OCPC12187_join4 1751.22 1161.46 R180 -placed
+placeInstance u_dp/U30985 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U31130 -cell NOR2X4
+placeInstance u_dp/U31130 1753.52 1161.46 MX -placed
+ecoChangeCell -inst u_dp/U31130 -cell NOR2X2
+placeInstance u_dp/U31130 1748.92 1161.46 MX -placed
+placeInstance u_dp/U30985 1753.52 1161.46 MX -placed
+placeInstance u_dp/u_mg_mem_reg_0__3_ 1731.9 1161.46 MX -placed
+placeInstance u_dp/u_mg_mem_reg_0__5_ 1725.0 1161.46 MX -placed
+placeInstance u_dp/u_mg_mem_reg_0__1_ 1718.1 1161.46 MX -placed
+placeInstance u_dp/FE_OCPC12288_sg4_1 1714.42 1161.46 R180 -placed
+placeInstance u_dp/U7716 1712.12 1161.46 MX -placed
+placeInstance u_dp/U7283 1710.74 1161.46 R180 -placed
+ecoChangeCell -inst u_dp/U31130 -cell NOR2X4
+placeInstance u_dp/U31130 1738.8 1161.46 MX -placed
+placeInstance u_dp/U4702 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U8588 -cell NAND2X2
+placeInstance u_dp/U8588 2075.98 389.53 MX -placed
+ecoChangeCell -inst u_dp/U8588 -cell NAND2X1
+placeInstance u_dp/U8588 2077.36 385.84 MY -placed
+placeInstance u_dp/U4702 2075.52 389.53 MX -placed
+placeInstance u_dp/U4702 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U8588 -cell NAND2X2
+placeInstance u_dp/U8588 2075.98 389.53 MX -placed
+ecoChangeCell -inst u_dp/U8588 -cell NAND2X1
+placeInstance u_dp/U8588 2077.36 385.84 MY -placed
+placeInstance u_dp/U4702 2075.52 389.53 MX -placed
+detachTerm u_dp/U19884 D
+detachTerm u_dp/U19884 A
+attachTerm u_dp/U19884 D u_dp/n7590
+attachTerm u_dp/U19884 A u_dp/n7589
+placeInstance u_dp/U30028 0 0 R0 -placed
+placeInstance u_dp/U16083 1554.34 511.3 R0 -placed
+ecoChangeCell -inst u_dp/U4152 -cell NAND3BX4
+placeInstance u_dp/U4152 1549.28 511.3 R0 -placed
+placeInstance u_dp/FE_OFC7538_m5_76 1544.68 518.68 MY -placed
+placeInstance FE_OFC13233_qr_52 1541.46 518.68 MY -placed
+placeInstance FE_OFC13271_qr_51 1540.08 518.68 MY -placed
+placeInstance u_dp/U30028 1549.28 518.68 R0 -placed
+placeInstance u_dp/u_kg/U481 2277.46 312.04 MY -placed
+ecoChangeCell -inst u_dp/FE_OCPC10750_k8_84 -cell BUFX16
+placeInstance u_dp/FE_OCPC10750_k8_84 2280.22 312.04 R0 -placed
+detachTerm u_dp/U2432 B
+detachTerm u_dp/U2432 A
+attachTerm u_dp/U2432 B u_dp/n10586
+attachTerm u_dp/U2432 A u_dp/n54600
+placeInstance u_dp/U15120 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U3993 -cell NAND2X2
+placeInstance u_dp/U3993 1035.0 485.47 MX -placed
+ecoChangeCell -inst u_dp/U3993 -cell NAND2X1
+placeInstance u_dp/U3993 1035.92 485.47 R180 -placed
+placeInstance u_dp/U15120 1035.0 485.47 MX -placed
+placeInstance u_dp/U25152 0 0 R0 -placed
+placeInstance u_dp/U15120 1035.92 485.47 MX -placed
+ecoChangeCell -inst u_dp/U3993 -cell NAND2X2
+placeInstance u_dp/U3993 1033.62 485.47 MX -placed
+ecoChangeCell -inst u_dp/U3993 -cell NAND2X1
+placeInstance u_dp/U3993 1035.92 485.47 R180 -placed
+placeInstance u_dp/U25152 1033.62 485.47 R180 -placed
+placeInstance u_dp/U15120 1035.0 485.47 MX -placed
+placeInstance u_dp/U15121 1042.36 481.78 MY -placed
+ecoChangeCell -inst u_dp/U3993 -cell NAND2X2
+placeInstance u_dp/U3993 1040.06 481.78 R0 -placed
+ecoRoute
+
+== u2: 129 commands
+setNanoRouteMode -routeWithTimingDriven false -routeWithSiDriven true -routeInsertAntennaDiode true -routeAntennaCellName ANTENNA -drouteFixAntenna true
+placeInstance u_dp/U21102 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U21104 -cell OAI22X2
+placeInstance u_dp/U21104 1954.08 411.67 MX -placed
+placeInstance u_dp/U21097 1955.0 404.29 MX -placed
+placeInstance u_dp/U19963 1952.24 404.29 MX -placed
+placeInstance u_dp/U5168 1950.86 404.29 MX -placed
+placeInstance u_dp/U1271 1948.1 404.29 MX -placed
+placeInstance u_dp/U19964 1945.34 404.29 MX -placed
+placeInstance u_dp/U19904 1942.58 404.29 R180 -placed
+placeInstance u_dp/U21102 1956.38 404.29 MX -placed
+placeInstance u_dp/U9196 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U21102 -cell AOI21X2
+placeInstance u_dp/U21102 1956.38 404.29 MX -placed
+placeInstance u_dp/U9205 1965.12 404.29 R180 -placed
+placeInstance u_dp/U9196 1962.82 404.29 MX -placed
+ecoChangeCell -inst u_dp/U21099 -cell NAND3X1
+placeInstance u_dp/U1197 0 0 R0 -placed
+ecoChangeCell -inst u_dp/wm8_reg_7__7_ -cell DFFHQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/wm8_reg_7__7_ 1333.54 467.02 R0 -placed
+ecoChangeCell -inst u_dp/wm8_reg_7__7_ -cell DFFHQX2
+placeInstance u_dp/wm8_reg_7__7_ 1336.3 467.02 R0 -placed
+placeInstance u_dp/U1197 1333.08 467.02 R0 -placed
+placeInstance u_dp/u_px/mem_reg_6__181_ 502.32 474.4 R0 -placed
+placeInstance u_dp/u_px/mem_reg_8__170_ 495.42 474.4 R0 -placed
+ecoChangeCell -inst u_dp/u_px/U718 -cell AO22X2
+placeInstance u_dp/u_px/U718 509.22 474.4 R0 -placed
+placeInstance u_dp/u_kg/U614 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2058.04 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U614 2057.12 293.59 R180 -placed
+placeInstance u_dp/u_kg/U23 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U23 2062.64 293.59 MX -placed
+placeInstance u_dp/u_kg/U613 0 0 R0 -placed
+placeInstance u_dp/u_kg/U23 2060.8 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2063.56 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U613 2065.4 293.59 MX -placed
+placeInstance u_dp/u_kg/U23 2062.64 293.59 MX -placed
+placeInstance u_dp/U25821 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U12302 -cell AOI22X2
+placeInstance u_dp/U12302 1228.2 422.74 R0 -placed
+ecoChangeCell -inst u_dp/U12302 -cell AOI22X1
+placeInstance u_dp/U12302 1233.26 419.05 R180 -placed
+placeInstance u_dp/U25821 1228.2 422.74 MY -placed
+placeInstance FE_OFC11476_mk_72 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX6
+placeInstance u_dp/FE_OCPC11673_k8_84 2113.24 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance FE_OFC11476_mk_72 2112.78 356.32 R0 -placed
+placeInstance u_dp/U32416 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX6
+placeInstance u_dp/FE_OCPC11673_k8_84 2116.46 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance u_dp/U32416 2116.46 356.32 MY -placed
+placeInstance u_dp/u_kg/FE_OFC8447_sk4_7 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX6
+placeInstance u_dp/FE_OCPC11673_k8_84 2109.56 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance u_dp/u_kg/FE_OFC8447_sk4_7 2108.18 356.32 R0 -placed
+placeInstance FE_OFC11476_mk_72 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX6
+placeInstance u_dp/FE_OCPC11673_k8_84 2113.24 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance FE_OFC11476_mk_72 2112.78 356.32 R0 -placed
+placeInstance u_dp/U32416 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX6
+placeInstance u_dp/FE_OCPC11673_k8_84 2116.46 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance u_dp/U32416 2116.46 356.32 MY -placed
+placeInstance u_dp/u_kg/FE_OFC8447_sk4_7 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX6
+placeInstance u_dp/FE_OCPC11673_k8_84 2109.56 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance u_dp/u_kg/FE_OFC8447_sk4_7 2108.18 356.32 R0 -placed
+placeInstance u_dp/U4702 0 0 R0 -placed
+placeInstance u_dp/U4711 2073.22 389.53 R180 -placed
+placeInstance u_dp/U28320 2069.08 389.53 MX -placed
+placeInstance u_dp/U16024 2066.78 389.53 MX -placed
+placeInstance u_dp/U7941 2065.4 389.53 R180 -placed
+placeInstance u_dp/U8590 2062.64 389.53 R180 -placed
+ecoChangeCell -inst u_dp/U8588 -cell NAND2X4
+placeInstance u_dp/U8588 2075.06 389.53 MX -placed
+placeInstance u_dp/U4743 2072.3 393.22 R0 -placed
+placeInstance u_dp/U4848 2070.46 393.22 MY -placed
+placeInstance u_dp/U16776 2064.94 393.22 MY -placed
+placeInstance u_dp/U4702 2076.9 393.22 R0 -placed
+placeInstance u_dp/U32421 2117.38 348.94 MY -placed
+placeInstance u_dp/U32423 2115.08 348.94 R0 -placed
+placeInstance u_dp/U16843 2132.1 348.94 MY -placed
+placeInstance u_dp/U32404 2137.62 348.94 R0 -placed
+placeInstance u_dp/U22055 2139.0 348.94 MY -placed
+placeInstance u_dp/U19325 2141.3 348.94 MY -placed
+placeInstance u_dp/U22057 2142.68 348.94 R0 -placed
+placeInstance u_dp/U32987 2148.2 348.94 R0 -placed
+placeInstance u_dp/U32990 2149.58 348.94 R0 -placed
+placeInstance u_dp/U32991 2152.8 348.94 R0 -placed
+placeInstance u_dp/U32994 2154.18 348.94 R0 -placed
+placeInstance u_dp/U33107 2157.4 348.94 MY -placed
+placeInstance u_dp/U32983 2160.16 348.94 R0 -placed
+ecoChangeCell -inst u_dp/k9_reg_10__2_ -cell DFFHQX8 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/k9_reg_10__2_ 2118.76 348.94 R0 -placed
+placeInstance u_dp/FE_DBTC279_m5_185 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U13658 -cell NAND2X2
+placeInstance u_dp/U13658 921.84 400.6 R0 -placed
+placeInstance u_dp/FE_DBTC279_m5_185 920.92 396.91 MX -placed
+detachTerm u_dp/U3164 B
+detachTerm u_dp/U3164 A
+attachTerm u_dp/U3164 B u_dp/n7586
+attachTerm u_dp/U3164 A u_dp/n7587
+ecoChangeCell -inst u_dp/U4458 -cell INVX4
+placeInstance u_dp/U4458 1555.72 507.61 MX -placed
+ecoChangeCell -inst u_dp/FE_PSBC14461_FE_OFN223420_n -cell BUFX6
+placeInstance u_dp/FE_PSBC14461_FE_OFN223420_n 890.1 271.45 MX -placed
+ecoRoute
+
+== u3: 12 commands
+ecoChangeCell -inst u_dp/U21104 -cell OAI22X1
+setAttribute -net FE_PSBN228421_icen_2 -bottom_preferred_routing_layer 5 -weight 5
+editDelete -net FE_PSBN228421_icen_2 -type Signal
+setAttribute -net FE_RN_34 -bottom_preferred_routing_layer 5 -weight 5
+editDelete -net FE_RN_34 -type Signal
+setAttribute -net FE_OCPN225772_FE_OFN223_icen_0 -bottom_preferred_routing_layer 5 -weight 5
+editDelete -net FE_OCPN225772_FE_OFN223_icen_0 -type Signal
+setAttribute -net FE_RN_8 -bottom_preferred_routing_layer 5 -weight 5
+editDelete -net FE_RN_8 -type Signal
+setAttribute -net FE_OFN216_icen_6 -bottom_preferred_routing_layer 5 -weight 5
+editDelete -net FE_OFN216_icen_6 -type Signal
+ecoRoute
+
+== u4: 7 commands
+setAttribute -net FE_RN_34 -bottom_preferred_routing_layer 7 -preferred_extra_space 2 -weight 10
+editDelete -net FE_RN_34 -type Signal
+setAttribute -net FE_OCPN225772_FE_OFN223_icen_0 -bottom_preferred_routing_layer 7 -preferred_extra_space 2 -weight 10
+editDelete -net FE_OCPN225772_FE_OFN223_icen_0 -type Signal
+setAttribute -net N2650 -preferred_extra_space 2
+editDelete -net n10610 -type Signal
+ecoRoute
+
+== u5: 43 commands
+setNanoRouteMode -routeWithTimingDriven false -routeWithSiDriven true -routeInsertAntennaDiode true -routeAntennaCellName ANTENNA -drouteFixAntenna true
+ecoChangeCell -inst FE_PHC14465_icen_0 -cell INVX8
+ecoChangeCell -inst FE_OFC11305_icen_0 -cell INVX16
+ecoChangeCell -inst FE_OFC11305_icen_0_dup -cell INVX20
+ecoChangeCell -inst u_dp/U8125 -cell NAND2X1 -pinMap {AN A B B Y Y}
+detachTerm u_dp/U8125 A
+attachTerm u_dp/U8125 A u_dp/n29732
+placeInstance u_dp/U20212 591.56 1172.53 R0 -placed
+placeInstance u_dp/U23231 592.94 1172.53 MY -placed
+ecoChangeCell -inst u_dp/U28413 -cell OAI21X4
+placeInstance u_dp/U28413 586.5 1172.53 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC6821_N1035 -cell INVX20
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX12
+placeInstance u_dp/FE_OFC5928_N5012 982.1 419.05 MX -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX8
+placeInstance u_dp/FE_OFC5928_N5012 979.8 422.74 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX12
+placeInstance u_dp/FE_OFC5928_N5012 977.96 415.36 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX8
+placeInstance u_dp/FE_OFC5928_N5012 979.8 422.74 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX12
+placeInstance u_dp/FE_OFC5928_N5012 982.56 415.36 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX8
+placeInstance u_dp/FE_OFC5928_N5012 979.8 422.74 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX12
+placeInstance u_dp/FE_OFC5928_N5012 987.16 415.36 R0 -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX8
+placeInstance u_dp/FE_OFC5928_N5012 979.8 422.74 R0 -placed
+placeInstance u_dp/FE_OFC5984_n34010 961.86 426.43 MX -placed
+placeInstance u_dp/FE_OCPC12249_n143501 954.04 426.43 MX -placed
+placeInstance u_dp/U33911 948.98 426.43 MX -placed
+placeInstance u_dp/U11922 943.92 426.43 MX -placed
+placeInstance u_dp/U8617 941.62 426.43 R180 -placed
+placeInstance u_dp/FE_OCPC9662_sd7_13 937.94 426.43 R180 -placed
+placeInstance u_dp/FE_OFC8086_su7_13__4 936.56 426.43 MX -placed
+ecoChangeCell -inst u_dp/FE_OFC5928_N5012 -cell BUFX12
+placeInstance u_dp/FE_OFC5928_N5012 969.68 426.43 MX -placed
+placeInstance u_dp/FE_OFC12580_su7_13__7 966.92 422.74 MY -placed
+placeInstance u_dp/U11913 963.24 422.74 MY -placed
+placeInstance u_dp/U458 960.94 422.74 MY -placed
+ecoChangeCell -inst u_dp/FE_OFC5833_N5010 -cell BUFX12
+placeInstance u_dp/FE_OFC5833_N5010 968.3 422.74 R0 -placed
+ecoRoute
+
+== u7: 114 commands
+setNanoRouteMode -routeWithTimingDriven false -routeWithSiDriven true -routeInsertAntennaDiode true -routeAntennaCellName ANTENNA -drouteFixAntenna true
+detachTerm u_dp/U13681 A
+detachTerm u_dp/U13681 C
+attachTerm u_dp/U13681 A u_dp/n51140
+attachTerm u_dp/U13681 C u_dp/n51150
+detachTerm u_dp/U13660 A
+detachTerm u_dp/U13660 B
+attachTerm u_dp/U13660 A u_dp/n50920
+attachTerm u_dp/U13660 B u_dp/n5093
+detachTerm u_dp/U15770 A
+detachTerm u_dp/U15770 B
+attachTerm u_dp/U15770 A u_dp/n21964
+attachTerm u_dp/U15770 B u_dp/n21985
+detachTerm u_dp/U15767 A
+detachTerm u_dp/U15767 B
+attachTerm u_dp/U15767 A u_dp/n21964
+attachTerm u_dp/U15767 B u_dp/n21985
+detachTerm u_dp/U13690 A
+detachTerm u_dp/U13690 B
+attachTerm u_dp/U13690 A u_dp/n21964
+attachTerm u_dp/U13690 B u_dp/n21985
+ecoChangeCell -inst u_dp/U8125 -cell NAND2XL
+ecoChangeCell -inst FE_OFC11305_icen_0_dup -cell INVX16
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2058.04 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U23 0 0 R0 -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U23 2062.64 293.59 MX -placed
+placeInstance u_dp/u_kg/U613 0 0 R0 -placed
+placeInstance u_dp/u_kg/U23 2060.8 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2063.56 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X1
+placeInstance u_dp/u_kg/U1270 2059.88 293.59 MX -placed
+placeInstance u_dp/u_kg/U613 2065.4 293.59 MX -placed
+placeInstance u_dp/u_kg/U23 2062.64 293.59 MX -placed
+placeInstance u_dp/u_kg/U615 0 0 R0 -placed
+placeInstance u_dp/u_kg/mem_reg_1__129_ 2066.32 293.59 MX -placed
+placeInstance u_dp/u_kg/U613 2063.56 293.59 MX -placed
+placeInstance u_dp/u_kg/U23 2060.8 293.59 MX -placed
+ecoChangeCell -inst u_dp/u_kg/U1270 -cell AOI22X2
+placeInstance u_dp/u_kg/U1270 2073.22 293.59 MX -placed
+placeInstance u_dp/u_kg/mem_reg_3__120_ 2079.66 289.9 R0 -placed
+placeInstance u_dp/u_kg/U638 2086.56 289.9 R0 -placed
+placeInstance u_dp/u_kg/U1230 2089.32 289.9 MY -placed
+placeInstance u_dp/u_kg/FE_OCPC12413_ok8_5 2092.08 289.9 R0 -placed
+placeInstance u_dp/u_kg/U639 2093.0 289.9 R0 -placed
+placeInstance u_dp/u_kg/mem_reg_1__120_ 2095.76 289.9 R0 -placed
+placeInstance u_dp/u_kg/U615 2076.9 289.9 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2112.78 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2116.46 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2109.1 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2120.14 356.32 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX4
+placeInstance u_dp/FE_OCPC11673_k8_84 2114.16 360.01 R180 -placed
+placeInstance FE_OFC3536_mk_71 0 0 R0 -placed
+ecoChangeCell -inst u_dp/FE_OCPC11673_k8_84 -cell BUFX8
+placeInstance u_dp/FE_OCPC11673_k8_84 2121.52 363.7 R0 -placed
+placeInstance u_dp/U32429 2125.66 371.08 MY -placed
+placeInstance u_dp/U32430 2130.72 371.08 MY -placed
+placeInstance u_dp/U32428 2132.1 371.08 MY -placed
+placeInstance u_dp/U16786 2133.02 371.08 R0 -placed
+placeInstance FE_OFC3536_mk_71 2121.98 371.08 R0 -placed
+placeInstance u_dp/FE_OFC11059_n27035 1838.16 437.5 R0 -placed
+placeInstance u_dp/U16800 1839.54 437.5 MY -placed
+placeInstance u_dp/U16811 1840.92 437.5 MY -placed
+placeInstance u_dp/U16851 1842.3 437.5 R0 -placed
+ecoChangeCell -inst u_dp/U16805 -cell AOI22X4
+placeInstance u_dp/U16805 1831.72 437.5 R0 -placed
+setAttribute -net u_dp/FE_OCPN226251_n22541 -bottom_preferred_routing_layer 7 -preferred_extra_space 2 -weight 10
+editDelete -net u_dp/FE_OCPN226251_n22541 -type Signal
+setAttribute -net FE_OFN174746_u_pred_N11 -bottom_preferred_routing_layer 7 -preferred_extra_space 2 -weight 10
+editDelete -net FE_OFN174746_u_pred_N11 -type Signal
+setAttribute -net FE_OFN227823_u_pred_xf_6 -bottom_preferred_routing_layer 7 -preferred_extra_space 2 -weight 10
+editDelete -net FE_OFN227823_u_pred_xf_6 -type Signal
+placeInstance u_dp/U11742 1009.7 396.91 MX -placed
+placeInstance u_dp/U11742 1009.24 396.91 MX -placed
+placeInstance u_dp/U11742 1009.7 396.91 MX -placed
+placeInstance u_dp/U11742 1009.24 396.91 MX -placed
+placeInstance u_dp/U11742 0 0 R0 -placed
+placeInstance u_dp/U6736 1017.98 396.91 MX -placed
+placeInstance u_dp/U178 1019.36 396.91 R180 -placed
+placeInstance u_dp/U16356 1022.58 396.91 R180 -placed
+placeInstance u_dp/U27805 1027.18 396.91 R180 -placed
+placeInstance u_dp/su_reg_19__3_ 1031.78 396.91 MX -placed
+placeInstance u_dp/U11742 1014.3 396.91 MX -placed
+placeInstance u_dp/FE_OFC4563_m5_180 975.2 400.6 R0 -placed
+placeInstance u_dp/U13685 973.82 400.6 R0 -placed
+placeInstance u_dp/U13684 972.9 400.6 R0 -placed
+placeInstance u_dp/U13687 971.52 400.6 MY -placed
+placeInstance u_dp/U28830 968.3 400.6 MY -placed
+placeInstance u_dp/FE_OFC11455_sl_192 966.92 400.6 R0 -placed
+placeInstance u_dp/U13688 965.54 400.6 R0 -placed
+placeInstance u_dp/U13676 981.18 400.6 MY -placed
+placeInstance u_dp/FE_OFC2961_n32150 996.82 389.53 MX -placed
+placeInstance u_dp/FE_OFC7848_n9602 1004.64 389.53 MX -placed
+placeInstance u_dp/U17979 1006.02 389.53 MX -placed
+placeInstance u_dp/U17977 1007.86 389.53 MX -placed
+ecoRoute
+
+== b1: 69 commands
+setNanoRouteMode -routeWithTimingDriven false -routeWithSiDriven true -routeInsertAntennaDiode true -routeAntennaCellName ANTENNA -drouteFixAntenna true
+detachTerm u_dp/U15769 B
+detachTerm u_dp/U15769 C
+attachTerm u_dp/U15769 B u_dp/n7252
+attachTerm u_dp/U15769 C {u_dp/sl[182]}
+detachTerm u_dp/U13657 B
+detachTerm u_dp/U13657 C
+attachTerm u_dp/U13657 B u_dp/n7252
+attachTerm u_dp/U13657 C {u_dp/sl[184]}
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell BUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 R0 -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell CLKBUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 MY -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell BUFX8
+placeInstance FE_OFC5014_pdd_39 1461.88 518.68 R0 -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell CLKBUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 MY -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell BUFX8
+placeInstance FE_OFC5014_pdd_39 1447.16 518.68 R0 -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell CLKBUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 MY -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell BUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 R0 -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell CLKBUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 MY -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell BUFX8
+placeInstance FE_OFC5014_pdd_39 1461.88 518.68 R0 -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell CLKBUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 MY -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell BUFX8
+placeInstance FE_OFC5014_pdd_39 1447.16 518.68 R0 -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell CLKBUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 MY -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell BUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 R0 -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell CLKBUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 MY -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell BUFX8
+placeInstance FE_OFC5014_pdd_39 1461.88 518.68 R0 -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell CLKBUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 MY -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell BUFX8
+placeInstance FE_OFC5014_pdd_39 1447.16 518.68 R0 -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell CLKBUFX8
+placeInstance FE_OFC5014_pdd_39 1455.44 518.68 MY -placed
+placeInstance U14941 0 0 R0 -placed
+placeInstance U10340 1457.28 511.3 MY -placed
+placeInstance U10359 1461.88 511.3 R0 -placed
+placeInstance FE_OFC7313_n61780 1464.64 511.3 R0 -placed
+ecoChangeCell -inst FE_OFC5014_pdd_39 -cell BUFX8
+placeInstance FE_OFC5014_pdd_39 1453.6 511.3 R0 -placed
+placeInstance U14942 1451.76 507.61 R180 -placed
+placeInstance U15654 1445.32 507.61 MX -placed
+placeInstance U9714 1442.56 507.61 MX -placed
+placeInstance FE_OFC7307_n61780 1441.64 507.61 MX -placed
+placeInstance U11234 1440.26 507.61 MX -placed
+placeInstance U11235 1437.96 507.61 MX -placed
+placeInstance U9551 1435.66 507.61 MX -placed
+placeInstance U12750 1432.44 507.61 MX -placed
+placeInstance U9552 1431.06 507.61 R180 -placed
+placeInstance U12746 1428.76 507.61 MX -placed
+placeInstance U9284 1427.38 507.61 R180 -placed
+placeInstance U10527 1425.08 507.61 MX -placed
+placeInstance U14665 1422.32 507.61 MX -placed
+placeInstance U7516 1420.02 507.61 MX -placed
+placeInstance U9475 1416.34 507.61 MX -placed
+placeInstance U14941 1454.06 507.61 MX -placed
+ecoChangeCell -inst u_dp/CTS_cdb_inv_01374 -cell INVX12
+ecoRoute
+
+== c2: 14 commands
+setNanoRouteMode -routeWithTimingDriven false -routeWithSiDriven true -routeInsertAntennaDiode true -routeAntennaCellName ANTENNA -drouteFixAntenna true
+placeInstance U11875 364.78 363.7 MY -placed
+placeInstance U11874 363.4 363.7 R0 -placed
+placeInstance u_dp/U26026 362.02 363.7 R0 -placed
+placeInstance u_dp/U25884 360.64 363.7 R0 -placed
+placeInstance u_dp/U26029 359.26 363.7 MY -placed
+ecoChangeCell -inst U11915 -cell AOI211X2
+placeInstance U11915 367.08 363.7 R0 -placed
+placeInstance u_dp/U9741 1066.28 485.47 MX -placed
+placeInstance u_dp/U20786 1065.36 485.47 R180 -placed
+placeInstance u_dp/U9734 1060.3 485.47 R180 -placed
+ecoChangeCell -inst u_dp/U9742 -cell OAI21X2
+placeInstance u_dp/U9742 1067.66 485.47 MX -placed
+ecoRoute
