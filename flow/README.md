@@ -1,4 +1,4 @@
-# flow/: scripts that produced v23.1 (v27.7 is in `v13/`, v26.1 in `v6/`)
+# flow/: scripts that produced v23.1 (v27.8 is in `v14/`, v26.1 in `v6/`)
 
 Every file here was moved from the tree at tag `archive/pre-cleanup-1218` (`git show archive/pre-cleanup-1218:<old path>`).
 Scripts are historical records. They still point at the old absolute paths (saved copies of untracked inputs: see `inputs_v231/` below) (`~/.agent-worktrees/cvsd-final-sce-main/exp/...`,

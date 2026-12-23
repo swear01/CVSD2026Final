@@ -1,0 +1,66 @@
+% written by mkfacts.py, do not edit
+\newcommand{\DieArea}{3,434,322.262}
+\newcommand{\DieW}{2301.84}
+\newcommand{\DieH}{1491.99}
+\newcommand{\DieAreaRaw}{3434322.262}
+\newcommand{\Period}{1.56}
+\newcommand{\CycZero}{15,605}
+\newcommand{\CycOne}{18,756}
+\newcommand{\CycTwo}{29,005}
+\newcommand{\CycThree}{18,403}
+\newcommand{\CycFour}{26,223}
+\newcommand{\CycFive}{30,432}
+\newcommand{\CycSum}{59,437}
+\newcommand{\AT}{3.18436}
+\newcommand{\ATgain}{-17.43}
+\newcommand{\PRtl}{10.0}
+\newcommand{\PGate}{3.5}
+\newcommand{\TRtl}{594,370.00}
+\newcommand{\TGate}{208,029.50}
+\newcommand{\TPost}{92,721.72}
+\newcommand{\TTwo}{45,247.80}
+\newcommand{\TFive}{47,473.92}
+\newcommand{\NSram}{32}
+\newcommand{\MacroArea}{1,680,893.386}
+\newcommand{\StdArea}{1,206,118.123}
+\newcommand{\StdLogic}{1,063,416.008}
+\newcommand{\Density}{88.168}
+\newcommand{\StdCells}{69,662}
+\newcommand{\SynCycle}{2.30}
+\newcommand{\SynSetup}{+0.25}
+\newcommand{\SynHold}{+0.07}
+\newcommand{\SynArea}{3,302,059.792251}
+\newcommand{\SynIcg}{434}
+\newcommand{\AprCycle}{2.900}
+\newcommand{\AprSetup}{+0.395}
+\newcommand{\AprHold}{+0.006}
+\newcommand{\AprIcg}{134}
+\newcommand{\Rows}{142}
+\newcommand{\RowsLow}{72}
+\newcommand{\RowsUp}{70}
+\newcommand{\IcvDrc}{0}
+\newcommand{\FmPass}{19,518}
+\newcommand{\FmFail}{0}
+\newcommand{\ImgCount}{1,300}
+\newcommand{\HsPass}{1,211}
+\newcommand{\CycIn}{12,060}
+\newcommand{\CycOut}{10,000}
+\newcommand{\CycScan}{31,537}
+\newcommand{\CycBt}{3,664}
+\newcommand{\CycJoin}{2,176}
+\newcommand{\SramQ}{1.518}
+\newcommand{\NatCount}{149}
+\newcommand{\NatOld}{48,156}
+\newcommand{\NatNew}{31,765}
+\newcommand{\NatGain}{-34.0}
+\newcommand{\RstRuns}{2,704}
+\newcommand{\Fillers}{31939}
+\newcommand{\CritText}{The slowest SRAM output, \texttt{PTR\_3} \texttt{Q[5]}, is $42\,\text{ps}$ faster than the period. In a period sweep with one image, $1.556\,\text{ns}$ is the shortest tested period that passes without violations; at $1.554\,\text{ns}$ there are setup violations, and from $1.552\,\text{ns}$ down there is no correct output. At $1.56\,\text{ns}$ the smallest setup slack without clock uncertainty is $+0.001\,\text{ns}$. At $1.54\,\text{ns}$ setup fails by $0.019\,\text{ns}$.}
+\newcommand{\ClkText}{Before clock-tree synthesis, the Innovus commands \texttt{addInst} and \texttt{attachTerm} insert one clock buffer in front of the clock pin of each of the 32 SRAMs: two inverting cells in series, \texttt{CLKINVX4} and \texttt{NOR2X4} with both inputs tied together, that drive only this pin. The different rise and fall delays of the two cell types make the clock-low time at the SRAMs longer. The TAs allow such pairs in the course forum (\#999236, \#1000298). The optimization of Innovus (\texttt{optDesign}) itself then resizes 107 clock cells within the same cell family (104 \texttt{INV}, 2 \texttt{TLATNCA}, 1 \texttt{CLKINV}) and adds 8. After routing, the Innovus command \texttt{ecoChangeCell} replaces four clock inverters by hand with cells of the same function (\texttt{INVX16} to \texttt{INVX12}: \texttt{CTS\_ccl\_a\_inv\_00131}, \texttt{CTS\_ccl\_a\_inv\_00133}; \texttt{INVX16} to \texttt{INVX20}: \texttt{CTS\_cdb\_inv\_01252}; \texttt{INVX20} to \texttt{INVX16}: \texttt{CTS\_ccl\_a\_inv\_00070}). The TAs allow this in the course forum (\#995132, \#1001682). The connections and loads of these cells stay the same, and routing, extraction, timing, and all checks were run again after the change. Apart from this, no clock cell is inserted, replaced, or reconnected by hand after the clock tree is built.}
+\newcommand{\DlyText}{ As hold fixes, \texttt{optDesign} inserts 15 delay cells (\texttt{DLY2X1}, \texttt{DLY4X1}), 11 of them on input data (\texttt{i\_in\_data}); none is on the clock.}
+\newcommand{\RstText}{}
+\newcommand{\PrevRow}{Submission (\texttt{v7}) & 3,428,046 & 1.740 & 60,819 & $3.628 \times 10^{11}$ \\ Submission (\texttt{v9}, new first pass) & 3,496,078 & 1.580 & 60,388 & $3.336 \times 10^{11}$ \\ Submission (\texttt{v13}, new RTL) & 3,451,310 & 1.560 & 59,437 & $3.200 \times 10^{11}$ \\}
+\newcommand{\LvsText}{}
+\newcommand{\OptText}{ The cell rows start directly at the SRAM edge, so half the width ($0.25\,\mu\text{m}$) of their \texttt{METAL1} supply rails lies over the SRAM outline, where the SRAM has no \texttt{METAL1}. Optimization used shorter clock periods than the TA constraints: $1.64$\,ns up to routing, then $1.56$\,ns in the post-route passes, always with an uncertainty of $0.1$\,ns, together with temporary path groups, slack adjustments, and target slacks. All of these were removed before the final timing reports, the SDF export, and the saved database, which use $2.90$\,ns and $0.1$\,ns. Before routing, data cells were also edited with ECO commands: five data flip-flops with an open \texttt{QN} pin (\texttt{era\_reg\_0\_\_3\_}, \texttt{wf\_reg\_2\_\_14\_}, \texttt{jrun\_reg}, \texttt{wf\_reg\_4\_\_14\_}, \texttt{fa\_reg\_0\_\_8\_}) were changed from \texttt{DFFXL} to \texttt{DFFQXL} for LVS. After the last post-route pass, data cells were edited by hand with Innovus ECO commands: two data flip-flops were changed from \texttt{DFF} or \texttt{DFFQ} to the faster \texttt{DFFHQ} (\texttt{X5\_reg\_23\_\_7\_}, \texttt{wcen\_reg}); one buffer was removed (\texttt{FE\_OCPC9346\_wcen}); 36 data cells were resized; 21 had two equivalent inputs exchanged; 16 data flip-flops moved by at most $3.22\,\mu\text{m}$ (\texttt{X5\_reg\_23\_\_7\_}, \texttt{klq\_reg\_2\_} to \texttt{klq\_reg\_3\_}, \texttt{n4\_reg\_3\_}, \texttt{u\_meet\_P\_4\_\_all\_reg\_6\_}, \texttt{u\_meet\_P\_4\_\_pre\_reg\_5\_}, \texttt{u\_meet\_P\_5\_\_pre\_reg\_5\_}, \texttt{u\_mf\_mem\_reg\_3\_\_65\_}, \texttt{u\_mg\_mem\_reg\_1\_\_93\_}, \texttt{u\_mg\_mem\_reg\_1\_\_97\_}, \texttt{u\_mg\_mem\_reg\_2\_\_91\_}, \texttt{u\_mg\_mem\_reg\_2\_\_97\_}, \texttt{u\_mg\_mem\_reg\_2\_\_105\_} to \texttt{u\_mg\_mem\_reg\_2\_\_106\_}, \texttt{u\_mg\_mem\_reg\_6\_\_90\_}, \texttt{wcen\_reg}); 102 other data cells were moved (by at most $36.53\,\mu\text{m}$) to make room or to shorten nets; the wires of 6 data nets were deleted and routed again by the tool and 6 data nets got extra wire spacing. Apart from the listed swaps, no edit changed a clock cell, and the final netlist passed the equivalence check again.}
+\newcommand{\SramOutText}{}
+\newcommand{\DropText}{ Static supply drop is not part of our sign-off; our own estimate (average current of \texttt{PAT2} with the typical library at $1.2\,\text{V}$, SRAM current from the data sheet, LEF resistances, ideal chip ring) gives up to $279\,\text{mV}$ over the whole run ($351\,\text{mV}$ in its busiest $4.9\,\mu\text{s}$), VDD and VSS together, at the worst cell, more than the $10\,\%$ that the $1.08\,\text{V}$ timing corner covers.}
