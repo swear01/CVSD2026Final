@@ -1,0 +1,9 @@
+# Clock inverters swapped by hand after routing: instance, old cell, new cell, sinks, reason.
+# The weaker cell makes the clock of late capture flip-flops come later. None of the six drives an SRAM, a clock gate or a clock pair; nets and loads are unchanged.
+# Slacks "before": Innovus, 1.54 ns, estimate in an intermediate state, except the first line (1.56 ns, routed). In the final routed state no path fails at 1.54 ns.
+u_dp/CTS_cdb_inv_01374 INVX16 INVX12	26 flip-flops. Late: u_dp/C_13__low_reg_0_ / _1_ / _2_, from -.006 / +.009 / -.005 to +.022 / +.033 / +.029 ns (already in v15)
+u_dp/CTS_ccl_a_inv_00299 INVX8 INVX4	8 flip-flops. Late before: u_dp/klq_reg_0_ to _2_, -.015 / -.005 / -.022
+CTS_ccl_a_inv_00069 INVX16 INVX12	32 flip-flops. Late before: Xp_reg_4__0_, -.030
+CTS_ccl_a_inv_00082 INVX20 INVX16	24 flip-flops. Late before: qr_reg_2_, eight bits, up to -.007
+CTS_ccl_a_inv_00081 INVX20 INVX16	24 flip-flops. Late before: qr_reg_4_ bits 0 to 3, up to -.006
+CTS_ccl_a_inv_00137 INVX20 INVX16	31 flip-flops and one more clock inverter (CTS_cfo_inv_0_00906) with 4. Late before: u_bt/q_reg_32_ / _33_ / _36_, -.011 / -.012 / -.019
