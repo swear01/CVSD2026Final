@@ -1,0 +1,5 @@
+# Clock inverters swapped by hand after the last data edit: instance, old cell, new cell
+CTS_ccl_a_inv_00122 INVX20 INVX16
+CTS_cdb_inv_01642 INVX16 INVX20
+u_dp/CTS_ccl_a_inv_00493 INVX16 INVX12
+u_dp/CTS_ccl_a_inv_00409 INVX12 INVX16

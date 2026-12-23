@@ -38,20 +38,25 @@ module SCE (                // DO NOT modify interface
     reg  [6:0]  irow;                                    // rows completely queued (saturates in indone)
     reg         indone;
     reg  [7:0]  ip0;
-    wire        ilast = (igrp == 3'd5) | (islab == 3'd7 & igrp == 3'd4);
-    wire        ieor  = ilast & (islab == 3'd7);
+    // decoded next to the counters: il: last word of a slab, is7: slab 7, irf: row 127 (irow changes only at the end of a row, so one cycle late is early enough)
+    reg         il, is7, irf;
+    wire        ilast = il;
+    wire        ieor  = il & is7;
     assign o_in_ready = rdy;
     always @(posedge clk) begin inr <= i_in_data; if (inv & igrp == 0 & islab == 0) ip0 <= inr[31:24]; end
     always @(posedge clk)
-        if (rst) begin inv <= 0; rdy <= 0; igrp <= 0; islab <= 0; irow <= 0; indone <= 0; end
+        if (rst) begin inv <= 0; rdy <= 0; igrp <= 0; islab <= 0; irow <= 0; indone <= 0; il <= 0; is7 <= 0; irf <= 0; end
         else begin
-            rdy <= ~(indone | (inv & ieor & (&irow))); inv <= i_in_valid & rdy & ~indone;
+            irf <= &irow;
+            rdy <= ~(indone | (inv & ieor & irf)); inv <= i_in_valid & rdy & ~indone;
             if (inv) begin
                 igrp <= ilast ? 3'd0 : igrp + 3'd1;
-                if (ilast) islab <= islab + 3'd1;
-                if (ieor) begin irow <= irow + 7'd1; if (&irow) indone <= 1'b1; end
+                if (ilast) begin islab <= islab + 3'd1; is7 <= islab == 3'd6; end
+                il <= ~il & (igrp == 3'd4 | (is7 & igrp == 3'd3));
+                if (ieor) begin irow <= irow + 7'd1; if (irf) indone <= 1'b1; end
             end
         end
+
 
     // ---------------------------------------------------------------- write-back / input / output queues, one per half, 2 entries
     reg  [1:0][23:0][7:0] fd, gd;
@@ -65,6 +70,7 @@ module SCE (                // DO NOT modify interface
     wire        ipush = inv & ilast;
     wire        fhv = fo1, ghv = go1;
 
+    wire [2:0] nwf; wire bdone;
     // ---------------------------------------------------------------- fetch: bursts of slab reads, one burst per row and half
     reg  [1:0]       act;
     reg  [5:0]       nf, ng;                             // rows started
@@ -87,9 +93,10 @@ module SCE (                // DO NOT modify interface
     function dnf; input [3:0] a, b;                      // a = zones 1 and 3 and b without two neighbour zones; a = zone 3 and b = zone 3 or 2 with zone 0
         dnf = (a == 4'b1010 & ~|(b[3:1] & b[2:0])) | (a == 4'b1000 & (b == 4'b0101 | b == 4'b1001)); endfunction
     reg              dns; always @(posedge clk) dns <= dnf(zmf, zmg) | dnf(zmg, zmf);
+    wire ecm;                                            // an edge word is on its way
     wire scan = (st == S_IN) | (st == S_SCAN);
     // conditions of the cold pass, one cycle old: the input word counter must be near the start of a slab, so a burst never fills the queues
-    wire cfd = (indone | (irow > {nf6, nf} & islab != 3'd7)) & (indone | igrp == 3'd1) & ~fhv & ~ghv & ~epend & (tmf == 0);
+    wire cfd = (indone | (irow > {nf6, nf} & ~is7)) & (indone | igrp == 3'd1) & ~fhv & ~ghv & ~epend & (tmf == 0);
     wire cgd = indone & ~ghv & ~fhv & ~epend;
     reg  ccf, ccg, rdf, rdg, rmf, rmg;                   // cold pass ready; row spacing done; room in the write-back queue
     wire start, pick;
@@ -97,8 +104,8 @@ module SCE (                // DO NOT modify interface
         if (rst) begin ccf <= 0; ccg <= 0; rdf <= 0; rdg <= 0; end
         else begin
             ccf <= ~cold | cfd; ccg <= ~cold | cgd;
-            rdf <= (wfn < 4'd3) & ~(dns & bv) & ~(start & ~pick) & (tmf[2:1] == 0) & (~phf | fc == 0);
-            rdg <= (wfn < 4'd3) & ~(dns & bv) & ~(start &  pick) & (tmg[2:1] == 0) & (~phg | gc == 0);
+            rdf <= (wfn < 4'd3) & ~(dns & bv & (ecm | epend)) & ~(start & ~pick) & (tmf[2:1] == 0) & (~phf | fc == 0);
+            rdg <= (wfn < 4'd3) & ~(dns & bv & (ecm | epend)) & ~(start &  pick) & (tmg[2:1] == 0) & (~phg | gc == 0);
         end
     // Pixel store: 5 slots of one zone. The forward half uses slot = zone; a zone that both halves have goes to slot 4 or a free slot for the backward half.
     // More than five zones: first all forward rows, then the backward rows. Fixed for a scan, stable long before its first op is in stage 3.
@@ -119,7 +126,9 @@ module SCE (                // DO NOT modify interface
     assign pick = (nx ? condg : condf) ? nx : ~nx;
     assign start = scan & ~bv & (pick ? condg & rdg & rmg : condf & rdf & rmf);
     wire bok = ~bnp | (bh ? ~gc[1] | (gpq & ~gc[0]) : ~fc[1] | (fpq & ~fc[0]));
-    wire inp = bv ? bnp : (pick ? npg : npf) & shift & ~out, ins = bv ? bns : (pick ? phg : phf) & ~out;
+    reg ffs; always @(posedge clk) ffs <= bdone;           // first cycle after a trace: kf, npf are not ready yet
+    wire npf_ = ffs ? nwf[2] : npf; wire [1:0] kf_ = ffs ? nwf[1:0] : kf;
+    wire inp = bv ? bnp : (pick ? npg : npf_) & shift & ~out, ins = bv ? bns : (pick ? phg : phf) & ~out;
     wire oiss = out & oact & (fc != 2'd3 | fpq);
     wire iss = start | (bv & bok) | oiss;
     wire ih = out ? orow[6] : bv ? bh : (pick | nf6);
@@ -152,7 +161,7 @@ module SCE (                // DO NOT modify interface
     wire orw = os_[0] & (os_ != 3'd7) & ~oz_[os_[2:1] + 2'd1];
 
     function [2:0] nwr; input [2:0] s, tt; reg [3:0] d; begin d = (s <= tt) ? {1'b0, tt} - {1'b0, s} + 4'd1 : {1'b0, s} - {1'b0, tt}; nwr = (d[3:2] != 0 | &d[1:0]) ? 3'b101 : {1'b0, d[1:0]}; end endfunction   // {three or more, entries}
-    wire [2:0] nwf = nwr(fpos[7:5], t), nwg = nwr(gpos[7:5], t);
+    assign nwf = nwr(fpos[7:5], t); wire [2:0] nwg = nwr(gpos[7:5], t);
     always @(posedge clk) begin
         {npf, kf} <= nwf & {3{~phf}}; {npg, kg} <= nwg & {3{~phg}};
         if (start) begin bs <= {isl[2:1], 1'b1}; bz <= pick ? zmg : zmf; bh <= pick | nf6; brow <= irw; bnp <= inp; bns <= ins; end else if (bv & bok) bs <= bnx;
@@ -235,6 +244,11 @@ module SCE (                // DO NOT modify interface
         lreg <= shift & ~ns1 & (apn[7:5] <= s1) & (s1 <= t); rreg <= shift & ~ns1 & (s1 > t) & (s1 <= apn[7:5]); hit2 <= apn[7:5] == s1;
         wl2 <= ws1 - 5'd1; wtop <= w[7] - 5'd1; wtm <= w[7] - 5'd2; teq2 <= s1 == t; sh_ <= shift;
     end
+    // an edge word is on its way: from the cycle after stage 2 of the row until it is in ep
+    wire el2 = sh_ & (ap == 8'd0 | (ap[7:5] == 3'd7 & (ap[4:0] == wtop | ap[4:0] == wtm)));
+    reg  [3:0] ecs;
+    always @(posedge clk) if (rst) ecs <= 0; else ecs <= (v2 & el2) ? 4'hf : ecs << 1;
+    assign ecm = ecs[3];
     reg  [23:0] chg2, chg3, lo3;
     reg         f64;                                     // row 64 of the forward DP: reads the F registers, writes the G registers
     always @(posedge clk) if (v2) f64 <= fwd & h2 & r2[5:0] == 0;
@@ -246,7 +260,7 @@ module SCE (                // DO NOT modify interface
     always @(posedge clk) if (v2) begin
         chg3 <= chg2; left3 <= lreg; rg3 <= lreg | rreg; sh3 <= sh_ & teq2; sel3 <= 8'd1 << s2;
         dl3 <= sh_ & (ap[7:5] == 3'd7) & (ap[4:0] == wtop);
-        el3 <= sh_ & (ap == 8'd0 | (ap[7:5] == 3'd7 & (ap[4:0] == wtop | ap[4:0] == wtm)));
+        el3 <= el2;
     end
 
     // ---------------------------------------------------------------- stage 3 -> p: close the hole (or load row 64 for the join)
@@ -288,13 +302,15 @@ module SCE (                // DO NOT modify interface
     // select of the pixel store: a scan op in stage p; in the join row 64 (into Xp) and one cycle later row 63 (into pu4) of the same slab
     function [9:0] slot; input [7:0] s; input [3:0][4:0] m; integer k, q; begin slot = 0; for (k = 0; k < 4; k = k + 1) for (q = 0; q < 5; q = q + 1) slot[2*q +: 2] = slot[2*q +: 2] | (s[2*k +: 2] & {2{m[k][q]}}); end endfunction
     reg  [9:0]  psr, psw, psn;             // psr: read select, 0 in the first row of a half (nothing stored yet); psw: write select
-    wire first3 = h3 ? &r3[5:0] & ~fwd : ~|r3[5:0]; wire [9:0] pss = (h3 & ~f64) ? slot(sel3, gmap) : {2'b00, sel3};
+    reg  nf3; always @(posedge clk) if (v2) nf3 <= ~(h2 ? &r2[5:0] & ~fwd : ~|r2[5:0]);     // op in stage 3 is not in the first row of its half
+    wire [9:0] pss = (h3 & ~f64) ? slot(sel3, gmap) : {2'b00, sel3};
     reg         jfs, jrs;                                // jgs, jfs, jrs: from the image memory: row 64 of the slab in stage 3, row 63 of the slab in stage p, row 64 of the slab behind it
     wire [7:0]  pfs = {{2{pfv[3]}}, {2{pfv[2]}}, {2{pfv[1]}}, {2{pfv[0]}}}, pgs = {{2{pgv[3]}}, {2{pgv[2]}}, {2{pgv[1]}}, {2{pgv[0]}}};
     wire [7:0]  jnx = {jsel[6:0], 1'b0};
     always @(posedge clk) begin
-        if (st == S_JOIN) psr <= (jv & ~jhi) ? {2'b00, jsel & pfs} : slot(jsn & pgs, gmap);
-        else              psr <= pss & {10{~first3}};
+        // Four sources that never overlap, so no decoding of st: a scan op (v3), row 63 of a join slab (jsel is 0 outside the join), row 64 of the next slab
+        // (psn holds just that while jhi is 1), row 64 of slab 0 (needed in the cycle before jv rises; in other cycles without an op nobody uses the read)
+        psr <= pss & {10{v3 & nf3}} | {2'b00, jsel & pfs & {8{~jhi}}} | psn & {10{jhi}} | {10{~v3 & ~jv}} & {5{1'b0, pgv[0]}} & {1'b0, gmap[0][4], 1'b0, gmap[0][3], 1'b0, gmap[0][2], 1'b0, gmap[0][1], 1'b0, gmap[0][0]};
         psw <= pss;
         psn <= slot(jnx & pgs, gmap); jgs <= |(jsn & ~pgs); jfs <= jv & |(jsel & ~pfs); jrs <= |(jnx & ~pgs);
     end
@@ -346,7 +362,7 @@ module SCE (                // DO NOT modify interface
     end
     // reserved entries: the sums are ready early, the start decision only selects
     wire [1:0] fcb = fc - {1'b0, fpq} - {1'b0, rnf}, gcb = gc - {1'b0, gpq} - {1'b0, rng};
-    wire [1:0] fc1 = fcb + 2'd1, gc1 = gcb + 2'd1, fck = fcb + kf, gck = gcb + kg;
+    wire [1:0] fc1 = fcb + 2'd1, gc1 = gcb + 2'd1, fck = fcb + kf_, gck = gcb + kg;
     wire fst = shift & ~out & start & ~pick, gst = shift & ~out & start & pick;                              // a row starts
     wire fin = out ? oiss : shift ? bv & bnp & bok & ~bh : ipush & ~irow[6], gin = shift ? bv & bnp & bok & bh : ipush & irow[6];    // one entry
     always @(posedge clk)
@@ -414,13 +430,15 @@ module SCE (                // DO NOT modify interface
         .pv(pv), .ps(ps), .prow(prow), .pm5(pm5), .pd(pd), .rv(rv), .ridx(ridx), .rrow(rrow), .rec(rec), .ev(ev), .erow(erow), .erec(erec), .clrv(clrv), .viol(viol));
 
     // ---------------------------------------------------------------- join, backtrace, plan
-    wire md_, bdone; wire [2:0] ks; wire [4:0] kl; wire [1:0] kd;
+    wire md_; wire [2:0] ks; wire [4:0] kl; wire [1:0] kd;
     wire [4:0] btc; wire [49:0] bta; wire [39:0] pq;
     always @(posedge clk) mw <= w[ms7];
     wire btgo; reg gfw;                                      // gfw: the last seam was found, bt replays it top to bottom
     meet u_meet (.clk(clk), .v(mv), .hi(mhi), .s(ms), .w(mw), .f(mf), .d(md), .k(mk), .done(md_), .imp(btgo), .ks(ks), .kl(kl), .kd(kd));
     // every new running best of the join starts a trace, the last one stays; no start in S_IN or S_SCAN (an op of a stopped join or of a reset)
-    bt u_bt (.clk(clk), .rst(rst), .start(btgo & (st[2] | st[1])), .ks(ks), .kl(kl), .kd(kd), .w(w), .pcen_n(btc), .pa_n(bta), .pq(pq), .done(bdone), .t(t), .zf(zf), .zg(zg),
+    reg         fwide; always @(posedge clk) if (rst) fwide <= 1'b0; else if (rpl_ & vf) fwide <= 1'b1; else if (st == S_IN) fwide <= 1'b0;      // the forward half had a violation in this image
+    reg         gwide; always @(posedge clk) if (rst) gwide <= 1'b0; else if (rpl_ & vg) gwide <= 1'b1; else if (st == S_IN) gwide <= 1'b0;      // the backward half had a violation in this image
+    bt u_bt (.gwide(gwide), .fwide(fwide), .clk(clk), .rst(rst), .start(btgo & (st[2] | st[1])), .ks(ks), .kl(kl), .kd(kd), .w(w), .pcen_n(btc), .pa_n(bta), .pq(pq), .done(bdone), .t(t), .zf(zf), .zg(zg),
         .cf(fwd), .fstep(fstep), .fpos(fpos), .gstep(gstep), .gpos(gpos), .gfwd(gfw));
 
     // pointer memory: 5 macros, group g of a row in macro (g + row) mod 5
@@ -657,7 +675,7 @@ module dp (
     // ---------------------------------------------------------------- stage p -> 4: pixels, pixels of the previous row, both ends of the slab
     reg  [23:0][7:0] pu4;
     reg  [7:0]  xm4, lf4, rt4, p0;                         // last, last but one pixel; left / right neighbours
-    reg         rj4;                                                 // join, lower lanes: the right neighbour comes from the image memory, now in stage 3
+    reg         rj4, rk4;                                                 // join, lower lanes: the right neighbour comes from the image memory, now in stage 3
     reg         rn4;                                                 // the right neighbour is lane 0 of the op behind
     wire [23:0][7:0] pun = prd | (rr & {192{jfs}});
     reg  [7:0]  xln, xmn;
@@ -668,13 +686,13 @@ module dp (
     always @(posedge clk) if (vp) begin
         X <= Xp; if (~(joinp & ip)) pu4 <= pun; xl4 <= xln; xm4 <= xmn;
         if (~(joinp & ip)) lf4 <= (sp == 3'd0) ? (dlp ? wq[23:16] : wq[15:8]) : xl4;     // join: both copies of a slab see the same left neighbour
-        rt4 <= joinp ? pg0 : f0p ? p0 : wq[7:0]; rn4 <= joinp ? ip : sp != 3'd7; rj4 <= joinp & jrs;
+        rt4 <= joinp ? pg0 : f0p ? p0 : wq[7:0]; rn4 <= joinp ? ip : sp != 3'd7; rj4 <= joinp & ~ip & jrs; rk4 <= joinp ? ~ip & ~jrs : sp == 3'd7;     // one-hot
     end
 
     // ---------------------------------------------------------------- stage 4 -> 5: pixel differences, old M and keys
     always @(posedge clk) if (v4 & s4 == 3'd0) p0 <= X[0];
     wire [7:0] lft0 = lf4;
-    wire [7:0] rgtl = rn4 ? Xp[0] : rj4 ? rr0 : rt4;
+    wire [7:0] rgtl = ({8{rn4}} & Xp[0]) | ({8{rj4}} & rr0) | ({8{rk4}} & rt4);
     reg  ev4; assign ev = ev4;                                       // slab 7 of a row with a new edge word; rt4 is the first pixel, computed or from the old word
     always @(posedge clk) if (rst) ev4 <= 0; else ev4 <= vp & ~joinp & elp & (sp == 3'd7);
     assign erow = row4; assign erec = {xm4, xl4, rt4};
@@ -1012,10 +1030,10 @@ endmodule
 // the half issuing now is also the half in stages 1, 3 and 5.  Every
 // burst is aligned at a multiple of five *steps from the join*.  Thus
 // the bank permutation is constant until we leave the current group.
-module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
+module bt(input gwide, input fwide, input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
           input [1:0] kd, input [39:0] w,
           output [4:0] pcen_n, output [49:0] pa_n, input [39:0] pq,
-          output reg done, output reg [2:0] t, output reg [3:0] zf, zg,
+          output reg done, output reg [2:0] t, output [3:0] zf, zg,
           input fstep,
           input cf,      // seam 1, forward pointers in all rows: start = row 127, chain 1 walks down to row 63, then chain 0 starts there
            output [7:0] fpos,
@@ -1033,6 +1051,21 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     endfunction
 
     genvar b, j;
+    // one step from p with the direction decoded; hi: width of the slab, prev_hi: last lane of the slab before; z: lane 0
+    function plus1;                                              // l + 1 == hi (mod 32) without a carry chain: l + ~hi == -2
+        input [4:0] l, hi; reg [4:0] x, g;
+        begin x = l ^ ~hi; g = l & ~hi; plus1 = ~x[0] & (~x[1] == (l[0] | ~hi[0])) & (~x[2] == g[1]) & (~x[3] == g[2]) & (~x[4] == g[3]); end
+    endfunction
+    function [7:0] mstep;
+        input [7:0] p; input [1:0] d; input z; input [4:0] hi, prev_hi;
+        reg dn, up, e;
+        begin
+            e = plus1(p[4:0], hi);
+            dn = d[0]; up = ~d[0] & d[1];
+            mstep[7:5] = ({3{dn & z}} & (p[7:5] - 3'd1)) | ({3{up & e}} & (p[7:5] + 3'd1)) | ({3{~(dn & z) & ~(up & e)}} & p[7:5]);
+            mstep[4:0] = ({5{dn & z}} & prev_hi) | ({5{dn & ~z}} & (p[4:0] - 5'd1)) | ({5{up & ~e}} & (p[4:0] + 5'd1)) | ({5{~dn & ~up}} & p[4:0]);
+        end
+    endfunction
 
     function [7:0] move;
         input [7:0] p;
@@ -1086,6 +1119,9 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     reg phase;
     wire [7:0] p = phase ? gp : fp;
     reg prep, init, run, turn;
+    reg sf, sg;                                    // no trace runs and phase is 0 / 1: decoded copies for the move path
+    wire both;
+    always @(posedge clk) begin sf <= ~rst & ~start & phase & ~(run & ~both); sg <= ~rst & ~start & ~phase & ~(run & ~both); end
     reg [2:0] slab [0:1];
     reg [4:0] group_id [0:1], seed [0:1], skip [0:1];
     // front/coming rotate with the request half; n5/n4 likewise
@@ -1102,6 +1138,7 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     wire [2:0] s = slab[turn];
     reg [2:0] s1;
     always @(posedge clk) s1 <= slab[~turn];
+    wire [2:0] mvs = (ks & {3{start}}) | ({3{~start}} & ((s1 & {3{run}}) | (gp[7:5] & {3{sg}}) | (fp[7:5] & {3{sf}})));
     wire [4:0] g = group_id[turn];
 
     // Precompute the bounds and the possible new group on either
@@ -1122,8 +1159,8 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     reg [4:0] seed_l5;
     reg cross_r5;
     always @(posedge clk) begin
-        hi2 <= wd(w,start ? ks : run ? s1 : p[7:5]);          // start: for the step from row 64 to row 63 in the next cycle
-        prev2 <= wd(prev_w,start ? ks : run ? s1 : p[7:5]);
+        hi2 <= wd(w,mvs);          // start: for the step from row 64 to row 63 in the next cycle
+        prev2 <= wd(prev_w,mvs);
         g2 <= group_id[turn];
         g3 <= {5{bseen}} & g2;
         s3 <= {3{bseen}} & slab[~turn];
@@ -1192,7 +1229,7 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     // select its group, accounting for any boundary crossed by kd.
     // The step is made on the one-hot group and slot of row 64 (hi2, prev2: widths of its slab and of the slab before).
     wire [4:0] jl = join_g[4:0];
-    wire xl = group_id[1][0] & seed[1][0], xr = jl + 5'd1 == hi2;     // first, last lane of the slab
+    wire xl = group_id[1][0] & seed[1][0], xr = plus1(jl, hi2);     // first, last lane of the slab
     wire [2:0] fs = kd0[0] ? join_g[7:5] - {2'b0,xl} : kd0[1] ? join_g[7:5] + {2'b0,xr} : join_g[7:5];
     wire [4:0] fg = kd0[0] ? (xl ? last_group(prev2) : seed[1][0] ? group_id[1] >> 1 : group_id[1]) :
                     kd0[1] ? (xr ? 5'd1 : seed[1][4] ? group_id[1] << 1 : group_id[1]) : group_id[1];
@@ -1335,10 +1372,10 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     reg [1:0] took4;
     reg [3:0] dir4;
     reg left4;
-    reg [14:0] r2,r3;
+    reg [14:0] r2; reg [7:0] byte3;
     reg [7:0] byte4;
     wire [7:0] a2 = walk(x2,r2,valid4);
-    assign a3 = walk(a2[4:0],r3,valid4);
+    assign a3 = walk(a2[4:0],routes(byte3),valid4);
     wire [7:0] a4 = walk(a3[4:0],routes(byte4),valid4);
     always @(posedge clk) begin
         x2 <= a1[4:0]; visited4 <= x0 | a0[4:0]; valid4 <= valid3;
@@ -1346,7 +1383,7 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
         dir4 <= {a1[6:5],a0[6:5]};
         left4 <= a1[7] | a0[7];
         r2 <= routes(bytes3[23:16]);
-        r3 <= routes(bytes3[31:24]);
+        byte3 <= bytes3[31:24];
         byte4 <= bytes3[39:32];
 
         end5 <= a4[4:0];
@@ -1358,7 +1395,7 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     end
 
     reg [1:0] complete;
-    wire both = finish & complete[~turn];
+    assign both = finish & complete[~turn];
     reg plan1;
     always @(posedge clk) begin
         if (rst | start) begin
@@ -1377,7 +1414,7 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
             end
             v0 <= issue; v1 <= v0; v2 <= v1 & ~miss;
             v3 <= v2; v4 <= v3 & ~miss; v5 <= v4;
-            plan1 <= both; done <= plan1;
+            plan1 <= both; done <= both;
         end
     end
 
@@ -1429,7 +1466,9 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     assign fpos = fp;
     assign gpos = gp;
     reg [7:0] pos1,next2,held;
-    wire [1:0] code1 = phase ? word_f[1:0] : word_g[1:0];      // of the half whose position is in pos1
+    // direction of the half whose position is in pos1; while a trace runs it is 0 and nobody uses next2 (hi2 and prev2 serve the trace then)
+    reg z1;
+    wire [1:0] mvd = ({2{sg}} & {word_f[0],word_f[1]}) | ({2{sf & forward}} & word_g[1:0]) | ({2{sf & ~forward}} & {word_g[0],word_g[1]});
     // With two clocks of latency the live value belongs to phase,
     // while held retains the other half's next position.
     wire [7:0] advance = next2;
@@ -1437,10 +1476,10 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     wire [7:0] ng = phase ? advance : held;
     wire [7:0] final_pos = {s5,base(g5)+{2'b0,lane(end5)}};
     always @(posedge clk) begin
-        if (start) phase <= 0;
+        if (start | rst) phase <= 0;
         else phase <= ~phase;
-        pos1 <= p;
-        next2 <= move(pos1,!phase && forward ? code1 : {code1[0],code1[1]},hi2-5'd1,prev2-5'd1);
+        pos1 <= p; z1 <= p[4:0] == 5'd0;
+        next2 <= mstep(pos1,mvd,z1,hi2,prev2-5'd1);
         held <= advance;
 
         gfin <= finish & turn & ~start;
@@ -1461,24 +1500,25 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     // Accumulate the zones touched and their margins. The walk is
     // contiguous, so any interior margin is already in the span.
     // Margin: 12 columns for G, 8 for F (F is in the stage before v5 while turn is 1).
-    reg [4:0] near_lo,near_hi,at_end;
+    reg [4:0] near_lo,near_hi; reg at_end4; wire [4:0] at_end = {at_end4, ~valid3[4:1]};   // column j is at the end (or outside): no valid column j + 1
     generate for (j=0; j<5; j=j+1) begin: margin
         integer i;
-        reg ml,mr,me;
+        reg ml,mr;
         always @* begin
-            ml=0; mr=0; me=0;
+            ml=0; mr=0;
             for(i=0;i<5;i=i+1) begin
-                ml=ml | (g2[i] && (5*i+j<10 || (5*i+j<14 && ~turn)));
-                mr=mr | (g2[i] && (5*i+j+11>hi2 || (5*i+j+15>hi2 && ~turn)));
-                me=me | (g2[i] && (5*i+j+1>=hi2));
+                ml=ml | (g2[i] && (5*i+j<10 || (5*i+j<14 && ~turn) || (5*i+j<14 && turn && fwide) || (5*i+j<18 && ~turn && gwide)));
+                mr=mr | (g2[i] && (5*i+j+11>hi2 || (5*i+j+15>hi2 && ~turn) || (5*i+j+15>hi2 && turn && fwide) || (5*i+j+19>hi2 && ~turn && gwide)));
             end
         end
         always @(posedge clk) begin
             near_lo[j] <= ml;
             near_hi[j] <= mr;
-            at_end[j] <= me;
         end
     end endgenerate
+    integer ie; reg me4;
+    always @* begin me4 = 0; for (ie = 0; ie < 5; ie = ie + 1) me4 = me4 | (g2[ie] && 5*ie+5>=hi2); end
+    always @(posedge clk) at_end4 <= me4;
     wire [3:0] zone = 4'b1 << s5[2:1];
     wire full = (s5==0 && g5[0] && visited5[0]) ||
                 (s5==7 && |(at_end & visited5));
@@ -1554,9 +1594,7 @@ module bt(input clk, input rst, input start, input [2:0] ks, input [4:0] kl,
     wire [3:0] zone_pick = {|win[7:6],|win[5:4],|win[3:2],|win[1:0]};
     wire [2:0] chosen = {|win[7:4],|(win & 8'hcc),|(win & 8'haa)};
     always @(posedge clk)
-        if (plan1) begin
-            t <= chosen;
-            zf <= zm[0] | bridge_oh(zone_pick,c[2:1]);
-            zg <= zm[1] | bridge_oh(zone_pick,join_g[7:6]);
-        end
+        if (rst) t <= 3'd0; else if (plan1) t <= chosen;
+    assign zf = zm[0] | bridge_oh(zone_pick,c[2:1]);
+    assign zg = zm[1] | bridge_oh(zone_pick,join_g[7:6]);
 endmodule
