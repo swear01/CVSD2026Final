@@ -1,0 +1,15 @@
+img/b0_30.raw 3
+img/b0_90.raw 3
+img/b1_30.raw 3
+img/b1_90.raw 3
+img/b2_30.raw 3
+img/b2_90.raw 3
+img/b3_30.raw 3
+img/b3_90.raw 3
+img/b4_30.raw 3
+img/b4_90.raw 3
+img/b5_30.raw 3
+img/b5_90.raw 3
+img/b6_30.raw 3
+img/b6_90.raw 3
+img/pat0.raw 32
