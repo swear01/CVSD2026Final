@@ -1,0 +1,156 @@
+# Hand edits after the last post-route pass of v74_Aq_72t56, in the order they were made (12/23, one Innovus run per block), taken from the command lines of the Innovus logs.
+# Later lines can undo or repeat earlier ones; the net list is in docs/acceptance/v13/RESULT.md. The last block is the clock inverter swap.
+
+
+== q1 (log c_q1/t.log): ecoChangeCell 16, ecoRoute 1
+ecoChangeCell -inst u_bt/ahead5_reg_1_ -cell DFFQX1 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst u_dp/C_12__low_reg_1_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst u_dp/C_14__low_reg_2_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst ova_reg -cell DFFQXL -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst era_reg_0__3_ -cell DFFQXL -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst np2_reg -cell DFFQX1 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst wf_reg_2__14_ -cell DFFQX1 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst jrun_reg -cell DFFQXL -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst jr0_reg -cell DFFQXL -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst ap_reg_6_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst r0_reg_4_ -cell DFFQX1 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst wf_reg_4__14_ -cell DFFQX1 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst od_reg_11_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst wcen_reg -cell DFFQX4 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst fa_reg_0__8_ -cell DFFQX1 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst dend_reg -cell DFFQX1 -pinMap {D D CK CK Q Q}
+ecoRoute
+
+== q2 (log r_d2/t.log): detachTerm 10, attachTerm 10, ecoChangeCell 5, placeInstance 16, ecoRoute 1
+detachTerm u_bt/U3266 B
+detachTerm u_bt/U3266 A
+attachTerm u_bt/U3266 B u_bt/n3337
+attachTerm u_bt/U3266 A u_bt/n2954
+ecoChangeCell -inst u_bt/U3179 -cell NAND2X2
+placeInstance u_bt/U3179 15.18 430.12 R0 -placed
+detachTerm u_bt/U1328 A
+detachTerm u_bt/U1328 B
+attachTerm u_bt/U1328 A {u_bt/candidates[6]}
+attachTerm u_bt/U1328 B u_bt/prefer_left
+ecoChangeCell -inst u_dp/U23938 -cell NOR2X2
+placeInstance u_dp/U23938 846.86 455.95 MX -placed
+detachTerm u_dp/U8606 A
+detachTerm u_dp/U8606 B
+attachTerm u_dp/U8606 A u_dp/n16273
+attachTerm u_dp/U8606 B u_dp/n25334
+placeInstance u_dp/U12557 1056.62 1058.14 MX -placed
+placeInstance u_dp/U30721 1058.92 1058.14 MX -placed
+placeInstance u_dp/FE_OFC5324_rec_6 1061.22 1058.14 R180 -placed
+ecoChangeCell -inst u_dp/r9_reg_2_ -cell DFFQX2 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/r9_reg_2_ 1049.26 1058.14 MX -placed
+detachTerm u_dp/U5031 A
+detachTerm u_dp/U5031 B
+attachTerm u_dp/U5031 A u_dp/n7271
+attachTerm u_dp/U5031 B u_dp/n7269
+placeInstance u_dp/U11661 0 0 R0 -placed
+ecoChangeCell -inst u_dp/U11653 -cell NOR2X6
+placeInstance u_dp/U11653 1538.7 448.57 MX -placed
+placeInstance u_dp/U10550 1537.32 441.19 R180 -placed
+placeInstance u_dp/U10550_dup 1536.4 441.19 MX -placed
+placeInstance u_dp/U11655 1542.84 441.19 R180 -placed
+placeInstance u_dp/U30373 1547.9 441.19 R180 -placed
+placeInstance u_dp/sl_reg_5__8_ 1548.82 441.19 MX -placed
+placeInstance u_dp/U11661 1538.24 441.19 MX -placed
+detachTerm u_dp/U28326 A0
+detachTerm u_dp/U28326 A1
+attachTerm u_dp/U28326 A0 u_dp/n21516
+attachTerm u_dp/U28326 A1 u_dp/n21515
+placeInstance wdd_reg_2_ 889.18 1202.05 R0 -placed
+ecoChangeCell -inst wcen_reg -cell DFFHQX4 -pinMap {D D CK CK Q Q}
+placeInstance wcen_reg 876.76 1202.05 R0 -placed
+ecoRoute
+
+== q3 (log r_d3/t.log): placeInstance 4, ecoChangeCell 2, ecoRoute 1
+placeInstance u_dp/U16688 695.98 374.77 MX -placed
+placeInstance u_dp/U860 700.12 374.77 R180 -placed
+ecoChangeCell -inst u_dp/U16727 -cell NAND3X2
+placeInstance u_dp/U16727 696.9 374.77 MX -placed
+ecoChangeCell -inst u_dp/FE_OCPC9729_n13755 -cell BUFX8
+placeInstance u_dp/FE_OCPC9729_n13755 691.38 426.43 MX -placed
+ecoRoute
+
+== q4 (log r_d4/t.log): placeInstance 20, ecoChangeCell 9, ecoRoute 1
+placeInstance u_dp/U8553 816.5 385.84 R0 -placed
+ecoChangeCell -inst u_dp/lr7_reg_21__8_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/lr7_reg_21__8_ 807.3 385.84 R0 -placed
+placeInstance u_dp/U17576 0 0 R0 -placed
+ecoChangeCell -inst u_dp/lr7_reg_21__5_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/lr7_reg_21__5_ 785.68 363.7 R0 -placed
+placeInstance u_dp/U1872 781.08 371.08 MY -placed
+placeInstance u_dp/U21553 787.52 371.08 R0 -placed
+placeInstance u_dp/U17577 790.74 371.08 MY -placed
+placeInstance u_dp/U17576 783.84 371.08 R0 -placed
+ecoChangeCell -inst u_dp/lr7_reg_21__7_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/lr7_reg_21__7_ 793.5 371.08 R0 -placed
+placeInstance u_dp/U13429 0 0 R0 -placed
+ecoChangeCell -inst u_dp/su7_reg_21__7_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/su7_reg_21__7_ 802.7 371.08 R0 -placed
+ecoChangeCell -inst u_dp/su7_reg_21__7_ -cell DFFQX2
+placeInstance u_dp/su7_reg_21__7_ 802.7 371.08 R0 -placed
+placeInstance u_dp/U13429 810.06 371.08 MY -placed
+placeInstance u_dp/U13424 0 0 R0 -placed
+placeInstance u_dp/U13429 804.08 371.08 MY -placed
+ecoChangeCell -inst u_dp/su7_reg_21__7_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/su7_reg_21__7_ 806.38 371.08 R0 -placed
+ecoChangeCell -inst u_dp/su7_reg_21__7_ -cell DFFQX2
+placeInstance u_dp/su7_reg_21__7_ 802.7 371.08 R0 -placed
+placeInstance u_dp/U13424 812.36 371.08 R0 -placed
+placeInstance u_dp/U13429 810.06 371.08 MY -placed
+ecoChangeCell -inst u_dp/wm8_reg_21__13_ -cell DFFHQX4 -pinMap {D D CK CK Q Q}
+ecoChangeCell -inst u_dp/U23937 -cell NOR2X2
+placeInstance u_dp/U23937 841.8 459.64 R0 -placed
+ecoRoute
+
+== q5 (log r_d5/t.log): ecoChangeCell 2, placeInstance 1, ecoRoute 1
+ecoChangeCell -inst u_dp/FE_OFC4145_n2841 -cell INVX8
+placeInstance u_dp/FE_OFC4145_n2841 1240.16 1043.38 MX -placed
+ecoChangeCell -inst u_dp/FE_OFC6502_n17381 -cell BUFX12
+ecoRoute
+
+== q6 (log r_d6/t.log): placeInstance 6, ecoChangeCell 1, ecoRoute 1
+placeInstance u_dp/FE_OFC7243_n26288 824.78 363.70 R0 -placed
+placeInstance u_dp/U1732 821.56 360.01 R180 -placed
+placeInstance u_dp/U17074 818.34 360.01 R180 -placed
+placeInstance u_dp/sr_reg_20__4_ 805.92 360.01 MX -placed
+placeInstance u_dp/U24243 801.78 360.01 R180 -placed
+ecoChangeCell -inst u_dp/lr7_reg_21__6_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/lr7_reg_21__6_ 792.58 360.01 MX -placed
+ecoRoute
+
+== q7 (log r_d7/t.log): placeInstance 13, ecoChangeCell 6, detachTerm 2, attachTerm 2, ecoRoute 1
+placeInstance u_dp/lr7_reg_21__5_ 784.30 363.70 R0 -placed
+placeInstance u_dp/U2852 815.58 363.70 MY -placed
+placeInstance u_dp/U15743 812.36 363.70 R0 -placed
+placeInstance u_dp/U24512 808.22 363.70 MY -placed
+ecoChangeCell -inst u_dp/U13417 -cell MX2X4
+placeInstance u_dp/U13417 793.50 363.70 MY -placed
+ecoChangeCell -inst u_dp/su7_reg_21__6_ -cell DFFQX4 -pinMap {D D CK CK Q Q}
+placeInstance u_dp/su7_reg_21__6_ 799.02 363.70 R0 -placed
+ecoChangeCell -inst u_dp/U4217 -cell MX2X4
+placeInstance u_dp/U4217 800.40 367.39 MX -placed
+ecoChangeCell -inst u_dp/FE_OCPC10050_n11086 -cell BUFX2
+placeInstance u_dp/U19193 1846.90 337.87 MX -placed
+placeInstance u_dp/U19194 1848.28 337.87 MX -placed
+ecoChangeCell -inst u_dp/U23271 -cell OAI21X1
+placeInstance u_dp/U23271 1849.20 337.87 MX -placed
+placeInstance U14261 164.22 1058.14 R180 -placed
+placeInstance U9136 165.60 1058.14 MX -placed
+ecoChangeCell -inst U8454 -cell NOR2X2
+placeInstance U8454 166.98 1058.14 MX -placed
+detachTerm U9506 A0N
+detachTerm U9506 A1N
+attachTerm U9506 A0N n5596
+attachTerm U9506 A1N n5597
+ecoRoute
+
+== swaps (log w_s7/t.log): ecoChangeCell 4, ecoRoute 1
+ecoChangeCell -inst CTS_ccl_a_inv_00070 -cell INVX16
+ecoChangeCell -inst CTS_ccl_a_inv_00069 -cell INVX16
+ecoChangeCell -inst u_dp/CTS_ccl_a_inv_00405 -cell INVX12
+ecoChangeCell -inst u_dp/CTS_ccl_a_inv_00503 -cell CLKINVX8
+ecoRoute
