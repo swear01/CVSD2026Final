@@ -14,6 +14,6 @@ GATE-SIM total simulation time (ns): 208029.50
 POST-SIM clock period (ns): 1.56
 POST-SIM total simulation time (ns): 92721.72
 
-APR area (um^2): 3451309.841
+APR area (um^2): 3434322.262
 
 # [course template lines removed]
