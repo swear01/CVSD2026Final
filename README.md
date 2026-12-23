@@ -30,7 +30,7 @@ Older versions: `docs/acceptance/` and the GitHub Releases.
 | Path | Contents |
 |---|---|
 | `00_TB` .. `05_POST`, `reports/`, `sram_*` | Submission files (testbench, RTL, synthesis reports, APR reports, design.spec, SRAM kits). The v27.9 package files plus the `*_run` and `99_clean` helpers; do not edit. |
-| `V27.9_MANIFEST.sha256` | Checksums of all submission files. Line format `sha size label path`. Lines marked `v27.9*` are files that were generated again on the ADFP machine: same content, other date lines. Netlists, SDF, GDS, `final.dat` and the report PDF are neither in git nor in the release; they are in the submitted archives and our own backup. |
+| `V27.9_MANIFEST.sha256` | Checksums of all submission files. Line format `sha size label path`. Lines marked `v27.9*` are files that were generated again on the ADFP machine: same content, other date lines. Netlists, SDF, GDS, `final.dat` and the report PDF are not in git. They are in the archives attached to the GitHub Release: the submitted COOL archive, and a home build of the ADFP package (not the submitted ADFP bytes, which exist only on ADFP). |
 | `docs/` | `acceptance/` evidence per version; `report/` report sources; `materials/` course spec and starter kit; `LEDGER.md`, `NOTES.md`, `LEMMAS.md`, `goal/` cover the designs up to v26.1. |
 | `flow/` | Scripts, not runnable as-is. v27.9 = `v7/` (split RTL sources, synthesis, sign-off, packaging, test bench, C++ model) with the current RTL, synthesis run, layout run and test bench changes in `v15/`; `v4/` to `v6/` and the other directories are older, see `flow/README.md`. |
 | `tools/` | General helpers for the older designs (golden model `tools/model/sce.py`, cycle model, lemma checks, sim and syn wrappers). |
