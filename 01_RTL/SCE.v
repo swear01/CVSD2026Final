@@ -143,7 +143,7 @@ module SCE (                // DO NOT modify interface
     function [2:0] fsl; input [3:0] z; fsl = z[0] ? 3'd0 : z[1] ? 3'd2 : z[2] ? 3'd4 : 3'd6; endfunction
     // Join reads: 16 slots in a row, for every slab row 64 and then row 63, unless the row is in the pixel store. The first one is in stage 3 when the join starts.
     reg        jq, jrun; reg [3:0] jc; reg [2:0] jqs; reg jqo; reg jr_, jr0, jr1, jr2;
-    wire       jgo = st == S_DRN & dc == 4'd1;
+    wire       jgo = st == S_DRN & dc == 4'd0;
     wire [3:0] jcn = jgo ? 4'd0 : jc + 4'd1;
     always @(posedge clk) if (rst) begin jrun <= 1'b0; jq <= 1'b0; jr_ <= 1'b0; jr0 <= 1'b0; jr1 <= 1'b0; jr2 <= 1'b0; end
         else begin
@@ -491,12 +491,12 @@ module SCE (                // DO NOT modify interface
     assign o_out_data = od; assign o_out_valid = ov;
 
     // ---------------------------------------------------------------- main FSM
-    reg  [4:0] wt0, wt1; reg [7:0] tq; reg wup;          // new width of slab t, two cycles after w[t]; t one-hot; write w[t] (dc == 3)
-    always @(posedge clk) begin wt0 <= w[t]; wt1 <= wt0 - 5'd1; tq <= 8'd1 << t; wup <= ~rst & st == S_DRN & dc == 4'd2 & shift; end
+    reg  [4:0] wt0, wt1; reg [7:0] tq; reg wup;          // new width of slab t, two cycles after w[t]; t one-hot; write w[t] (dc == 2)
+    always @(posedge clk) begin wt0 <= w[t]; wt1 <= wt0 - 5'd1; tq <= 8'd1 << t; wup <= ~rst & st == S_DRN & dc == 4'd1 & shift; end
     reg  idle; always @(posedge clk) idle <= ~fhv & ~ghv & ~fpr & ~gpr & ~wne & ~|ep;      // all memory writes done, one cycle old (nothing new can start where it is used); icen must load nothing but its macro
 
-    reg  dend;                                           // last cycle of S_DRN (dc == 5)
-    always @(posedge clk) if (rst) dend <= 1'b0; else dend <= st == S_DRN & dc == 4'd4;
+    reg  dend;                                           // last cycle of S_DRN (dc == 4)
+    always @(posedge clk) if (rst) dend <= 1'b0; else dend <= st == S_DRN & dc == 4'd3;
     reg  vany, rpl; assign rpl_ = rpl;                                      // a wall check failed; replay the violated halves (st stays in S_JOIN / S_MEET for the cycle in between)
     always @(posedge clk) vany <= |viol | ovf;
     always @(posedge clk) if (rst) rpl <= 1'b0; else rpl <= ((st == S_JOIN & js[2] & (js[1] | js[0])) | st == S_MEET) & (|viol | ovf) & idle & ~rpl;
@@ -514,7 +514,7 @@ module SCE (                // DO NOT modify interface
             if (tmf != 0) tmf <= tmf - 3'd1;
             if (tmg != 0) tmg <= tmg - 3'd1;
             jsel <= jsn;
-            for (i = 0; i < 8; i = i + 1) if (wup & tq[i]) w[i] <= wt1;      // dc == 3: all ops have read it
+            for (i = 0; i < 8; i = i + 1) if (wup & tq[i]) w[i] <= wt1;      // dc == 2: all ops have read it
             if (start) begin
                 nx <= ~pick;
                 if (pick) begin tmg <= 3'd5; phg <= inp; if (~inp) begin ng <= ng + 6'd1; if (&ng) act[1] <= 1'b0; end end
