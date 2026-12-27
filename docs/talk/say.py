@@ -10,8 +10,8 @@ os.environ.setdefault('OMP_NUM_THREADS', '4')      # with all cores of a busy ma
 import numpy as np
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
-VOICE, SPEED, SR = 'am_michael', 1.1, 24000
-GAP, TAIL = 0.45, 0.8                     # seconds of silence between paragraphs, after a scene
+VOICE, SPEED, SR = 'am_michael', 1.45, 24000
+GAP, TAIL, PAUSE = 0.35, 0.7, 0.13                     # seconds of silence between paragraphs, after a scene, between sentences
 SAY = {'SRAMs': '[SRAMs](/ˈɛsɹˌæmz/)', 'SRAM': '[SRAM](/ˈɛsɹˌæm/)', 'DPs': 'D Ps', 'DP': 'D P',
        'RTL': 'R T L', 'LVS': 'L V S', '055': 'zero five five', 'netlist': 'net list', 'GDPx': 'G D P X', 'SemiAnalysis': 'Semi Analysis'}
 
@@ -44,7 +44,7 @@ pipe, res = None, []
 for block in re.split(r'^# ', open('narration.txt').read(), flags=re.M)[1:]:
     head, body = block.split('\n', 1)
     sid, title = [x.strip() for x in head.split('|')]
-    key = hashlib.sha1(repr((body.strip(), VOICE, SPEED, GAP, TAIL, sorted(SAY.items()))).encode()).hexdigest()[:12]
+    key = hashlib.sha1(repr((body.strip(), VOICE, SPEED, GAP, TAIL, PAUSE, sorted(SAY.items()))).encode()).hexdigest()[:12]
     if old.get(sid, {}).get('key') == key and os.path.exists(f'audio/{sid}.mp3'):
         res.append({**old[sid], 'title': title}); continue
     if pipe is None:
@@ -61,7 +61,7 @@ for block in re.split(r'^# ', open('narration.txt').read(), flags=re.M)[1:]:
                 d, ws = len(a) / SR, sent.split()
                 wt = np.cumsum([0] + [len(spoken(w)) + 2 for w in ws]) / sum(len(spoken(w)) + 2 for w in ws) * d
                 words += [[w, pos + wt[i], pos + wt[i + 1]] for i, w in enumerate(ws)]
-                audio += [a, np.zeros(int(SR * 0.18))]; pos += d + int(SR * 0.18) / SR
+                audio += [a, np.zeros(int(SR * PAUSE))]; pos += d + int(SR * PAUSE) / SR
         audio.append(np.zeros(int(SR * GAP))); pos += int(SR * GAP) / SR
     audio.append(np.zeros(int(SR * TAIL))); pos += int(SR * TAIL) / SR
     pcm = (np.clip(np.concatenate(audio), -1, 1) * 32767).astype('<i2').tobytes()

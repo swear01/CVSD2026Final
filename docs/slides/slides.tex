@@ -44,75 +44,11 @@
   Ssu-Wei Huang \quad Wei-Lin Chen\par
   \vspace{1mm}
   {\color{mute}\small Team 055 \quad CVSD Fall 2026 Final Project \quad Dec.\ 29, 2026\par}
-  \note{\at{title}
-  Hello everyone, we are team 055, and this is our seam carving engine.}
+  \note{\script{title}}
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{Teamwork distribution}
-  \centering
-  \vspace{1mm}
-  {\LARGE\bfseries Everything is a miracle of\par\vspace{2mm}\textcolor{lo}{Claude Opus 5.6}\par}
-  \vspace{12mm}
-  \keyfact{3.86}{old design: five weeks with\\ Opus 5.5, GPT-6.2, GPT-6.3}\hfill
-  \keyfact{\textcolor{lo}{3.63}}{Opus 5.6: new design,\\ 12 hours later}\hfill
-  \keyfact{\textcolor{lo}{3.11}}{Opus 5.6:\\ 29 hours later}
-  \par\vspace{6mm}\src{area \texttimes{} time, 10\textsuperscript{11}\,\textmu m\textsuperscript{2}\,ns, lower is better; times between submissions}
-  \note{\script{model}}
-\end{frame}
-
-% ----------------------------------------------------------------
-\begin{frame}{Why we upgraded the model}
-  \begin{columns}[c,onlytextwidth]
-    \begin{column}{.5\textwidth}
-      \textbf{GDPx, chip design}\par{\scriptsize\color{mute}verification, RTL design for PPA, physical design\par}\vspace{2mm}
-      \begin{tikzpicture}[x=.75mm,y=1mm]
-        \fill[lo!70] (0,-0.0) rectangle (37.8,4.6); \node[anchor=east,font=\small] at (-1,2.3) {Opus 5.6}; \node[anchor=west,font=\small\bfseries] at (38.3,2.3) {61.0\,\%};
-        \fill[up!70] (0,-6.2) rectangle (18.2,-1.6000000000000005); \node[anchor=east,font=\small] at (-1,-3.9000000000000004) {GPT-6.3 Astra}; \node[anchor=west,font=\small\bfseries] at (18.7,-3.9000000000000004) {29.4\,\%};
-        \fill[mute!70] (0,-12.4) rectangle (9.5,-7.800000000000001); \node[anchor=east,font=\small] at (-1,-10.100000000000001) {GPT-6.2 Astra}; \node[anchor=west,font=\small\bfseries] at (10.0,-10.100000000000001) {15.3\,\%};
-        \fill[mute!70] (0,-18.6) rectangle (4.6,-14.000000000000002); \node[anchor=east,font=\small] at (-1,-16.3) {GPT-6.2 Sol}; \node[anchor=west,font=\small\bfseries] at (5.1,-16.3) {7.4\,\%};
-        \fill[mute!70] (0,-24.8) rectangle (3.0,-20.200000000000003); \node[anchor=east,font=\small] at (-1,-22.5) {Opus 5.5}; \node[anchor=west,font=\small\bfseries] at (3.5,-22.5) {4.8\,\%};
-        \fill[mute!70] (0,-31.0) rectangle (2.2,-26.4); \node[anchor=east,font=\small] at (-1,-28.7) {Sonnet 5.5}; \node[anchor=west,font=\small\bfseries] at (2.7,-28.7) {3.5\,\%};
-      \end{tikzpicture}\par\vspace{2mm}
-      \src{Average score, highest setting. SemiAnalysis, gdpx.semianalysis.com, 34 tasks, Dec.\ 2026.}
-    \end{column}
-    \begin{column}{.46\textwidth}
-      \textbf{The same question in our project}\par\vspace{2mm}
-      \pt{Opus 5.5, Nov.\ 29}{Runs the DP from the bottom. Because of ties, 0 of 32 paths are the same. Gives up.}
-      \pt{\textcolor{lo}{Opus 5.6}, Dec.\ 22}{New architecture after 11 minutes, exact on 394 images. Real chip: 3.63, then 3.11.}
-      \pt{GPT-6.3, Dec.\ 22}{Finds the same idea, but first estimates 4.69, worse than the old 3.86.}
-      \src{Hint: another team aims at 55,000 cycles; we had 90,026. One project, not a controlled comparison.}
-    \end{column}
-  \end{columns}
-  \note{\script{bench}}
-\end{frame}
-
-% ----------------------------------------------------------------
-\begin{frame}{Problem: remove 32 seams, one after another}
-  \begin{columns}[c,onlytextwidth]
-    \begin{column}{.42\textwidth}
-      \centering
-      \begin{tikzpicture}
-        \foreach \x in {0,...,4} \foreach \y in {0,...,3} \node[px] (p\x\y) at (\x*.9,-\y*.9) {};
-        \foreach \x/\y in {2/0,1/1,2/2,2/3} \node[px,fill=lo!45] at (\x*.9,-\y*.9) {};
-        \draw[lo,line width=1.6pt] (1.8,.45)--(1.8,0)--(.9,-.9)--(1.8,-1.8)--(1.8,-3.15);
-        \draw[<->,mute] (-.45,.75)--node[above,font=\scriptsize]{188 columns}(4.05,.75);
-        \draw[<->,mute] (-.75,.45)--node[left,font=\scriptsize,align=right]{128\\rows}(-.75,-3.15);
-      \end{tikzpicture}
-    \end{column}
-    \begin{column}{.55\textwidth}
-      \pt{Forward-energy DP}{Each pixel takes the cheapest of three parents: top, top-left, top-right. Ties follow this order.}
-      \pt{8 to 32 seams}{Each seam depends on the image left by the one before.}
-      \pt{Bit-exact output}{One wrong tie changes the image.}
-    \end{column}
-  \end{columns}
-  \vspace{4mm}
-  \centering{\large Goal: lowest \textbf{die area \texttimes{} clock period \texttimes{} cycles}\par}
-  \note{\script{problem}}
-\end{frame}
-
-% ----------------------------------------------------------------
-\begin{frame}{The old design did almost the same work 32 times}
+\begin{frame}{Only one cost in nine changes}
   \centering
   \vspace{2mm}
   \begin{tikzpicture}[node distance=9mm]
@@ -128,14 +64,11 @@
   \keyfact{90,026}{cycles, PAT2 + PAT5}
   \par\vspace{9mm}
   {\large \textbf{Can we prove, cheaply, which old costs are still valid?}\par}
-  \note{\at{repeat}
-  Our old design, version 6, ran the DP on almost all pixels, for every seam.\par\smallskip
-  But a seam removes only one pixel in each row. We measured it on the two scored images: after each seam, only about one cost in nine really changes. All the others are computed again, and give the same value.\par\smallskip
-  So the big question is: can we prove, cheaply, which old costs are still valid? The new architecture does this with three ideas.}
+  \note{\script{waste}}
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{Big change 1: two DPs that meet in the middle}
+\begin{frame}{Idea 1: two DPs meet in the middle}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.45\textwidth}
       \centering
@@ -152,14 +85,26 @@
     \begin{column}{.5\textwidth}
       \pt{Changes stay local}{A change moves at most one column per row. Half the height means half the spread.}
       \pt{One datapath for both}{A row waits 6 cycles for the row before it. The other half uses these cycles.}
-      \pt{Ties stay exact}{G runs in reverse. A 7-bit key per column pair stores where two paths merge and which side wins.}
+      \pt{Only possible with narrow windows}{Version 6 read whole rows, so there was no free time between two rows.}
     \end{column}
   \end{columns}
   \note{\script{meet}}
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{Big change 2: recompute a window, then check its border}
+\begin{frame}{The hard part: seven bits solve every tie}
+  \centering
+  \includegraphics[width=.66\textwidth]{fig/rivers.png}\par\vspace{2mm}
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{.32\textwidth}\pt{The problem}{The golden result decides ties from the top. G comes from the bottom.}\end{column}
+    \begin{column}{.32\textwidth}\pt{7 bits per column pair}{Best paths never cross. Store the row where two neighbours merge, and which side wins.}\end{column}
+    \begin{column}{.32\textwidth}\pt{Any two columns}{The largest merge row between them is where their paths meet. Its winner bit decides.}\end{column}
+  \end{columns}
+  \note{\script{tie}}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Idea 2: recompute a window, check its border}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.47\textwidth}
       \centering
@@ -186,7 +131,7 @@
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{Big change 3: close the hole near the seam}
+\begin{frame}{Idea 3: close the hole near the seam}
   \centering
   \begin{tikzpicture}[x=4.4mm,y=1mm]
     \foreach \yy/\lab in {24/Usual way, 0/Ours} \node[anchor=east,font=\small\bfseries] at (-.6,\yy+3.5) {\lab};
@@ -200,14 +145,14 @@
     \draw[->,mute] (13.5,-7)--(11.2,-1.5); \node[mute,font=\small,anchor=west] at (13.5,-7) {this slab becomes one pixel shorter};
   \end{tikzpicture}
   \par\vspace{5mm}
-  \keyfact{No extra pass}{pixels move during the read that feeds the DP}\hfill
+  \keyfact{One read}{usually, pixels move while the DP reads them}\hfill
   \keyfact{Fewer writes}{most of the image stays where it is}\hfill
-  \keyfact{First seam}{one DP, while the image\\ is still loading}
+  \keyfact{Mirror}{the halves can often write\\ in the same cycle}
   \note{\script{hole}}
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{The three changes together: one third fewer cycles}
+\begin{frame}{32 small SRAMs}
   \centering
   \begin{tikzpicture}[node distance=7mm and 8mm,b/.style={st,minimum width=25mm,minimum height=12mm},s/.style={b,fill=up!18}]
     \node[s] (img) {\textbf{24} image\\[-1pt]SRAMs};
@@ -223,19 +168,15 @@
     \draw[->,thick] (p)--(bt); \draw[->,thick] (mt.south)--(mt.south|-bt.north);
     \draw[->,thick] (mv.south) |- (q.east); \draw[->,thick] (q)--(img);
   \end{tikzpicture}
-  \par\vspace{4mm}
-  \begin{tabular}{@{}lr@{\qquad}r@{\qquad}r@{\qquad}r@{}}
-    \toprule & Cycles & Die area & Period & A \texttimes{} T \\ \midrule
-    v6, 28 SRAMs & 90,026 & 2.68\,mm\textsuperscript{2} & 1.60\,ns & 3.857 \\
-    \textbf{v7, 32 SRAMs} & \textbf{60,819} & \textbf{3.43\,mm\textsuperscript{2}} & \textbf{1.74\,ns} & \textbf{3.628} \\
-    & \textcolor{up}{--32\,\%} & \textcolor{lo}{+28\,\%} & \textcolor{lo}{+9\,\%} & \textcolor{up}{--6\,\%} \\ \bottomrule
-  \end{tabular}
-  \par\vspace{2.5mm}\src{Early model, cycles: old design 90,026; with the window alone 73,727; with two DPs that meet in the middle 58,918.}
-  \note{\script{hw}}
+  \par\vspace{7mm}
+  \keyfact{24}{image: 24 pixels per read,\\ every word used}\hfill
+  \keyfact{5}{directions: 5 rows per read\\ in the backtrace}\hfill
+  \keyfact{3}{borders,\\ full to the last bit}
+  \note{\script{mem}}
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{Then nine smaller steps: another 14\,\%}
+\begin{frame}{The redesign gave 6\,\%, nine small steps gave 14\,\%}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.5\textwidth}
       \textbf{Area \texttimes{} time, submitted versions}\par{\scriptsize\color{mute}10\textsuperscript{11}\,\textmu m\textsuperscript{2}\,ns, axis starts at 3.0\par}\vspace{1mm}
@@ -267,11 +208,58 @@
       \par\vspace{2mm}{\footnotesize 149 photographs: --37\,\% cycles\par}
     \end{column}
   \end{columns}
-  \note{\script{result}}
+  \vspace{1mm}
+  \src{Cycles in the early model: v6 90,026; with the window 73,727; with two DPs that meet in the middle 58,918. Real v7: cycles --32\,\%, die +28\,\%, period +9\,\%.}
+  \note{\script{gain}}
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{How AI ground out the small steps}
+\begin{frame}{We did not tune for the public images}
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \pt{Rule: do not tune for the two public images}{Window settings chosen on 75 photographs, checked on 74 others.}
+      \pt{An example}{One setting: 73 cycles faster on the public images, slower on both groups of photographs. Not used.}
+      \pt{Result}{37\,\% fewer cycles than v6 on 149 photographs.}
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \pt{Two seams per pass}{Die at least 25\,\% larger (estimate).}
+      \pt{A row every 5 cycles}{Did not reach the clock.}
+      \pt{Fewer SRAMs}{Worse A \texttimes{} T in our model.}
+      \pt{What is left in the window}{A perfect prediction would save 1.8\,\%.}
+    \end{column}
+  \end{columns}
+  \note{\script{choose}}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Every image passed, and it was still wrong}
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \textbf{What we checked}\par\vspace{2mm}
+      \small\begin{itemize}\setlength{\itemsep}{2mm}
+        \item RTL against a separate reference program: 1,453 images and 20,000 generated ones
+        \item Induction proofs for read-after-write distances
+        \item PAT0--PAT5 in RTL, gate and post-layout, with the same cycle counts
+        \item DRC 0, Formality 19,742 pass, 0 fail
+      \end{itemize}
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \textbf{A bug that images did not find}\par\vspace{2mm}
+      \small\begin{itemize}\setlength{\itemsep}{2mm}
+        \item We cut costs to 11 bits to save area
+        \item Every image test passed, more than 3,000 runs
+        \item A small model found the error: two cut values can be equal when the real costs differ
+        \item This version was never submitted
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{4mm}
+  \centering{\footnotesize\textbf{Limits:} no setup margin at 1.54\,ns. Raw LVS fails, only on SRAM black-box ports. Hard images can be slower than in v13.\par}
+  \note{\script{verify}}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{The last 0.02 nanoseconds}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.4\textwidth}
       \centering\includegraphics[width=.92\linewidth]{fig/full_chip.png}\par\vspace{1mm}
@@ -302,34 +290,33 @@
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{Passing images is not a proof}
-  \begin{columns}[t,onlytextwidth]
-    \begin{column}{.48\textwidth}
-      \textbf{What we checked}\par\vspace{2mm}
-      \small\begin{itemize}\setlength{\itemsep}{2mm}
-        \item RTL against a separate reference program: 1,453 images and 20,000 generated ones
-        \item Induction proofs for read-after-write distances
-        \item PAT0--PAT5 in RTL, gate and post-layout, with the same cycle counts
-        \item DRC 0, Formality 19,742 pass, 0 fail
-      \end{itemize}
+\begin{frame}{Teamwork: everything is a miracle of Claude Opus 5.6}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.5\textwidth}
+      \textbf{GDPx, chip design}\par{\scriptsize\color{mute}verification, RTL design for PPA, physical design\par}\vspace{2mm}
+      \begin{tikzpicture}[x=.75mm,y=1mm]
+        \fill[lo!70] (0,-0.0) rectangle (37.8,4.6); \node[anchor=east,font=\small] at (-1,2.3) {Opus 5.6}; \node[anchor=west,font=\small\bfseries] at (38.3,2.3) {61.0\,\%};
+        \fill[up!70] (0,-6.2) rectangle (18.2,-1.6000000000000005); \node[anchor=east,font=\small] at (-1,-3.9000000000000004) {GPT-6.3 Astra}; \node[anchor=west,font=\small\bfseries] at (18.7,-3.9000000000000004) {29.4\,\%};
+        \fill[mute!70] (0,-12.4) rectangle (9.5,-7.800000000000001); \node[anchor=east,font=\small] at (-1,-10.100000000000001) {GPT-6.2 Astra}; \node[anchor=west,font=\small\bfseries] at (10.0,-10.100000000000001) {15.3\,\%};
+        \fill[mute!70] (0,-18.6) rectangle (4.6,-14.000000000000002); \node[anchor=east,font=\small] at (-1,-16.3) {GPT-6.2 Sol}; \node[anchor=west,font=\small\bfseries] at (5.1,-16.3) {7.4\,\%};
+        \fill[mute!70] (0,-24.8) rectangle (3.0,-20.200000000000003); \node[anchor=east,font=\small] at (-1,-22.5) {Opus 5.5}; \node[anchor=west,font=\small\bfseries] at (3.5,-22.5) {4.8\,\%};
+        \fill[mute!70] (0,-31.0) rectangle (2.2,-26.4); \node[anchor=east,font=\small] at (-1,-28.7) {Sonnet 5.5}; \node[anchor=west,font=\small\bfseries] at (2.7,-28.7) {3.5\,\%};
+      \end{tikzpicture}\par\vspace{2mm}
+      \src{Average score, highest setting. SemiAnalysis, gdpx.semianalysis.com, 34 tasks, Dec.\ 2026.}
     \end{column}
-    \begin{column}{.48\textwidth}
-      \textbf{A bug that images did not find}\par\vspace{2mm}
-      \small\begin{itemize}\setlength{\itemsep}{2mm}
-        \item We cut costs to 11 bits to save area
-        \item Every image test passed, more than 3,000 runs
-        \item A small model found the error: two cut values can be equal when the real costs differ
-        \item This version was never submitted
-      \end{itemize}
+    \begin{column}{.46\textwidth}
+      \textbf{Can the DP also run from the bottom?}\par\vspace{2mm}
+      \pt{Opus 5.5, Nov.\ 29}{Runs the DP from the bottom. Because of ties, 0 of 32 paths are the same. Gives up.}
+      \pt{\textcolor{lo}{Opus 5.6}, Dec.\ 22}{New architecture after 11 minutes, exact on 394 images. Led the design, 32 SRAMs.}
+      \pt{GPT-6.3 Astra, Dec.\ 22}{Finds the same idea. We asked for 29 SRAMs, so the chip looked too big. Then wrote parts of the RTL and found a bug.}
+      \src{One project, not a fair test: the models did not get the same work.}
     \end{column}
   \end{columns}
-  \vspace{4mm}
-  \centering{\footnotesize\textbf{Limits:} no setup margin at 1.54\,ns. Raw LVS fails, only on SRAM black-box ports. Hard images can be slower than in v13.\par}
-  \note{\script{verify}}
+  \note{\script{models}}
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{AI usage: AI did all the work, for 810 agent hours}
+\begin{frame}{AI usage: about 810 agent hours, and what the humans did}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.47\textwidth}
       \textbf{Agent working time}\par\vspace{2mm}
