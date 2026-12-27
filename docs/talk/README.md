@@ -2,7 +2,7 @@
 
 The narrated presentation. It is a web page, not a video: `talk.js` draws every frame from the clock, and `sce.js` runs the real seam carving on the course images.
 
-Open `index.html` in Chrome; no server or network is needed.
+**On the web:** https://swear01.github.io/cvsd-final-sce/. Offline: open `index.html` here in Chrome.
 
 | Plan | How |
 |---|---|
@@ -24,6 +24,10 @@ For plan 2, a second window opens, the prompter: it shows the script, the curren
 The keys also work in the prompter window.
 
 **Google Meet:** open Meet and this page in two tabs of the same Chrome. Share screen → a Chrome tab → this page, with "Also share tab audio" on. Window or full-screen sharing can lose the sound and the smooth picture, and the others could see the prompter.
+
+## Publish
+
+`node build.js /var/tmp/talk` writes `cvsd-talk.html`, the whole talk in one file, and `site/`, the same page for the web. `site/` is the content of the branch `gh-pages`. A Pages site of a personal account is public even when the repository is private, so never push the files unencrypted.
 
 ## Change it
 

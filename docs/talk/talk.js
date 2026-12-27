@@ -74,17 +74,27 @@ const S = {
   },
 
   model(t, c) {
-    const a = 1 - A(t, c.five - .4), m = A(t, c.claude, .5), u = 1 - A(t, c.before - .35); g.save(); g.globalAlpha = u;
+    const a = 1 - A(t, c.five - .4), m = A(t, c.claude, .5); g.save();
     T('Everything is a miracle of', 960, lerp(430, 236, 1 - a), { s: lerp(64, 44, 1 - a), w: 600, a: 'center', al: m }); T('Claude Opus 5.6', 960, lerp(560, 326, 1 - a), { s: lerp(130, 84, 1 - a), w: 600, a: 'center', c: C.lo, al: m });
-    const o = A(t, c.five); g.globalAlpha = u * o; const X = d => 150 + d / 36.95 * 1620, y = 540, v6 = 35.74, k = ease((t - c.five - .8) / 4) * v6, end = v6 + 1.21 * ease((t - c.twelve - 1) / Math.max(1, c.day - c.twelve + 1));
+    const o = A(t, c.five); g.globalAlpha = o; const X = d => 150 + d / 36.95 * 1620, y = 540, v6 = 35.74, k = ease((t - c.five - .8) / 4) * v6, end = v6 + 1.21 * ease((t - c.twelve - 1) / Math.max(1, c.day - c.twelve + 1));
     line([[X(0), y], [X(36.95), y]], C.line, 3); box(X(0), y - 34, X(k) - X(0), 68, { f: '#46525e', r: 3 }); if (t > c.twelve) box(X(v6), y - 34, Math.max(3, X(end) - X(v6)), 68, { f: C.lo, r: 3 }); T('Nov. 17', X(0), y + 76, { s: 28, c: C.mute }); T('Dec. 23', X(36.95), y + 76, { s: 28, c: C.mute, a: 'right' });
     T('Opus 5.5, GPT-6.2, GPT-6.3', X(0) + 24, y + 12, { s: 34, w: 600, al: A(t, c.five + 1.5) }); T('five weeks', X(18), y - 56, { s: 34, a: 'center', c: C.mute, al: A(t, c.five + 3.5) }); T('Opus 5.6: 29 hours', X(36.95), y - 56, { s: 34, w: 600, a: 'right', c: C.lo, al: A(t, c.twelve) });
     [['3.86', 'old design', c.five + 6.5, C.fg], ['3.63', '12 hours later: new design', c.twelve + 8, C.lo], ['3.11', '29 hours later', c.day + 1, C.lo]].forEach((r, i) => { const xx = 420 + i * 540, q = A(t, r[2]); T(r[0], xx, 800, { s: 110, w: 600, a: 'center', c: r[3], al: q }); T(r[1], xx, 854, { s: 32, c: C.mute, a: 'center', al: q }); if (i) line([[xx - 380, 764], [xx - 170, 764]], C.mute, 5, { al: q, head: 18 }); }); T('area × time, 10¹¹ µm² ns, lower is better; times between submissions', 960, 920, { s: 25, c: C.mute, a: 'center', al: A(t, c.five + 6.5) }); g.restore();
-    const b = A(t, c.before); if (b <= 0) return; T('What was different?', 960, 220, { s: 52, w: 600, a: 'center', al: b });
-    const card = (x, al, col, who, when, rows, res) => { box(x, 300, 790, 400, { f: C.panel, al }); box(x, 300, 12, 400, { f: col, r: 0, al }); T(who, x + 56, 376, { s: 50, w: 600, c: col, al }); T(when, x + 740, 372, { s: 30, c: C.mute, a: 'right', al }); L(rows, x + 56, 450, { s: 36, al, lh: 54 }); T(res[0], x + 56, 652, { s: 42, w: 600, c: res[1], al: A(t, res[2]) }); };
-    card(130, b, C.mute, 'Opus 5.5', 'Nov. 29', ['Runs the DP from the bottom.', 'Ties: 0 of 32 paths are the same.'], ['Gives up', C.bad, c.before + 5.5]);
-    card(1000, A(t, c.after), C.lo, 'Opus 5.6', 'Dec. 22', ['A new architecture, only', '11 minutes after our question.'], ['Exact on 394 images', C.ok, c.after + 4.5]);
-    T('Hint: another team aims at 55,000 cycles. We had 90,026.', 960, 780, { s: 36, a: 'center', al: A(t, c.hint) }); T('GPT-6.3, asked at the same time, found the same idea. This is one project, not a controlled comparison.', 960, 880, { s: 27, c: C.mute, a: 'center', al: A(t, c.after + 1) });
+  },
+
+  bench(t, c) {
+    const u = 1 - A(t, c.before - .35), D = window.GDPX;
+    if (u > 0) {
+      g.save(); g.globalAlpha = u; T('Opus 5.6: released on Dec. 21. Our deadline: Dec. 23.', 96, 176, { s: 38 }); const o = A(t, c.gdp); T('GDPx, chip design', 96, 270, { s: 44, w: 600, al: o }); T('verification, RTL design for power, performance and area, physical design', 96, 316, { s: 30, c: C.mute, al: A(t, c.gdp + 3.5) });
+      D.forEach((d, k) => { const n = d[0] === 'Opus 5.6', hi = n || d[0] === 'GPT-6.3 Astra', on = A(t, n ? c.new : c.old + (D.length - 1 - k) * .3, .7), y = 366 + k * 82, w = 1130 * d[1] / 61; T(d[0], 440, y + 42, { s: 36, w: hi ? 600 : 400, a: 'right', al: o }); box(470, y, w * on, 58, { f: n ? C.lo : k === 1 ? C.up : '#4d6a80', r: 3, al: o }); T(d[1].toFixed(1) + '%', 490 + w * on, y + 43, { s: n ? 56 : 38, w: 600, al: on, c: n ? C.lo : C.fg }); });
+      T('Average score. SemiAnalysis, gdpx.semianalysis.com, 34 chip design tasks, Dec. 2026. Each model at its highest setting.', 96, 906, { s: 25, c: C.mute, al: o }); g.restore();
+    }
+    const b = A(t, c.before); if (b <= 0) return; T('The same question in our project', 960, 206, { s: 46, w: 600, a: 'center', al: b });
+    const card = (x, al, col, who, when, rows, res) => { box(x, 270, 540, 420, { f: C.panel, al }); box(x, 270, 12, 420, { f: col, r: 0, al }); T(who, x + 46, 344, { s: 48, w: 600, c: col, al }); T(when, x + 506, 340, { s: 28, c: C.mute, a: 'right', al }); L(rows, x + 46, 416, { s: 34, al, lh: 50 }); L(res[0], x + 46, 604, { s: 36, w: 600, c: res[1], al: A(t, res[2]), lh: 48 }); };
+    card(96, b, '#8fa3b5', 'Opus 5.5', 'Nov. 29', ['Runs the DP from the bottom.', 'Because of ties, 0 of 32 paths', 'are the same.'], [['Gives up'], C.bad, c.before + 7.2]);
+    card(690, A(t, c.after), C.lo, 'Opus 5.6', 'Dec. 22', ['New architecture', 'after 11 minutes,', 'exact on 394 images.'], [['Real chip: 3.63,', 'then 3.11'], C.ok, c.gpt + 6.6]);
+    card(1284, A(t, c.gpt), C.up, 'GPT-6.3', 'Dec. 22', ['Finds the same idea,', 'exact on 10 images.'], [['First estimate: 4.69,', 'worse than the old 3.86'], C.bad, c.gpt + 2.2]);
+    T('Hint: another team aims at 55,000 cycles. We had 90,026.', 960, 780, { s: 36, a: 'center', al: A(t, c.hint) }); T('Area × time in 10¹¹ µm² ns, lower is better. One project, not a controlled comparison: the two models did not get the same work.', 960, 880, { s: 25, c: C.mute, a: 'center', al: A(t, c.gpt + 1) });
   },
   problem(t, c) {
     const z = 6, x = 96, y = 156, rx = 1290, h0 = HIST[0][0];
@@ -181,15 +191,16 @@ const S = {
     L(['Coloured cells: costs that changed,', 'computed live. Check shown for costs only.'], rx, 850, { s: 25, c: C.mute, al: p2 }); g.restore();
     const pr = A(t, c.pred);
     if (pr > 0) {
-      const X = 250, Y = 300, w = 58; box(180, 170, 1560, 420, { f: '#141b22', al: pr }); T('Predict a failed check', X, 240, { s: 40, w: 600, al: pr }); const mg = t => A(t, c.pred + .8), move = A(t, c.pred + 2.8, .7), b = lerp(11, 19, move);
+      const X = 250, Y = 300, w = 58; box(180, 170, 1560, 420, { f: '#141b22', al: pr }); T('Predict a failed check', X, 240, { s: 40, w: 600, al: pr }); const mg = t => A(t, c.pred + 3), move = A(t, c.pred + 8, .8), b = lerp(11, 19, move);
       for (let i = 0; i < 24; i++) box(X + i * w, Y, w - 14, 100, { f: i === 3 ? '#fff' : i < b + .5 ? '#2f5876' : C.panel, al: pr }); for (let i = 3; i < 23; i++) { const m = i !== 16; line([[X + i * w + 22, Y + 130], [X + (i + 1) * w + 22, Y + 130]], m ? C.lo : C.line, 8, { al: pr * mg(t) * (i < 12 || move > 0 ? 1 : .35) }); }
       T('last seam', X + 3 * w + 22, Y - 16, { s: 26, a: 'center', al: pr }); const bx = X + (b + 1) * w - 7; line([[bx, Y - 20], [bx, Y + 170]], C.ok, 6, { al: pr }); T('border', bx + 16, Y - 4, { s: 28, c: C.ok, w: 600, al: pr });
-      T('orange: the best paths of neighbouring columns have merged', X, Y + 200, { s: 30, c: C.lo, al: pr * mg(t) }); T('A wrong guess costs cycles, never the result.', X, Y + 254, { s: 32, al: A(t, c.wrong) });
+      T('orange: the best paths of neighbouring columns have merged', X, Y + 200, { s: 30, c: C.lo, al: pr * mg(t) }); T('A wrong guess costs cycles, never the result.', X, Y + 254, { s: 32, al: A(t, c.wrong) }); T('4 failed checks in both scored images', 1700, Y + 254, { s: 32, w: 600, c: C.ok, a: 'right', al: A(t, c.wrong + 6) });
       const tu = A(t, c.tune); for (let i = 0; i < 149; i++) { const q = i < 75, xx = (q ? 180 : 990) + (i - (q ? 0 : 75)) % 25 * 29, r = (i - (q ? 0 : 75)) / 25 | 0; box(xx, 690 + r * 32, 23, 26, { f: q ? C.up : C.ok, r: 3, al: A(t, c.tune + (q ? 0 : 1.8) + (i % 75) * .01) }); } T('75 photographs: choose the margins', 180, 664, { s: 32, w: 600, al: tu }); T('74 others: check them', 990, 664, { s: 32, w: 600, al: A(t, c.tune + 1.8) }); T('The two scored images were not used to choose them.', 180, 850, { s: 30, c: C.mute, al: A(t, c.tune + 3.3) });
     }
   },
 
   hole(t, c) {
+    g.save(); g.globalAlpha *= 1 - A(t, c.first - .4);
     const x = 288, u = 56, n = 24, hit = 6, row = (y, end, t0, col, name, note) => {
       const d = clamp((t - t0 - .7) / 2) * (end - hit), on = A(t, t0 - .5); T(name, x - 40, y + 52, { s: 38, w: 600, a: 'right', al: on }); g.save(); g.globalAlpha *= on;
       for (let i = 0; i < n; i++) { const k = i > hit && i < end ? ease(clamp(d - (i - hit - 1))) : 0, m = i > hit && i < end; if (i === hit) box(x + i * u + 3, y + 3 + 120 * A(t, t0 + .3, .8), u - 6, 74, { f: C.fg, al: 1 - A(t, t0 + .7, .5) }); else box(x + (i - k) * u + 3, y + 3, u - 6, 74, { f: m && t > t0 + .7 ? col : '#33404c' }); }
@@ -197,7 +208,10 @@ const S = {
       T(note, x + (hit + 1) * u, y + 150, { s: 32, c: col, al: close }); if (end < n) box(x + (end - 1) * u + 3, y + 3, u - 6, 74, { s: C.up, al: close, lw: 3 }); g.restore(); };
     row(210, n, c.usual + 1.4, C.lo, 'Usual way', 'every pixel to the right moves and is written back'); row(480, 12, c.ours + 1, C.up, 'Ours', 'only up to a near slab: this slab becomes one pixel shorter');
     T('Sketch of one row with its eight slabs, three pixels each here', x, 170, { s: 28, c: C.mute, al: A(t, c.usual + 1) });
-    point('No extra pass', ['Pixels move during the read', 'that feeds the DP.'], x, 760, A(t, c.read)); point('Fewer writes', ['Most of the image stays', 'where it is.'], x + 640, 760, A(t, c.ours + 6));
+    point('No extra pass', ['Pixels move during the read', 'that feeds the DP.'], x, 760, A(t, c.read)); point('Fewer writes', ['Most of the image stays', 'where it is.'], x + 640, 760, A(t, c.ours + 6)); g.restore();
+    const f2 = A(t, c.first);
+    if (f2 > 0) { g.save(); g.globalAlpha = f2; const z = 5.6, X = 96, Y = 180, r = clamp((t - c.first - .8) / 6) * (H + 12), q = clamp(r - 12, 0, H); box(X, Y, 188 * z, H * z, { f: C.panel, r: 0 }); put(image(1, 0), X, Y, z, { r1: Math.min(H, r) | 0 }); put(costs(1, 0), X, Y, z, { r1: q | 0, al: .88 }); box(X, Y + Math.min(H, r) * z, 188 * z, 4, { f: '#fff', r: 0 }); if (q > 0) box(X, Y + q * z, 188 * z, 6, { f: C.up, r: 0 });
+      const yy = Y + Math.min(H, r) * z + 10; T('image arrives', X + 188 * z + 24, clamp(yy, Y + 30, Y + H * z), { s: 32 }); T('first DP follows', X + 188 * z + 24, clamp(Y + q * z + 10, Y - 10, Y + H * z - 48), { s: 32, c: C.up, al: q > 0 ? 1 : 0 }); point('First seam', ['No old costs yet, so one DP', 'runs from top to bottom', 'during the input.'], 1440, 400, 1); g.restore(); }
   },
 
   hw(t, c) {
@@ -205,9 +219,10 @@ const S = {
     const N = { img: ['24 image SRAMs', '24 pixels per read'], mv: ['Close the hole'], dp: ['24-lane DP', 'F and G in turn'], mt: ['Join at row 64'], q: ['Write-back', 'queues'], w: ['3 border SRAMs', 'window check'], p: ['5 pointer SRAMs', '5 rows per read'], bt: ['Backtrace and', 'next window'] };
     const W = [[[410, 275], [510, 275]], [[790, 275], [890, 275]], [[1210, 275], [1310, 275]], [[960, 364], [960, 400], [870, 400], [870, 460]], [[1160, 364], [1160, 400], [1230, 400], [1230, 460]], [[1380, 545], [1450, 545]], [[1560, 350], [1560, 460]], [[660, 350], [660, 545], [430, 545]], [[260, 480], [260, 370]]];
     const f = t > c.flow; W.forEach((p, i) => { line(p, C.mute, 5, { head: 16 }); if (f) for (let q = 0; q < 2; q++) { const u = (t * .7 + q / 2 + i * .13) % 1, d = p.slice(1).map((b, j) => Math.hypot(b[0] - p[j][0], b[1] - p[j][1])); let s = u * d.reduce((a, b) => a + b), j = 0; while (j < d.length - 1 && s > d[j]) s -= d[j++]; const e = s / d[j]; box(lerp(p[j][0], p[j + 1][0], e) - 8, lerp(p[j][1], p[j + 1][1], e) - 8, 16, 16, { f: '#fff', r: 8 }); } });
-    const hot = { img: t > c.mem + 1.2 && t < c.ptr, p: t > c.ptr && t < c.bor, w: t > c.bor && t < c.flow, mv: f && t < c.flow + 1.6, dp: t > c.flow + 1.6 && t < c.flow + 3.2, mt: t > c.flow + 3.2 && t < c.trade };
+    const hot = { img: t > c.mem + 1.2 && t < c.ptr, p: t > c.ptr && t < c.bor, w: t > c.bor && t < c.flow, mv: f && t < c.flow + 1.6, dp: t > c.flow + 1.6 && t < c.flow + 3.2, mt: t > c.flow + 3.2 && t < c.flow + 4.8, bt: t > c.flow + 4.8 && t < c.abl };
     for (const n in B) block(N[n], ...B[n], { f: 'img w p'.split(' ').includes(n) ? '#234a66' : C.panel, s: hot[n] ? C.lo : null });
-    const m = A(t, c.mem + .4) * (1 - A(t, c.trade - .4)); for (let i = 0; i < 32; i++) { const k = i < 24 ? 'img' : i < 29 ? 'p' : 'w', x = 110 + i * 50 + (i > 23 ? 30 : 0) + (i > 28 ? 30 : 0); box(x, 740, 42, 90, { f: hot[k] ? C.lo : '#234a66', r: 4, al: m * A(t, c.mem + .4 + i * .03) }); } [['24 image', 110 + 596], ['5 pointer', 1340 + 121], ['3 border', 1620 + 71]].forEach(([q, x]) => T(q, x, 876, { s: 30, c: C.mute, a: 'center', al: m })); T('32 SRAMs, 1,024 × 8 bits each', 110, 712, { s: 34, w: 600, al: m });
+    const m = A(t, c.mem + .4) * (1 - A(t, c.abl - .4)); for (let i = 0; i < 32; i++) { const k = i < 24 ? 'img' : i < 29 ? 'p' : 'w', x = 110 + i * 50 + (i > 23 ? 30 : 0) + (i > 28 ? 30 : 0); box(x, 740, 42, 90, { f: hot[k] ? C.lo : '#234a66', r: 4, al: m * A(t, c.mem + .4 + i * .03) }); } [['24 image', 110 + 596], ['5 pointer', 1340 + 121], ['3 border', 1620 + 71]].forEach(([q, x]) => T(q, x, 876, { s: 30, c: C.mute, a: 'center', al: m })); T('32 SRAMs, 1,024 × 8 bits each', 110, 712, { s: 34, w: 600, al: m });
+    const ab = A(t, c.abl - .1) * (1 - A(t, c.trade - .4)); if (ab > 0) [['Old design', 90026, '#5b6a78', c.abl + 2], ['+ window', 73727, C.up, c.abl + 5.4], ['+ meet in the middle', 58918, C.up, c.abl2 + 2.2]].forEach((r, i) => { const y = 690 + i * 72, k = A(t, r[3], .8); T(r[0], 440, y + 38, { s: 34, w: 600, a: 'right', al: ab }); box(465, y, 1080 * r[1] / 90026 * k, 52, { f: r[2], r: 3, al: ab }); T(num(r[1]) + ' cycles', 485 + 1080 * r[1] / 90026 * k, y + 38, { s: 34, w: 600, al: k * ab }); }); T('Early model, without the layout. Both scored images, 32 seams each.', 465, 934, { s: 25, c: C.mute, al: ab });
     const a = A(t, c.trade - .2), R = [['Cycles', 90026, 60819, 90026, '', '−32%', C.up, 0, c.trade + 1.8], ['Die area', 2.677, 3.428, 3.6, 'mm²', '+28%', C.lo, 2, c.cost], ['Period', 1.6, 1.74, 1.9, 'ns', '+9%', C.lo, 2, c.cost + 2.2]];
     R.forEach((r, i) => { const y = 668 + i * 102, L0 = 560; T(r[0], 110, y + 46, { s: 36, w: 600, al: a }); [[r[1], 'v6', '#5b6a78'], [r[2], 'v7', r[6]]].forEach((v, j) => { const k = j ? A(t, r[8], .8) : a; T(v[1], 340, y + 24 + j * 40, { s: 26, c: C.mute, a: 'right', al: a }); box(358, y + j * 40, L0 * v[0] / r[3] * k, 30, { f: v[2], r: 3 }); T(`${num(v[0], r[7])} ${r[4]}`, 374 + L0 * v[0] / r[3] * k, y + 25 + j * 40, { s: 28, w: 600, al: k }); }); T(r[5], 1300, y + 56, { s: 60, w: 600, c: r[6], a: 'right', al: A(t, r[8]) }); });
     const nt = A(t, c.net); box(1400, 676, 410, 254, { f: C.panel, al: nt }); T('Area × time', 1605, 740, { s: 34, a: 'center', c: C.mute, al: nt }); T('−6%', 1605, 852, { s: 110, w: 600, a: 'center', c: C.up, al: nt }); T('3.86 → 3.63', 1605, 904, { s: 32, a: 'center', al: nt });
@@ -215,7 +230,7 @@ const S = {
 
   result(t, c) {
     const V = window.VERSIONS, x0 = 170, w = 930, y0 = 860, h = 620, X = i => x0 + 40 + i * (w - 80) / 10, Y = v => y0 - (v - 3) * h, T0 = V.map((_, i) => i < 2 ? c.chart + i * 2 : c.steps + .4 + (i - 2) * .35);
-    const hot = t > c.final ? [] : t > c.tiny ? ['v13', 'v14'] : t > c.better ? ['v15'] : t > c.first ? ['v9', 'v10'] : t > c.clk ? ['v8'] : [];
+    const hot = t > c.final ? [] : t > c.better ? ['v15'] : t > c.first ? ['v10'] : t > c.clk ? ['v8'] : [];
     T('Area × time of the submitted versions', x0 - 74, 158, { s: 34, w: 600 }); T('10¹¹ µm² ns, axis starts at 3.0', x0 - 74, 196, { s: 27, c: C.mute }); [3, 3.25, 3.5, 3.75, 4].forEach(v => { line([[x0, Y(v)], [x0 + w, Y(v)]], C.line, v === 3 ? 3 : 1); T(v.toFixed(2), x0 - 16, Y(v) + 9, { s: 26, c: C.mute, a: 'right' }); });
     V.forEach((v, i) => { const a = A(t, T0[i]), on = hot.includes(v[0]); if (i) line([[X(i - 1), Y(V[i - 1][1])], [X(i), Y(v[1])]], i === 1 ? C.lo : C.up, i === 1 ? 9 : 5, { k: a }); T(v[0], X(i), y0 + 42, { s: 27, w: on ? 600 : 400, a: 'center', c: on ? C.lo : C.mute }); const r = on ? 17 : 10; box(X(i) - r, Y(v[1]) - r, 2 * r, 2 * r, { f: i ? (on ? C.lo : C.up) : C.mute, r, al: a }); });
     T('3.86', X(0) + 24, Y(3.857) - 8, { s: 42, w: 600, al: A(t, c.chart) }); T('new architecture', X(1) + 24, Y(3.628) - 4, { s: 32, c: C.lo, w: 600, al: A(t, c.chart + 2.4) }); T('3.11', X(10), Y(3.112) - 32, { s: 52, w: 600, a: 'center', al: A(t, c.final), c: C.up });
@@ -225,20 +240,13 @@ const S = {
   },
 
   grind(t, c) {
-    const p = 1 - A(t, c.curve - .35);
-    if (p > 0) {
-      g.save(); g.globalAlpha = p; const im = CHIP, w = 820, h = w * im.height / im.width; g.drawImage(im, 96, 190, w, h); L(['2,302 × 1,522 µm, 32 SRAMs,', '75 thousand standard cells'], 96, 190 + h + 44, { s: 28, c: C.mute });
-      const cx = 1410, cy = 500, R = [cx, cy], B = [[1190, 170, 440, 130, 'Several layouts', 'keep the best'], [1510, 420, 320, 130, 'Read the', 'failing paths'], [1190, 670, 440, 130, 'Change a few cells', 'size, pins, place'], [990, 420, 320, 130, 'Route again,', 'check again']], Q = [c.l1, c.l2, c.l3, c.l4], n = Q.filter(q => t > q).length;
-      [[[1640, 235], [1720, 235], [1720, 404]], [[1720, 566], [1720, 735], [1650, 735]], [[1180, 735], [1100, 735], [1100, 568]], [[1326, 485], [1494, 485]]].forEach((q, i) => line(q, C.mute, 5, { head: 16, k: A(t, Q[i + 1] ?? Q[3] + 1.2) }));
-      B.forEach((b, i) => block([b[4], b[5]], ...b.slice(0, 4), { al: A(t, Q[i]), s: n - 1 === i ? C.lo : null })); g.restore();
-    }
-    const q = A(t, c.curve); if (q <= 0) return; g.save(); g.globalAlpha = q;
+    g.save();
     const D = window.ENDS, x0 = 170, w = 1060, y0 = 850, h = 5.1, X = i => x0 + 40 + i * (w - 80) / (D.length - 1), Y = v => y0 - v * h; T('Endpoints that miss the timing at 1.54 ns', x0 - 74, 164, { s: 36, w: 600 }); T('best routed layout so far, evening of Dec. 23', x0 - 74, 204, { s: 27, c: C.mute });
     [0, 40, 80, 120].forEach(v => { line([[x0, Y(v)], [x0 + w, Y(v)]], C.line, v ? 1 : 3); T(v, x0 - 16, Y(v) + 9, { s: 26, c: C.mute, a: 'right' }); });
-    D.forEach((v, i) => { const t0 = i < 4 ? c.curve + 2 + i * 1.1 : c.push + 1 + (i - 4) * Math.max(.1, (c.zero + 2.8 - c.push - 1) / (D.length - 5)), a = A(t, t0); if (i) line([[X(i - 1), Y(D[i - 1])], [X(i), Y(v)]], i < 4 ? C.mute : C.lo, 6, { k: a }); box(X(i) - 10, Y(v) - 10, 20, 20, { f: i < 4 ? C.mute : C.lo, r: 10, al: a }); if (i < 5 || v % 12 === 0 && v < 13 || v === 24) T(v, X(i) + (i ? i === 3 ? -4 : v ? 10 : 0 : 22), Y(v) - (i ? 22 : -10), { s: v ? 30 : 64, w: 600, a: i === 3 || !v ? 'center' : 'left', al: a, c: v ? C.fg : C.ok }); });
+    D.forEach((v, i) => { const t0 = i < 4 ? c.curve + 3 + i * 2.2 : c.push + 1 + (i - 4) * Math.max(.1, (c.zero + 2.8 - c.push - 1) / (D.length - 5)), a = A(t, t0); if (i) line([[X(i - 1), Y(D[i - 1])], [X(i), Y(v)]], i < 4 ? C.mute : C.lo, 6, { k: a }); box(X(i) - 10, Y(v) - 10, 20, 20, { f: i < 4 ? C.mute : C.lo, r: 10, al: a }); if (i < 5 || v % 12 === 0 && v < 13 || v === 24) T(v, X(i) + (i ? i === 3 ? -4 : v ? 10 : 0 : 22), Y(v) - (i ? 22 : -10), { s: v ? 30 : 64, w: 600, a: i === 3 || !v ? 'center' : 'left', al: a, c: v ? C.fg : C.ok }); });
     const st = A(t, c.stop), pu = A(t, c.push); line([[X(3.5), Y(118)], [X(3.5), Y(0)]], C.bad, 3, { k: st, dash: [12, 9] }); T('AI: “1.54 is over for today.”', X(3.5) + 22, Y(104), { s: 34, w: 600, c: C.bad, al: st }); T('We: “Keep going.”', X(3.5) + 22, Y(92), { s: 34, w: 600, c: C.ok, al: pu });
-    const rx = 1330, e = A(t, c.edits); [['243', 'cells with a new size'], ['1,008', 'cells moved or flipped'], ['9', 'gates of another type'], ['6', 'smaller clock inverters']].forEach((r, i) => { const a = A(t, c.edits + i * .5); T(r[0], rx + 170, 290 + i * 84, { s: 58, w: 600, a: 'right', c: C.lo, al: a }); T(r[1], rx + 196, 288 + i * 84, { s: 31, al: a }); }); T('All edits of version 16', rx, 200, { s: 34, w: 600, al: e });
-    const fl = A(t, c.floor); box(rx, 660, 494, 190, { f: C.panel, al: fl }); T('1.54 ns', rx + 30, 740, { s: 64, w: 600, al: fl }); T('our clock', rx + 290, 738, { s: 31, c: C.mute, al: fl }); T('1.536 ns', rx + 30, 818, { s: 64, w: 600, c: C.bad, al: fl }); T('SRAM limit', rx + 310, 816, { s: 31, c: C.mute, al: fl }); g.restore();
+    const rx = 1290, w2 = 534; g.drawImage(CHIP, rx, 150, w2, w2 * CHIP.height / CHIP.width); L(['Version 16: 243 cells resized,', '1,008 moved or flipped'], rx, 150 + w2 * CHIP.height / CHIP.width + 44, { s: 29, c: C.mute, al: A(t, c.curve + 9) });
+    const fl = A(t, c.floor); box(rx, 660, 534, 190, { f: C.panel, al: fl }); T('1.54 ns', rx + 30, 740, { s: 64, w: 600, al: fl }); T('our clock', rx + 290, 738, { s: 31, c: C.mute, al: fl }); T('1.536 ns', rx + 30, 818, { s: 64, w: 600, c: C.bad, al: fl }); T('SRAM limit', rx + 310, 816, { s: 31, c: C.mute, al: fl }); g.restore();
   },
 
   verify(t, c) {
@@ -273,7 +281,7 @@ const S = {
     const z = 3.4, [k, f] = loop(t, 32, .3); [0, 1].forEach(n => carve(n, k, f, (n ? 1300 : 620) - HIST[n][k].w * z / 2, 130, z)); [['Do not repeat work that did not change.', c.a + 1.5], ['Do not trust a result only because the tests pass.', c.b], ['When the AI gives up, ask again.', c.c]].forEach((r, i) => T(r[0], 960, 670 + i * 74, { s: 52, w: 600, a: 'center', al: A(t, r[1]) })); T('Thank you. Questions?', 960, 920, { s: 48, a: 'center', c: C.lo, w: 600, al: A(t, c.d) });
   },
 };
-const CHIP = new Image(); CHIP.src = 'chip.png';
+const CHIP = new Image(); CHIP.src = window.CHIP_SRC || 'chip.png';
 
 function drawTalk(ctx, SC, i, t, caps, spoken = true) {
   g = ctx; voice = spoken; const s = SC[i]; g.globalAlpha = 1; g.fillStyle = C.bg; g.fillRect(0, 0, 1920, 1080); if (i) T(s.title, 96, 96, { s: 50, w: 600 });

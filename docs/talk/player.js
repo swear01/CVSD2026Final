@@ -2,7 +2,7 @@
 // and the same clock runs slower, so that the whole talk always takes ?min= minutes (9.5). Every frame is a pure function of (scene, time).
 'use strict';
 const $ = id => document.getElementById(id), SC = window.TIMING, cv = $('cv'), view = cv.getContext('2d'), query = new URLSearchParams(location.search);
-const audio = SC.map(s => { const a = new Audio(`audio/${s.id}.mp3`); a.preload = 'auto'; return a; });
+const audio = SC.map(s => { const a = new Audio((window.AUDIO || {})[s.id] || `audio/${s.id}.mp3`); a.preload = 'auto'; return a; });
 const total = SC.reduce((a, s) => a + s.dur, 0), before = SC.map((_, i) => SC.slice(0, i).reduce((a, s) => a + s.dur, 0));
 const slow = total / (60 * clamp(+query.get('min') || 9.5, 5, 30));
 let cur = 0, base = 0, at0 = 0, playing = false, spoken = true, caps = true, idle, prompt = null;

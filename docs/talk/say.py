@@ -11,9 +11,9 @@ import numpy as np
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 VOICE, SPEED, SR = 'am_michael', 1.1, 24000
-GAP, TAIL = 0.35, 0.6                     # seconds of silence between paragraphs, after a scene
+GAP, TAIL = 0.45, 0.8                     # seconds of silence between paragraphs, after a scene
 SAY = {'SRAMs': '[SRAMs](/ˈɛsɹˌæmz/)', 'SRAM': '[SRAM](/ˈɛsɹˌæm/)', 'DPs': 'D Ps', 'DP': 'D P',
-       'RTL': 'R T L', 'LVS': 'L V S', '055': 'zero five five', 'netlist': 'net list'}
+       'RTL': 'R T L', 'LVS': 'L V S', '055': 'zero five five', 'netlist': 'net list', 'GDPx': 'G D P X', 'SemiAnalysis': 'Semi Analysis'}
 
 def spoken(t):
     return re.sub(r'\b(' + '|'.join(SAY) + r')\b', lambda m: SAY[m[1]], t)
