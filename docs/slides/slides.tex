@@ -1,0 +1,392 @@
+% Build: make   (slides.pdf = projector, notes.pdf = slides + spoken script)
+\documentclass[aspectratio=169,11pt]{beamer}
+\ifdefined\withnotes\setbeameroption{show notes}\fi
+\usepackage[T1]{fontenc}
+\usepackage[sfdefault,lining]{FiraSans}
+\usepackage{array,booktabs,tikz,pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{mute}{HTML}{66727F}
+\definecolor{up}{HTML}{1F6FB2}
+\definecolor{lo}{HTML}{C2571A}
+\definecolor{soft}{HTML}{EEF1F4}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{itemize item}{fg=mute}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamerfont{note page}{size=\small}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\textbullet}
+\setbeamersize{text margin left=9mm,text margin right=9mm}
+\setbeamertemplate{frametitle}{\vspace{3.5mm}\insertframetitle\par}
+\setbeamertemplate{footline}{\hfill{\color{mute}\scriptsize\insertframenumber}\hspace{9mm}\vspace{4mm}}
+\newcommand{\src}[1]{{\color{mute}\scriptsize #1\par}}
+\newcommand{\keyfact}[2]{\begin{minipage}[t]{.3\textwidth}\centering{\LARGE\bfseries #1\par}\vspace{1.5mm}{\small #2\par}\end{minipage}}
+\newcommand{\pt}[2]{\textbf{#1}\par{\small #2\par}\vspace{4mm}}
+\tikzset{
+  >={Stealth[length=2.2mm]},
+  st/.style={rounded corners=2pt,draw=none,fill=soft,minimum height=11mm,align=center,font=\small,inner xsep=6pt},
+  px/.style={draw=white,line width=1pt,fill=soft,minimum size=9mm,inner sep=0pt,font=\small},
+}
+
+\begin{document}
+
+% ---------------------------------------------------------------- title
+\begin{frame}[plain]
+  \vspace{16mm}
+  {\LARGE\bfseries Seam Carving Engine\par}
+  \vspace{3mm}
+  {\large Recompute only what the last seam changed\par}
+  \vspace{14mm}
+  Ssu-Wei Huang \quad Wei-Lin Chen\par
+  \vspace{1mm}
+  {\color{mute}\small Team 055 \quad CVSD Fall 2026 Final Project \quad Dec.\ 29, 2026\par}
+  \note{\textbf{0:00--0:15}\par\medskip
+  Hello everyone, we are team 055. Our design has one main idea: after we remove a seam, we recompute only what that seam changed.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Problem: remove 32 seams, one after another}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.42\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \foreach \x in {0,...,4} \foreach \y in {0,...,3} \node[px] (p\x\y) at (\x*.9,-\y*.9) {};
+        \foreach \x/\y in {2/0,1/1,2/2,2/3} \node[px,fill=lo!45] at (\x*.9,-\y*.9) {};
+        \draw[lo,line width=1.6pt] (1.8,.45)--(1.8,0)--(.9,-.9)--(1.8,-1.8)--(1.8,-3.15);
+        \draw[<->,mute] (-.45,.75)--node[above,font=\scriptsize]{188 columns}(4.05,.75);
+        \draw[<->,mute] (-.75,.45)--node[left,font=\scriptsize,align=right]{128\\rows}(-.75,-3.15);
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{.55\textwidth}
+      \pt{Forward-energy DP}{Each pixel takes the cheapest of three parents: top, top-left, top-right. Ties follow this order.}
+      \pt{8 to 32 seams}{Each seam depends on the image left by the one before.}
+      \pt{Bit-exact output}{One wrong tie changes the image.}
+    \end{column}
+  \end{columns}
+  \vspace{4mm}
+  \centering{\large Goal: lowest \textbf{die area \texttimes{} clock period \texttimes{} cycles}\par}
+  \note{\textbf{0:15--1:05}\par\medskip
+  The input is a grey image with 188 columns and 128 rows. We must remove 8 to 32 vertical seams.\par\smallskip
+  For each seam, we run dynamic programming with forward energy. Every pixel takes the cheapest of three parents: top, top-left, or top-right. Then we trace back the best path and remove it.\par\smallskip
+  Two things make this hard. The seams are sequential, because each one needs the image left by the one before. And the output must be exact, so even ties must follow the given order.\par\smallskip
+  The goal is the lowest product of die area, clock period and cycles.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Version 6 did almost the same work 32 times}
+  \centering
+  \vspace{2mm}
+  \begin{tikzpicture}[node distance=9mm]
+    \node[st,minimum width=30mm] (a) {Read the image};
+    \node[st,minimum width=30mm,right=of a] (b) {DP on all rows};
+    \node[st,minimum width=30mm,right=of b] (c) {Trace the seam};
+    \draw[->,thick] (a)--(b); \draw[->,thick] (b)--(c);
+    \draw[->,thick,lo] (c.south) -- ++(0,-.5) -| node[pos=.25,below,font=\small] {again, on almost the whole image, for every seam} (a.south);
+  \end{tikzpicture}
+  \par\vspace{12mm}
+  \keyfact{1 pixel}{removed in each row}\hfill
+  \keyfact{1 in 9}{costs really changes\\ after a seam (mean)}\hfill
+  \keyfact{90,026}{cycles, PAT2 + PAT5}
+  \par\vspace{9mm}
+  {\large \textbf{Can we prove, cheaply, which old costs are still valid?}\par}
+  \note{\textbf{1:05--1:45}\par\medskip
+  Our earlier design, version 6, was simple. It read the image, ran the DP on all rows, and traced the seam. Then it did almost all of this again for the next seam.\par\smallskip
+  But a seam removes only one pixel in each row. We measured it on the two scored images: after each seam, only about one cost in nine really changes. So most of this work is repeated.\par\smallskip
+  The question is: can we prove, cheaply, which costs did not change? Our final design does this with three ideas.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Idea 1: two DPs that meet in the middle}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.45\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \fill[up!15] (0,2) rectangle (5,4); \fill[lo!15] (0,0) rectangle (5,2);
+        \foreach \x in {.4,4.6} {\draw[->,up,line width=1.4pt] (\x,3.8)--(\x,2.3); \draw[->,lo,line width=1.4pt] (\x,.2)--(\x,1.7);}
+        \draw[ink,very thick] (0,2)--(5,2);
+        \node[up,font=\bfseries] at (2.5,3.1) {F: from the top};
+        \node[lo,font=\bfseries] at (2.5,.9) {G: from the bottom};
+        \node[anchor=west,font=\scriptsize] at (5.05,2) {row 64};
+        \node[font=\small] at (2.5,-.45) {best seam = smallest \textcolor{up}{F} + \textcolor{lo}{G}};
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{.5\textwidth}
+      \pt{Changes stay local}{A change moves at most one column per row. Half the height means half the spread.}
+      \pt{One datapath for both}{A row waits 6 cycles for the row before it. The other half uses these cycles.}
+      \pt{Ties stay exact}{G runs in reverse. A 7-bit key per column pair stores where two paths merge and which side wins.}
+    \end{column}
+  \end{columns}
+  \note{\textbf{1:45--2:50}\par\medskip
+  The first idea is to run two DPs. F starts from the top, and G starts from the bottom. They meet at row 64, and the best seam has the smallest sum of F and G.\par\smallskip
+  Why is this useful? A change can move only one column per row. With half the height, it can spread only half as far.\par\smallskip
+  It is also cheap. Both halves use the same arithmetic, so they share one datapath with 24 lanes. A row must wait six cycles for the row before it, and the other half fills this gap.\par\smallskip
+  The difficult part is ties. G runs in the reverse direction, so a local rule gives wrong answers. For each pair of neighbouring columns, we store a 7-bit key. It says where their best paths merge, and which side wins there.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Idea 2: recompute a window, then check its border}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.47\textwidth}
+      \centering
+      \begin{tikzpicture}[x=6.6mm,y=1mm]
+        \fill[soft] (0,0) rectangle (8,40);
+        \fill[up!30] (2,20) rectangle (5,40); \fill[lo!30] (2,0) rectangle (6,20);
+        \foreach \x in {1,...,7} \draw[white,line width=1pt] (\x,0)--(\x,40);
+        \draw[ink,thick] (1,20)--(7,20);
+        \draw[ink,line width=1.5pt] plot[smooth] coordinates {(3.3,40)(3.7,33)(3.2,27)(3.9,20)(4.4,13)(3.8,7)(4.1,0)};
+        \foreach \x in {2,5} \draw[up,line width=2pt] (\x,20.6)--(\x,40);
+        \foreach \x in {2,6} \draw[lo,line width=2pt] (\x,0)--(\x,19.4);
+        \node[font=\scriptsize,mute,rotate=90] at (.5,20) {unchanged}; \node[font=\scriptsize,mute,rotate=90] at (7.5,20) {unchanged};
+        \node[font=\scriptsize] at (4,-3.5) {8 slabs of up to 24 pixels};
+        \node[font=\scriptsize] at (3.4,43) {last seam};
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{.5\textwidth}
+      \pt{Compare the border with stored values}{Equal: everything outside is still valid.\\ Different: repeat only that half, with a wider window.}
+      \pt{Predict a failed check}{If all paths up to a border have merged, widen the window first. A wrong guess costs cycles, never the result.}
+      \pt{Tune on other images}{Margins chosen on 75 photographs, checked on 74 others. Not on PAT2 or PAT5.}
+    \end{column}
+  \end{columns}
+  \note{\textbf{2:50--3:55}\par\medskip
+  The second idea is the window. Each row has eight slabs of up to 24 pixels. We recompute only the slabs near the last seam.\par\smallskip
+  How do we know that the outside is still correct? The outside can affect the window only through the border column, and the other way round. So we store the border values in SRAM, and compare them with the new ones. If they are equal, everything outside is still valid. If not, we repeat only that half, with a wider window.\par\smallskip
+  A repeat is expensive, so we also predict it. When the paths near a border have already merged, the check will probably fail, so we widen the window first. The check still decides, so a wrong guess never changes the result.\par\smallskip
+  We chose the margins on 75 natural photographs and checked them on 74 others, not on the two scored patterns.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Idea 3: close the hole near the seam}
+  \centering
+  \begin{tikzpicture}[x=4.4mm,y=1mm]
+    \foreach \yy/\lab in {24/Usual way, 0/Ours} \node[anchor=east,font=\small\bfseries] at (-.6,\yy+3.5) {\lab};
+    \foreach \yy in {24,0} {\foreach \i in {0,...,23} \fill[soft] (\i+.05,\yy) rectangle (\i+.95,\yy+7);
+      \fill[ink] (6.05,\yy) rectangle (6.95,\yy+7);
+      \foreach \x in {0,3,...,24} \draw[mute,line width=.6pt] (\x,\yy-1)--(\x,\yy+8);}
+    \foreach \i in {7,...,23} \fill[lo!50] (\i+.05,24) rectangle (\i+.95,31);
+    \foreach \i in {7,...,11} \fill[up!50] (\i+.05,0) rectangle (\i+.95,7);
+    \draw[->,lo,thick] (23.5,34)--node[above,font=\small]{all pixels to the right move}(7,34);
+    \draw[->,up,thick] (11.8,10)--node[above,font=\small]{only up to a near slab}(7,10);
+    \draw[->,mute] (13.5,-7)--(11.2,-1.5); \node[mute,font=\small,anchor=west] at (13.5,-7) {this slab becomes one pixel shorter};
+  \end{tikzpicture}
+  \par\vspace{5mm}
+  \keyfact{No extra pass}{pixels move during the read that feeds the DP}\hfill
+  \keyfact{Fewer writes}{unchanged words are not written back}\hfill
+  \keyfact{Early start}{the first DP runs while the image is loaded}
+  \note{\textbf{3:55--4:40}\par\medskip
+  The third idea is how we remove the pixel. The usual way moves all pixels to the right of the seam. That would write back a large part of the image.\par\smallskip
+  Instead, we choose one slab near the seam and make it one pixel shorter. Only the pixels between the seam and that slab move. Normally this happens during the read that feeds the DP, so we need no extra pass. Words that did not change are not written back.\par\smallskip
+  The first seam is a special case. We have no old costs yet, so we run one DP from top to bottom while the image is still being loaded.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Hardware: four more SRAMs pay for fewer cycles}
+  \centering
+  \begin{tikzpicture}[node distance=7mm and 8mm,b/.style={st,minimum width=25mm,minimum height=12mm},s/.style={b,fill=up!18}]
+    \node[s] (img) {\textbf{24} image\\[-1pt]SRAMs};
+    \node[b,right=of img] (mv) {Close\\[-1pt]the hole};
+    \node[b,right=of mv] (dp) {24-lane DP\\[-1pt]F and G in turn};
+    \node[b,right=of dp] (mt) {Join at\\[-1pt]row 64};
+    \node[s,below=of dp,xshift=-20mm] (w) {\textbf{3} border\\[-1pt]SRAMs};
+    \node[s,below=of dp,xshift=9mm] (p) {\textbf{5} pointer\\[-1pt]SRAMs};
+    \node[b,below=of mt,xshift=6mm] (bt) {Backtrace and\\[-1pt]next window};
+    \node[b,below=of img] (q) {Write-back\\[-1pt]queues};
+    \draw[->,thick] (img)--(mv); \draw[->,thick] (mv)--(dp); \draw[->,thick] (dp)--(mt);
+    \draw[<->,thick] (dp.south)+(-10mm,0)--(w.north-|{$(dp.south)+(-10mm,0)$}); \draw[->,thick] (dp.south)+(10mm,0)--(p.north-|{$(dp.south)+(10mm,0)$});
+    \draw[->,thick] (p)--(bt); \draw[->,thick] (mt.south)--(mt.south|-bt.north);
+    \draw[->,thick] (mv.south) |- (q.east); \draw[->,thick] (q)--(img);
+  \end{tikzpicture}
+  \par\vspace{7mm}
+  \begin{tabular}{@{}lr@{\qquad}r@{}}
+    \toprule Memory & PAT2 + PAT5 cycles & Die area \\ \midrule
+    28 \texttimes{} \texttt{1024x8} (v6) & 90,026 & 2.68\,mm\textsuperscript{2} \\
+    \textbf{32 \texttimes{} \texttt{1024x8} (final)} & \textbf{57,691} & \textbf{3.50\,mm\textsuperscript{2}} \\ \bottomrule
+  \end{tabular}
+  \note{\textbf{4:40--5:30}\par\medskip
+  This is the hardware. We use 32 small SRAMs. 24 image SRAMs give one full slab of 24 pixels in each read. Five pointer SRAMs give five rows in one read, so the backtrace is fast. Three border SRAMs store the values for the window check.\par\smallskip
+  The pixels pass the hole-closing logic, then the DP with 24 lanes, and then the join. The backtrace also decides the next window.\par\smallskip
+  Compared with version 6, we have four more SRAMs and more logic, so the die is 31 percent larger. But the cycles go down by 36 percent, so the trade is good.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Layout: the SRAM sets the limit, 1.536\,ns}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.46\textwidth}
+      \centering\includegraphics[width=\linewidth]{fig/full_chip.png}\par\vspace{1mm}
+      \src{2302 \texttimes{} 1522\,\textmu m. 32 SRAMs, 75 k standard cells.}
+    \end{column}
+    \begin{column}{.5\textwidth}
+      \pt{Inverter pair before each SRAM clock pin}{Longer clock-low time: 1.74 $\rightarrow$ 1.64\,ns with the same netlist.}
+      \pt{Register right after every SRAM output}{Clock-to-output takes up to 1.518\,ns.}
+      \pt{Several layouts per netlist}{The best of 3 or 4 runs is clearly better than one.}
+      \pt{Small manual fixes after routing}{At 1.54\,ns: 42 failing endpoints $\rightarrow$ 0. Reroute after every batch.}
+    \end{column}
+  \end{columns}
+  \note{\textbf{5:30--6:25}\par\medskip
+  In the layout, the SRAM sets the limit. Its minimum period is 1.536 nanoseconds, and we reached 1.54.\par\smallskip
+  Four things helped. First, we put a pair of inverting cells before each SRAM clock pin. This makes the clock-low time longer. With the same netlist, the period went from 1.74 to 1.64.\par\smallskip
+  Second, every SRAM output goes directly into a register, because the SRAM alone needs almost the whole cycle.\par\smallskip
+  Third, we ran several layouts for each netlist, because the results differ a lot.\par\smallskip
+  Fourth, when the automatic optimization stopped at 42 failing endpoints, we fixed them with small ECO batches. We resized cells and swapped equivalent pins, and rerouted after every batch.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Result: 19\,\% lower area \texttimes{} time}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.56\textwidth}
+      \textbf{Area \texttimes{} time, submitted versions}\par{\scriptsize\color{mute}10\textsuperscript{11}\,\textmu m\textsuperscript{2}\,ns, axis starts at 3.0\par}\vspace{1mm}
+      \begin{tikzpicture}\begin{axis}[width=74mm,height=44mm,scale only axis,ymin=3,ymax=4,xmin=5.6,xmax=16.5,
+          xtick={6,...,16},xticklabels={v6,v7,v8,v9,v10,v11,v12,v13,v14,v15,v16},ytick={3,3.5,4},
+          axis lines*=left,y axis line style={draw=none},tick style={draw=none},ymajorgrids,major grid style={soft},
+          ticklabel style={font=\scriptsize}]
+        \addplot[up,line width=1.4pt,mark=*,mark size=2pt] coordinates {(6,3.857)(7,3.628)(8,3.453)(9,3.336)(10,3.263)(11,3.221)(12,3.204)(13,3.200)(14,3.184)(15,3.152)(16,3.112)};
+        \node[font=\small\bfseries,anchor=west] at (axis cs:6.15,3.88) {3.857};
+        \node[font=\small\bfseries,anchor=south] at (axis cs:16,3.14) {3.112};
+        \node[font=\scriptsize,anchor=west,up] at (axis cs:7.2,3.66) {new algorithm};
+      \end{axis}\end{tikzpicture}
+    \end{column}
+    \begin{column}{.41\textwidth}
+      \small\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}lrrr@{}}
+        \toprule & v6 & Final & \\ \midrule
+        Cycles & 90,026 & \textbf{57,691} & --35.9\,\% \\
+        Period (ns) & 1.60 & \textbf{1.54} & --3.8\,\% \\
+        Die (mm\textsuperscript{2}) & 2.68 & \textbf{3.50} & +30.8\,\% \\ \midrule
+        A \texttimes{} T & 3.857 & \textbf{3.112} & \textbf{--19.3\,\%} \\ \bottomrule
+      \end{tabular}
+      \par\vspace{6mm}
+      {\small\textbf{149 photographs:} --37.4\,\% cycles\par\vspace{2mm}
+      \textbf{What is left:} input and output alone need 22,016 cycles, 38\,\% of the total\par}
+    \end{column}
+  \end{columns}
+  \note{\textbf{6:25--7:10}\par\medskip
+  Here are the results for the two scored patterns. Compared with version 6, we have 36 percent fewer cycles and a slightly shorter period, but a larger die. Together, area times time is 19 percent lower.\par\smallskip
+  The big step is the new algorithm in version 7. After that, each version adds a small gain in cycles, area or period.\par\smallskip
+  The gain is not only on the scored patterns. On 149 natural photographs, the mean cycle count is 37 percent lower than version 6.\par\smallskip
+  Input and output alone now take at least 38 percent of all cycles, so there is less left to save.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Passing images is not a proof}
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \textbf{What we checked}\par\vspace{2mm}
+      \small\begin{itemize}\setlength{\itemsep}{2mm}
+        \item RTL against a separate reference program: 1,453 images and 20,000 generated ones
+        \item Induction proofs for read-after-write distances
+        \item PAT0--PAT5 in RTL, gate and post-layout, with the same cycle counts
+        \item DRC 0, Formality 19,742 pass, 0 fail
+      \end{itemize}
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \textbf{A bug that images did not find}\par\vspace{2mm}
+      \small\begin{itemize}\setlength{\itemsep}{2mm}
+        \item We cut costs to 11 bits to save area
+        \item Every image test passed, more than 3,000 runs
+        \item A small model found the error: two cut values can be equal when the real costs differ
+        \item This version was never submitted
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{4mm}
+  \centering{\footnotesize\textbf{Limits:} no setup margin at 1.54\,ns. Raw LVS fails, only on SRAM black-box ports. Hard images can be slower than in v13.\par}
+  \note{\textbf{7:10--8:05}\par\medskip
+  For verification, we compared the RTL with a separate reference program on thousands of images. We also used induction to prove that values are always written before they are read.\par\smallskip
+  One lesson was important: passing images is not a proof. We once cut the costs to 11 bits to save area. Every image test passed. But a small model found an error. Two cut values can be equal even when the real costs are different, so the border check was wrong. We never submitted this version.\par\smallskip
+  Our design also has limits. There is no setup margin left at 1.54 nanoseconds. The raw LVS result fails, but only on the SRAM black-box ports. And on difficult images, the final version can be slower than version 13, because we tuned it for natural photographs.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{Teamwork distribution}
+  \centering
+  \vspace{10mm}
+  {\LARGE\bfseries Everything is a miracle of\par\vspace{2mm}\textcolor{lo}{Claude Opus 5.6}\par}
+  \vspace{12mm}
+  \begin{tabular}{@{}lll@{}}
+    \textbf{Before} & Opus 5.5, GPT-6.2, GPT-6.3 & five weeks to reach A \texttimes{} T = 3.857 \\[1mm]
+    \textcolor{lo}{\textbf{Opus 5.6}} & new algorithm & \textbf{3.628} 12 hours later, \textbf{3.112} after 29 hours \\
+  \end{tabular}
+  \note{\textbf{8:05--8:20}\par\medskip
+  Now, the teamwork distribution. It is very simple: everything is a miracle of Claude Opus 5.6.\par\smallskip
+  Here is why we say this. With Opus 5.5 and GPT-6, we optimized the old design for five weeks, and reached 3.86. Then Opus 5.6 came out. Its first simple version of the new algorithm was submitted only 12 hours after version 6, and it was already better: 3.63. After 29 hours, we had 3.11.}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{AI usage: AI did all the work, for 810 agent hours}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.47\textwidth}
+      \textbf{Agent working time}\par\vspace{2mm}
+      \begin{tikzpicture}[x=.068mm,y=1mm]
+        \foreach \y/\n/\v/\c in {24/Claude/482/lo,12/{Codex (GPT)}/324/up,0/Others/5/mute} {
+          \fill[\c!70] (0,\y) rectangle (\v,\y+6.5);
+          \node[anchor=east,font=\small] at (-12,\y+3.2) {\n};
+          \node[anchor=west,font=\small\bfseries] at (\v+6,\y+3.2) {\v\,h};}
+      \end{tikzpicture}
+      \par\vspace{5mm}
+      {\small \textbf{Until Dec.\ 21:} Claude Opus 5.5 and Sonnet 5.5; GPT-6.2 Astra and Sol, GPT-6.3 Astra\par\vspace{1mm}\textbf{From Dec.\ 22 (v7--v16):} mostly Claude Opus 5.6\par}\vspace{2mm}
+      \src{535 sessions. HAPI session records, Nov.\ 21 to Dec.\ 23. EDA run time not included.}
+    \end{column}
+    \begin{column}{.49\textwidth}
+      \pt{AI}{Algorithm, RTL, layout, timing fixes, verification, report, and these slides.}
+      \pt{Humans}{Set the targets, and decided what to continue or stop.}
+      \pt{Many agents}{One splits the work. Others run experiments or check the results.}
+      \pt{AI was wrong, too}{It gave up an idea too early. We reopened it: about 1\,\% lower A \texttimes{} T.}
+    \end{column}
+  \end{columns}
+  \note{\textbf{8:20--9:35}\par\medskip
+  AI did all the design work. This includes the algorithm, the RTL, the scripts, the timing fixes, the verification, the report, and these slides.\par\smallskip
+  Our records show about 810 hours of agent working time, in 535 sessions. About 60 percent was Claude, and 40 percent was Codex with GPT-6.2 and 6.3. Until December 21, we mostly used these and Claude Opus 5.5. The new algorithm, from version 7, was mostly made with Opus 5.6.\par\smallskip
+  One main agent split the work. Other agents ran experiments, and separate agents checked the results.\par\smallskip
+  Humans set the targets and decided what to continue or stop. For example, in an earlier version, the AI gave up on an idea to skip unchanged columns, because it did not look worth it. We asked it to try again, and it gave about one percent.\par\smallskip
+  So our main lesson is this: do not repeat work that did not change, and do not trust a result only because the tests pass. Thank you.}
+\end{frame}
+
+% ---------------------------------------------------------------- backup
+\appendix
+\begin{frame}{Backup: where the cycles go}
+  \centering
+  \begin{tabular}{@{}lrr@{}}
+    \toprule Phase (PAT2 + PAT5) & Cycles & Share \\ \midrule
+    Input & 12,060 & 20.9\,\% \\ DP scans & 29,783 & 51.6\,\% \\ Backtrace & 3,637 & 6.3\,\% \\
+    Join and pipeline drain & 2,211 & 3.8\,\% \\ Output & 10,000 & 17.3\,\% \\ \midrule
+    \textbf{Total} & \textbf{57,691} & \\ \bottomrule
+  \end{tabular}
+  \par\vspace{5mm}
+  \src{PAT2: 28,124 cycles. PAT5: 29,567 cycles. Border checks caused only 4 repeats in both patterns together.}
+\end{frame}
+
+\begin{frame}{Backup: what did not work}
+  \centering\footnotesize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lll@{}}
+    \toprule Idea & Effect & Why we stopped \\ \midrule
+    Fewer than 32 SRAMs & die --1 to --2\,\%, cycles +2 to +8\,\% & A \texttimes{} T worse (model) \\
+    Costs cut to 11 bits & cell area --47 k\,\textmu m\textsuperscript{2} & timing did not close \\
+    Two seams per pass & cycles about --19\,\% & die at least +25\,\% (estimate) \\
+    Rotate image banks per row & cycles about --1.7\,\% & cell area +81 k\,\textmu m\textsuperscript{2} \\
+    Rows every 5 cycles, not 6 & cycles --0.5\,\% & slower logic, larger area \\
+    Borders tuned on PAT2, PAT5 & PATs --1.6\,\%, photos 0\,\% & fits only two images \\ \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Backup: likely questions}
+  \footnotesize
+  \textbf{Why is the border check enough?}
+  A cost outside the window depends on the inside only through the border column. If the new border values equal the stored ones, nothing outside can change.
+  \par\medskip
+  \textbf{What if the image is difficult?}
+  The result is still exact, but the window grows and halves repeat. Over 2,368 runs with difficult images, the mean is 21\,\% more cycles than v13.
+  \par\medskip
+  \textbf{Can the costs overflow?}
+  No. F is at most 63 \texttimes{} 255 = 16,065 and G at most 64 \texttimes{} 255 = 16,320, so both fit in 14 bits. If a first-pass cost reaches 16,128, that pass is not used for the lower half.
+  \par\medskip
+  \textbf{Does STA close at 1.54\,ns?}
+  The final STA with the TA constraints is at 2.90\,ns, with setup +0.288\,ns and hold +0.000\,ns. 1.54\,ns is the clock of the post-layout simulation; there, our worst internal setup slack is 0.000\,ns.
+  \par\medskip
+  \textbf{Did you edit the clock tree by hand?}
+  Yes, six clock inverters were replaced by smaller ones after routing. This is written in our report.
+  \par\medskip
+  \textbf{What about minimum delays?}
+  With the minimum-delay column at 1.54\,ns, the clock-low time at the SRAMs is too short (0.806\,ns, the library asks for 0.887\,ns). The TA script uses maximum delays, which pass.
+\end{frame}
+\end{document}

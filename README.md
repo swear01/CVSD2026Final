@@ -49,6 +49,10 @@ Simulations need VCS, the TSMC libraries and the netlists and SDF from the archi
 Expected cycles PAT0-5: 15,613, 18,706, 28,124, 18,088, 25,699, 29,567. Periods: RTL 10.0, gate 3.5, post 1.54 ns.
 `00_TB/testbench.sv` is the course testbench version 3 (sha256 `28435f2a…`). All sign-off simulations of the submitted versions since v27.1 use it, with only `PERIOD` set to the tested period and, for the 1 ps runs, the timescale changed. Versions of this repository up to v27.3 had the first course file here, which changes `i_rst` exactly on the clock edge. The LEF in `sram_1024x8_t13/` is still the first course version; the layouts use version 3.
 
+## Presentation
+
+The [slides](docs/slides/slides.pdf) for the presentation on 2026-12-29 are in `docs/slides/`; [notes.pdf](docs/slides/notes.pdf) also has the spoken script. Run `make` there to rebuild both, and commit the PDFs with the source.
+
 ## More
 
 Project wiki (history, techniques, pitfalls, TA rulings): https://github.com/swear01/cvsd-final-sce/wiki
