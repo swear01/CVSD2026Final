@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Seam Carving Engine · Team 055</title>
+<style>
+@font-face{font-family:Fira;font-weight:400;src:url(fonts/FiraSans-Regular.woff2)}
+@font-face{font-family:Fira;font-weight:600;src:url(fonts/FiraSans-SemiBold.woff2)}
+html,body{margin:0;height:100%;background:#10151b;overflow:hidden;font:400 20px/1.6 Fira,sans-serif;color:#e8edf2}
+canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+body.idle{cursor:none}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:#10151bd9;text-align:center}
+#start[hidden]{display:none}
+#start button{font:600 34px/1 Fira,sans-serif;color:#10151b;background:#e8edf2;border:0;border-radius:8px;padding:22px 64px;cursor:pointer}
+#start button:focus-visible{outline:4px solid #5fb0ee}
+#start p{margin:0;color:#a5b1bd}
+kbd{font:600 17px Fira;border:1px solid #4a5764;border-radius:4px;padding:1px 9px;color:#e8edf2}
+#bar{position:absolute;left:0;right:0;bottom:0;height:52px;display:flex;align-items:center;gap:3px;padding:0 20px;background:linear-gradient(transparent,#000c);opacity:0;transition:opacity .25s}
+body:not(.idle) #bar{opacity:1}
+#bar i{display:block;height:8px;background:#46525e;cursor:pointer;position:relative;border-radius:2px;overflow:hidden}
+#bar i:hover{background:#6b7986}#bar i b{position:absolute;inset:0;background:#e8edf2;transform-origin:0 0;transform:scaleX(0)}
+#clock{font:400 17px Fira;margin-left:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+</style></head><body class="idle">
+<canvas id="cv" width="1920" height="1080"></canvas>
+<div id="bar"><span id="clock"></span></div>
+<div id="start"><button id="go">Start</button>
+<p><kbd>Space</kbd> pause &nbsp; <kbd>←</kbd> <kbd>→</kbd> scene &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> step &nbsp; <kbd>M</kbd> voice off, speak yourself &nbsp; <kbd>C</kbd> captions &nbsp; <kbd>F</kbd> full screen</p>
+<p>Google Meet: Share screen → a Chrome tab → this tab, with "Also share tab audio" on.</p></div>
+<script src="timing.js"></script><script src="img.js"></script><script src="data.js"></script>
+<script src="sce.js"></script><script src="talk.js"></script><script src="player.js"></script>
+</body></html>
