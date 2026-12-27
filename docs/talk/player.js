@@ -50,7 +50,7 @@ const begin = on => { $('start').hidden = true; document.activeElement.blur(); v
 $('go').onclick = () => begin(true); $('self').onclick = () => { openPrompt(); begin(false); }; $('self').textContent = `We speak (${mmss(total / slow)}, no sound)`; $('go').textContent = `AI voice (${mmss(total)})`;
 function key(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  const waiting = !$('start').hidden, k = e.key.toLowerCase(); if (waiting && (k === ' ' || k === 'enter') && document.activeElement.tagName === 'BUTTON') return;       // the focused button gets it
+  const waiting = !$('start').hidden, k = (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.code === 'Space' ? ' ' : e.key).toLowerCase(); if (waiting && (k === ' ' || k === 'enter') && document.activeElement.tagName === 'BUTTON') return;       // the focused button gets it
   const f = { ' ': () => waiting ? begin(true) : go(cur, time(), !playing), arrowright: () => cur < SC.length - 1 && go(cur + 1), arrowleft: () => go(time() > 2 ? cur : Math.max(0, cur - 1)),
     arrowdown: () => step(1), arrowup: () => step(-1), m: () => voiceOn(!spoken), p: openPrompt, c: () => caps = !caps, f: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }[k];
   if (f) { e.preventDefault(); f(); }

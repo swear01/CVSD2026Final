@@ -287,12 +287,12 @@
       \textbf{Endpoints that miss the timing at 1.54\,ns}\par{\scriptsize\color{mute}best routed layout so far, evening of Dec.\ 23\par}\vspace{1mm}
       \begin{tikzpicture}\begin{axis}[width=74mm,height=37mm,scale only axis,ymin=0,ymax=125,xmin=.5,xmax=15.5,xtick=\empty,ytick={0,40,80,120},
           axis lines*=left,y axis line style={draw=none},tick style={draw=none},ymajorgrids,major grid style={soft},ticklabel style={font=\scriptsize},clip=false]
-        \addplot[mute,line width=1.4pt,mark=*,mark size=2pt] coordinates {(1,117)(2,66)(3,50)(4,42)};
+        \addplot[mute,line width=1.4pt,mark=*,mark size=2pt] coordinates {(1,113)(2,66)(3,50)(4,42)};
         \addplot[lo,line width=1.4pt,mark=*,mark size=2pt] coordinates {(4,42)(5,40)(6,31)(7,26)(8,24)(9,15)(10,14)(11,13)(12,12)(13,6)(14,3)(15,0)};
         \draw[dashed,ink] (axis cs:4.5,0)--(axis cs:4.5,112);
         \node[font=\scriptsize,anchor=west] at (axis cs:4.7,106) {AI: ``1.54 is over for today.''};
         \node[font=\scriptsize\bfseries,anchor=west] at (axis cs:4.7,92) {We: ``Keep going.''};
-        \node[font=\scriptsize,anchor=south west] at (axis cs:1.1,113) {117}; \node[font=\scriptsize,anchor=south] at (axis cs:4,44) {42}; \node[font=\small\bfseries,anchor=south] at (axis cs:15,4) {0};
+        \node[font=\scriptsize,anchor=south west] at (axis cs:1.1,109) {113}; \node[font=\scriptsize,anchor=south] at (axis cs:4,44) {42}; \node[font=\small\bfseries,anchor=south] at (axis cs:15,4) {0};
       \end{axis}\end{tikzpicture}\par\vspace{2mm}
       {\small \textbf{v16:} 243 cells resized, 1,008 moved or flipped, 9 gates of another type, 6 smaller clock inverters\par\vspace{1mm}
       \textbf{The floor:} the SRAM itself needs 1.536\,ns\par}
@@ -388,7 +388,7 @@
     Two seams per pass & cycles about --19\,\% & die at least +25\,\% (estimate) \\
     Rotate image banks per row & cycles about --1.7\,\% & cell area +81 k\,\textmu m\textsuperscript{2} \\
     Rows every 5 cycles, not 6 & cycles --0.5\,\% & slower logic, larger area \\
-    Borders tuned on PAT2, PAT5 & PATs --1.6\,\%, photos 0\,\% & fits only two images \\ \bottomrule
+    Borders tuned on PAT2, PAT5 & cycles --240 on PATs, +36 on photos & fits only two images \\ \bottomrule
   \end{tabular}
 \end{frame}
 
@@ -401,7 +401,7 @@
   The result is still exact, but the window grows and halves repeat. Over 2,368 runs with difficult images, the mean is 21\,\% more cycles than v13.
   \par\medskip
   \textbf{Can the costs overflow?}
-  No. F is at most 63 \texttimes{} 255 = 16,065 and G at most 64 \texttimes{} 255 = 16,320, so both fit in 14 bits. If a first-pass cost reaches 16,128, that pass is not used for the lower half.
+  Not in the DP: F is at most 63 \texttimes{} 255 = 16,065 and G at most 64 \texttimes{} 255 = 16,320, so both fit in 14 bits. Only a new value in the lower border check can reach 16,575 and is cut to 14 bits. This can cause an extra repeat, never a missed change. If a first-pass cost reaches 16,128, that pass is not used for the lower half.
   \par\medskip
   \textbf{Does STA close at 1.54\,ns?}
   The final STA with the TA constraints is at 2.90\,ns, with setup +0.288\,ns and hold +0.000\,ns. 1.54\,ns is the clock of the post-layout simulation; there, our worst internal setup slack is 0.000\,ns.
