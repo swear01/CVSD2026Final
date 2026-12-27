@@ -1,66 +1,64 @@
 # title | Seam Carving Engine
-{names}Hello everyone, we are team 055, and this is our seam carving engine. {idea}Our design has one main idea: after we remove a seam, we recompute only what that seam changed.
-{live}By the way, this is not a video file. The animation runs live in the browser, the seam carving in it is real, and the voice is synthetic.
+{names}Hello everyone, we are team 055, and this is our seam carving engine. {live}What you see is not a video. The animation runs live in the browser, and the seam carving in it is real.
+
+# model | Teamwork distribution
+{mir}First, the teamwork distribution. It is very simple. {claude}Everything is a miracle of Claude Opus 5.6.
+{five}Here is why. With Opus 5.5 and GPT 6, we optimized our old design for five weeks, and reached an area-time product of 3.86. {twelve}Then we switched to Opus 5.6. Only 12 hours after the old design, we submitted a new one, and its first version was already better: 3.63. {day}After 29 hours, we had 3.11.
+
+# bench | Why we upgraded the model
+{rel}Opus 5.6 came out on December 21, two days before the deadline. Why did we switch at once? {gdp}Look at GDPx, a public benchmark from SemiAnalysis. Its chip design part tests verification, RTL design for power, performance and area, and physical design. This is exactly our project. {old}Opus 5.5 scores 5 percent. GPT 6.3 Astra, the best model we had before, scores 29. {new}Opus 5.6 scores 61.
+{before}We saw this difference in our own project, too. Weeks earlier, an Opus 5.5 agent tried to run the DP from the bottom. The ties came out different, so it gave up. {hint}Later, we heard that another team was aiming at 55 thousand cycles. {after}We asked Opus 5.6. After 11 minutes, it had a new architecture, and a model that was exact on 394 images. {gpt}GPT 6.3 found the same idea, but it expected a worse area-time product than our old design. Opus 5.6 then turned the idea into a better chip.
 
 # problem | Problem: remove 32 seams, one after another
-{img}The input is a grey image, with 188 columns and 128 rows. We must remove between 8 and 32 vertical seams.
-{dp}For each seam, we run dynamic programming with forward energy, from the top row to the bottom row. {par}Every pixel takes the cheapest of three parents: top, top-left, or top-right. The cost comes from the pixels that become neighbours after the removal.
-{trace}At the bottom, we take the smallest cost, and trace the best path back to the top. {cut}This path is the seam. We remove it, and the image becomes one column narrower.
-{again}Then we do the same again, up to 32 times.
-{hard}Two things make this hard. The seams are sequential, because each one needs the image left by the one before. And the output must be bit exact, so even ties must follow the given order.
-{goal}The goal is the lowest product of die area, clock period, and cycles.
+{img}Now, the problem. The input is a grey image, with 188 columns and 128 rows. We must remove up to 32 vertical seams.
+{dp}For each seam, dynamic programming runs from the top row to the bottom row. {par}Every pixel takes the cheapest of three parents. {trace}Then we trace the best path back to the top. {cut}This path is the seam. We remove it, and the image becomes one column narrower. {again}Then we do it again, up to 32 times.
+{hard}Each seam needs the image left by the one before. And the output must be bit exact, even for ties. {goal}The goal is the lowest product of die area, clock period, and cycles.
 
-# repeat | Version 6 did almost the same work 32 times
-{v6}Our earlier design, version 6, was simple. For every seam, it read the image, ran the DP on almost all pixels, and traced the seam.
-{diff}But look at what really changes. On the left, we remove the seams from the first test image. On the right, the bright cells are the costs that changed. {bars}Each bar is one seam. On average, over both test images, only about one cost in nine changes. All the others are computed again, and give the same value.
-{ask}So the question is: can we prove, cheaply, which old costs are still valid? Our final design does this with three ideas.
+# repeat | The old design did almost the same work 32 times
+{v6}Our old design, version 6, ran the DP on almost all pixels, for every seam.
+{diff}But look at what really changes. On the left, we remove the seams. On the right, the bright cells are the costs that changed. {bars}On average, it is only about one cost in nine. All the others are computed again, and give the same value.
+{ask}So the big question is: can we prove, cheaply, which old costs are still valid? The new architecture does this with three ideas.
 
-# meet | Idea 1: two DPs that meet in the middle
-{two}The first idea is to run two DPs. F starts from the top, and G starts from the bottom. They meet at row 64. {sum}There, we add F and G for every column, and the smallest sum gives the best seam.
-{cone}Why is this useful? A change can move only one column per row. Over 128 rows, it can spread very far. With half the height, it can spread only half as far.
-{pipe}It is also cheap. Both halves use the same arithmetic, so they share one datapath with 24 lanes. A row must wait six cycles for the row before it, and the other half fills this gap.
-{tie}The difficult part is ties. G runs in the reverse direction, so a local rule gives wrong answers. {key}For each pair of neighbouring columns, we store a 7-bit key. It says in which row their best paths merge, and which side wins there.
+# meet | Big change 1: two DPs that meet in the middle
+{two}First, we run two DPs. F starts from the top, and G starts from the bottom. They meet at row 64. {sum}There, we add F and G for every column, and the smallest sum gives the best seam.
+{cone}Why is this useful? After a seam is removed, a change can move only one column per row. Over 128 rows, it can reach the whole width. With half the height, it can spread only half as far, so much less must be computed again.
+{pipe}It is also cheap. Both halves use the same arithmetic. A row must wait six cycles for the row before it. The other half fills this gap, so both halves share one datapath with 24 lanes.
+{tie}The difficult part is ties. The golden result decides them from the top, but G runs in the reverse direction. This is where the earlier attempt stopped. {key}So for each pair of neighbouring columns, we store a 7-bit key. It says in which row their best paths merge, and which side wins there. With this key, the result is bit exact.
 
-# window | Idea 2: recompute a window, then check its border
-{slab}The second idea is the window. We divide each row into eight slabs of up to 24 pixels. {win}We recompute only the slabs near the last seam.
-{why}How do we know that the outside is still correct? The outside depends on the inside only through the border column. {cmp}So we store the old border values in SRAM, and compare them with the new ones, row by row. If they are equal, everything outside is still valid. {fail}If one is different, we repeat only that half, with a wider window.
-{pred}A repeat is expensive, so we also predict it. When the paths between the seam and a border have already merged, the check will probably fail, so we widen the window first. The check still decides. A wrong guess costs cycles, but it never changes the result.
-{tune}We chose the margins on 75 natural photographs, and checked them on 74 others, not on the two scored images.
+# window | Big change 2: recompute a window, then check its border
+{slab}Second, the window. We divide each row into eight slabs of up to 24 pixels, {win}and recompute only the slabs near the last seam.
+{why}How do we know that the outside is still correct? It depends on the inside only through the border column. {cmp}So we store the old border values in SRAM, and compare them with the new ones, row by row. If they are equal, everything outside is still valid. {fail}If one is different, we repeat only that half, with a wider window.
+{pred}A repeat is expensive, so we also predict it. When the best paths between the seam and a border have already merged, the check will probably fail, so we widen the window first. {wrong}A wrong guess costs cycles, but it never changes the result, because the check still decides. In the two scored images, only four checks fail.
+{tune}We chose the margins on 75 photographs, and checked them on 74 others, not on the two scored images.
 
-# hole | Idea 3: close the hole near the seam
-{usual}The third idea is how we remove the pixel. The usual way moves every pixel to the right of the seam. That writes back a large part of the image.
-{ours}Instead, we choose one slab near the seam, and make it one pixel shorter. Only the pixels between the seam and that slab move. {read}Normally, this happens during the read that feeds the DP, so we need no extra pass. And words that did not change are not written back.
+# hole | Big change 3: close the hole near the seam
+{usual}Third, the hole that the seam leaves. The usual way moves every pixel to the right of the seam, and writes back a large part of the image.
+{ours}Instead, we choose one slab near the seam, and make it one pixel shorter. Only the pixels between the seam and that slab move. {read}This happens during the read that feeds the DP, so we need no extra pass.
 {first}The first seam is a special case. We have no old costs yet, so we run one DP from top to bottom, while the image is still being loaded.
 
-# hw | Hardware: four more SRAMs pay for fewer cycles
-{mem}This is the hardware. We use 32 small SRAMs. 24 image SRAMs give one full slab of 24 pixels in each read. {ptr}Five pointer SRAMs give five rows in one read, so the backtrace is fast. {bor}Three border SRAMs keep the values for the window check.
-{flow}The pixels pass the hole-closing logic, then the DP with 24 lanes, and then the join at row 64. The backtrace also decides the next window.
-{trade}Compared with version 6, we have four more SRAMs and more logic, so the die is 31 percent larger. But the cycles go down by 36 percent, so it is a good trade.
+# hw | The three changes together: one third fewer cycles
+{mem}This is the hardware. 24 image SRAMs give one full slab in each read. {ptr}Five pointer SRAMs give five rows per read for the backtrace, {bor}and three border SRAMs keep the values for the window check. {flow}The pixels pass the hole-closing logic, the DP with 24 lanes, and the join. The backtrace then decides the next window.
+{abl}How much does each idea give? In our early model, the old design needs 90 thousand cycles. With the window alone, it is 74 thousand. {abl2}With two DPs that meet in the middle, it is 59 thousand.
+{trade}The first real chip, version 7, needed 32 percent fewer cycles. {cost}But the die grew by 28 percent, and the clock period went up to 1.74 nanoseconds. {net}So at first, the area-time product was only 6 percent better.
 
-# layout | Layout: the SRAM sets the limit
-{chip}This is the layout. {limit}Here, the SRAM sets the limit. Its minimum period is 1.536 nanoseconds, and we reached 1.54.
-{inv}Four things helped. First, we put a pair of inverting cells before each SRAM clock pin. This makes the clock-low time longer. With the same netlist, the period went from 1.74 to 1.64. {reg}Second, every SRAM output goes directly into a register, because the SRAM alone needs almost the whole cycle. {multi}Third, we ran several layouts for each netlist, because the results differ a lot. {eco}Fourth, when the automatic optimization stopped at 42 failing endpoints, we fixed them with small batches of edits, and rerouted after every batch.
+# result | Then nine smaller steps: another 14%
+{chart}Here is the area-time product. The new architecture is the first step. {steps}Then the AI made nine more versions in 17 hours. {clk}For example, a pair of inverting cells before each SRAM clock pin gave a shorter period. {first}Words that did not change are not written back. {better}And better windows save more cycles.
+{final}Together, the small steps gave another 14 percent. The final version has 3.11, which is 19 percent lower than version 6. {photo}And on 149 photographs, the mean cycle count is 37 percent lower.
 
-# result | Result: 19% lower area × time
-{chart}Here are the results for the two scored patterns. Version 6 had an area-time product of 3.86. {new}The new algorithm, in version 7, was the big step. {steps}After that, each version added a small gain in cycles, area, or period. {final}The final version has 3.11, which is 19 percent lower.
-{photo}The gain is not only on the scored patterns. On 149 natural photographs, the mean cycle count is 37 percent lower.
-{left}What is left? Input and output alone now take 38 percent of all cycles, so there is less left to save.
+# grind | How AI ground out the small steps
+{curve}This is the last small step, from 1.56 to 1.54 nanoseconds. Each point is a routed layout, and shows how many endpoints still miss the timing. After each one, the AI changed a few cells, and routed again. {stop}At 42, it gave up. {push}We told it to keep going, {zero}and it reached zero. {floor}Now we are at the floor. The SRAM itself needs 1.536 nanoseconds.
 
 # verify | Passing images is not a proof
-{nums}For verification, we compared the RTL with a separate reference program, on more than 1,400 images and 20,000 generated ones. We also used induction, to prove that values are always written before they are read.
-{lesson}One lesson was important: passing images is not a proof. We once cut the costs to 11 bits, to save area. Every image test passed. {eq}But a small model found an error. From 2,047 on, all costs look the same. So the old value and the new value can look equal, even when the real cost changed, and then the border check is wrong. We never submitted this version.
-{limits}Our design also has limits. There is no setup margin left at 1.54 nanoseconds. The raw LVS result fails, but only on the SRAM black-box ports. And on difficult images, the final version can be slower than version 13, because we tuned it for natural photographs.
-
-# team | Teamwork distribution
-{mir}Now, the teamwork distribution. It is very simple. {claude}Everything is a miracle of Claude Opus 5.6.
-{five}Here is why we say this. With Opus 5.5 and GPT 6, we optimized the old design for five weeks, and reached 3.86. {twelve}Then Opus 5.6 came out. Its first, simple version of the new algorithm was submitted only 12 hours after version 6, and it was already better: 3.63. {day}After 29 hours, we had 3.11.
+{nums}For verification, we compared the RTL with a separate reference program, on more than 1,400 images and 20,000 generated ones.
+{lesson}But passing images is not a proof. We once cut the costs to 11 bits, to save area. Every image test passed. {eq}Then a small model found an error. From 2,047 on, all costs look the same, so the border check can miss a real change. We never submitted this version.
+{limits}Our design also has limits. There is no setup margin left at 1.54 nanoseconds. {lvs}The raw LVS result fails, but only on the SRAM black-box ports. {slow}And on difficult images, the final version can be slower than version 13.
 
 # ai | AI usage: AI did all the design work
-{all}AI did all the design work: the algorithm, the RTL, the scripts, the timing fixes, the verification, the report, and this talk.
-{hours}Our records show about 810 hours of agent working time, in 535 sessions. About 60 percent was Claude, and 40 percent was Codex with GPT 6. {models}Until December 21, we mostly used Opus 5.5, and GPT 6.2 and 6.3. The new algorithm was mostly made with Opus 5.6.
+{all}AI did all the design work: the algorithm, the RTL, the layout, the verification, the report, and this talk.
+{hours}That is about 810 hours of agent working time, in 535 sessions. About 60 percent was Claude, and 40 percent was Codex with GPT 6. {models}The new architecture was mostly made with Opus 5.6.
 {org}One main agent split the work. Other agents ran experiments, and separate agents checked the results.
-{human}Humans set the targets, and decided what to continue or stop. For example, in an earlier version, the AI gave up on an idea to skip unchanged columns. We asked it to try again, and it gave about one percent.
+{human}So what did the humans do? We set the targets, and we said: try it. {try}Opus 5.6 first advised us not to build the new architecture, because only 26 hours were left. We said, try it anyway. {again}And when it gave up at 1.54 nanoseconds, we said, keep going. Both times, it worked.
 
 # end | What we learned
-{a}So, our main lessons are these. Do not repeat work that did not change. {b}And do not trust a result only because the tests pass.
-{c}Thank you. We are happy to take your questions.
+{a}So, our lessons are these. Do not repeat work that did not change. {b}Do not trust a result only because the tests pass. {c}And when the AI gives up, ask again.
+{d}Thank you. We are happy to take your questions.
