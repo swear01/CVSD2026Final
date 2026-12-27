@@ -23,7 +23,7 @@ function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080), d = 
 const segs = SC.map((s, i) => { const e = document.createElement('i'), b = document.createElement('b'); e.style.flex = s.dur; e.title = s.title; e.append(b); $('bar').insertBefore(e, $('clock')); e.onclick = v => { const r = e.getBoundingClientRect(); go(i, (v.clientX - r.left) / r.width * s.dur); }; return b; });
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function paint(i, t) { view.setTransform(cv.width / 1920, 0, 0, cv.height / 1080, 0, 0); drawTalk(view, SC, i, t, caps); }
-function frame() { sync(); const t = time(); paint(cur, t); segs.forEach((b, i) => b.style.transform = `scaleX(${i < cur ? 1 : i > cur ? 0 : t / SC[i].dur})`); $('clock').textContent = `${mmss(before[cur] + t)} / ${mmss(total)}`; requestAnimationFrame(frame); }
+function frame() { requestAnimationFrame(frame); sync(); const t = time(); paint(cur, t); segs.forEach((b, i) => b.style.transform = `scaleX(${i < cur ? 1 : i > cur ? 0 : t / SC[i].dur})`); $('clock').textContent = `${mmss(before[cur] + t)} / ${mmss(total)}`; }          // the next frame is asked for first, so one bad frame cannot stop the talk
 const step = d => { const c = [0, ...Object.values(SC[cur].cues), SC[cur].dur], t = time(); if (d > 0) { const n = c.find(x => x > t + .05); n >= SC[cur].dur || n === undefined ? next() : go(cur, n); } else go(cur, c.filter(x => x < t - 1).pop() ?? 0); };
 const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 1800); };
 addEventListener('mousemove', wake); addEventListener('resize', fit);
@@ -35,6 +35,6 @@ addEventListener('keydown', e => {
     arrowdown: () => step(1), arrowup: () => step(-1), m: () => audio.forEach(a => a.muted = !a.muted), c: () => caps = !caps, f: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }[k];
   if (f) { e.preventDefault(); f(); }
 });
-const q = new URLSearchParams(location.search).get('t');     // ?t=123 starts at that second
-if (q) { let i = SC.length - 1; while (before[i] > +q) i--; base = Math.min(+q - before[i], SC[i].dur); cur = i; }
+const q = clamp(+new URLSearchParams(location.search).get('t') || 0, 0, total);     // ?t=123 starts at that second
+if (q) { let i = SC.length - 1; while (before[i] > q) i--; base = Math.min(q - before[i], SC[i].dur); cur = i; }
 fit(); document.fonts.load('400 20px Fira'); document.fonts.load('600 20px Fira'); document.fonts.ready.then(frame);
