@@ -6,11 +6,12 @@ Runs locally with Kokoro-82M (Apache-2.0). Only scenes whose text changed are sp
   /var/tmp/kokoro/bin/python say.py
 Needs ffmpeg."""
 import hashlib, json, os, re, subprocess, sys
+os.environ.setdefault('OMP_NUM_THREADS', '4')      # with all cores of a busy machine, the threads only wait for each other
 import numpy as np
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
-VOICE, SPEED, SR = 'am_michael', 1.0, 24000
-GAP, TAIL = 0.45, 0.9                     # seconds of silence between paragraphs, after a scene
+VOICE, SPEED, SR = 'am_michael', 1.1, 24000
+GAP, TAIL = 0.35, 0.6                     # seconds of silence between paragraphs, after a scene
 SAY = {'SRAMs': '[SRAMs](/ˈɛsɹˌæmz/)', 'SRAM': '[SRAM](/ˈɛsɹˌæm/)', 'DPs': 'D Ps', 'DP': 'D P',
        'RTL': 'R T L', 'LVS': 'L V S', '055': 'zero five five', 'netlist': 'net list'}
 

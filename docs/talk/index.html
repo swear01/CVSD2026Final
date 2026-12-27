@@ -6,11 +6,12 @@
 html,body{margin:0;height:100%;background:#10151b;overflow:hidden;font:400 20px/1.6 Fira,sans-serif;color:#e8edf2}
 canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 body.idle{cursor:none}
-#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:#10151bd9;text-align:center}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:#10151bf2;text-align:center}
 #start[hidden]{display:none}
-#start button{font:600 34px/1 Fira,sans-serif;color:#10151b;background:#e8edf2;border:0;border-radius:8px;padding:22px 64px;cursor:pointer}
+#start button{font:600 34px/1 Fira,sans-serif;color:#10151b;background:#e8edf2;border:0;border-radius:8px;padding:22px 48px;margin:0 10px;cursor:pointer}
+#start #self{background:none;color:#e8edf2;box-shadow:inset 0 0 0 3px #e8edf2}
 #start button:focus-visible{outline:4px solid #5fb0ee}
-#start p{margin:0;color:#a5b1bd}
+#start p{margin:0;max-width:1150px;color:#a5b1bd}
 kbd{font:600 17px Fira;border:1px solid #4a5764;border-radius:4px;padding:1px 9px;color:#e8edf2}
 #bar{position:absolute;left:0;right:0;bottom:0;height:52px;display:flex;align-items:center;gap:3px;padding:0 20px;background:linear-gradient(transparent,#000c);opacity:0;transition:opacity .25s}
 body:not(.idle) #bar{opacity:1}
@@ -20,9 +21,9 @@ body:not(.idle) #bar{opacity:1}
 </style></head><body class="idle">
 <canvas id="cv" width="1920" height="1080"></canvas>
 <div id="bar"><span id="clock"></span></div>
-<div id="start"><button id="go">Start</button>
-<p><kbd>Space</kbd> pause &nbsp; <kbd>←</kbd> <kbd>→</kbd> scene &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> step &nbsp; <kbd>M</kbd> voice off, speak yourself &nbsp; <kbd>C</kbd> captions &nbsp; <kbd>F</kbd> full screen</p>
-<p>Google Meet: Share screen → a Chrome tab → this tab, with "Also share tab audio" on.</p></div>
+<div id="start"><div><button id="go">AI voice</button> <button id="self">We speak</button></div>
+<p><kbd>Space</kbd> pause &nbsp; <kbd>←</kbd> <kbd>→</kbd> scene &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> step &nbsp; <kbd>M</kbd> AI voice or we speak &nbsp; <kbd>P</kbd> prompter &nbsp; <kbd>C</kbd> captions &nbsp; <kbd>F</kbd> full screen</p>
+<p>Google Meet: Share screen → a Chrome tab → this tab, with "Also share tab audio" on. The prompter is a second window that the others do not see.</p></div>
 <script src="timing.js"></script><script src="img.js"></script><script src="data.js"></script>
 <script src="sce.js"></script><script src="talk.js"></script><script src="player.js"></script>
 </body></html>

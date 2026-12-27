@@ -35,3 +35,8 @@ window.DAILY = [["11/21", 0, 0, 0.5],
 // Submitted versions: [name, A x T / 1e11, cycles PAT2 + PAT5, period ns, die mm^2]. Source: wiki, Results.
 window.VERSIONS = [['v6',3.857,90026,1.60,2.677],['v7',3.628,60819,1.74,3.428],['v8',3.453,60819,1.64,3.462],['v9',3.336,60388,1.58,3.496],['v10',3.263,59648,1.58,3.462],['v11',3.221,59648,1.56,3.462],
 ['v12',3.204,59501,1.56,3.451],['v13',3.200,59437,1.56,3.451],['v14',3.184,59437,1.56,3.434],['v15',3.152,57691,1.56,3.502],['v16',3.112,57691,1.54,3.502]];
+// What each version changed, and its A x T against the version before. Source: wiki, Versions-v7-v16.
+window.STEPS = [['v7', 'New architecture', '−5.9%'], ['v8', 'Inverters before the SRAM clocks', '−4.8%'], ['v9', 'First DP during the input', '−3.4%'], ['v10', 'Write back only what changed', '−2.2%'], ['v11', 'Faster SRAM outputs, 1.56 ns', '−1.3%'],
+['v12', 'Earlier control, tighter SRAMs', '−0.6%'], ['v13', 'One cycle less per seam', '−0.1%'], ['v14', 'Two rows of cells less', '−0.5%'], ['v15', 'Better windows, predictor', '−1.0%'], ['v16', '1.54 ns', '−1.3%']];
+// Failing setup endpoints at 1.54 ns, best routed layout so far (Dec. 23, 18:00 to 22:00; the work stopped at 42 and went on at 20:23). Source: session log of that evening.
+window.ENDS = [117, 66, 50, 42, 40, 31, 26, 24, 15, 14, 13, 12, 6, 3, 0];

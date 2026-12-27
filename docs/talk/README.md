@@ -1,24 +1,35 @@
 # The talk, rendered live
 
-A 10-minute narrated version of the presentation. It is a web page, not a video: `talk.js` draws every frame from the audio time, and `sce.js` runs the real seam carving on the course images. The Beamer slides in `docs/slides/` are the backup for speaking ourselves.
+The narrated presentation. It is a web page, not a video: `talk.js` draws every frame from the clock, and `sce.js` runs the real seam carving on the course images.
 
-Open `index.html` in Chrome; no server or network is needed. `?t=123` starts at that second.
+Open `index.html` in Chrome; no server or network is needed.
+
+| Plan | How |
+|---|---|
+| 1. The page speaks | button **AI voice** |
+| 2. We speak, the same animation runs | button **We speak**, or M at any moment. No sound; the clock runs slower, so the talk always takes 9:30 |
+| 3. Slides | `docs/slides/slides.pdf` |
+
+For plan 2, a second window opens, the prompter: it shows the script, the current line and the time. Keep it on your own screen. If Chrome blocks it, allow pop-ups for the page and press P. Fall behind: ↑ goes back one step, Space waits. `?min=9` changes the length, `?t=123` starts at that second of the narration.
 
 | Key | |
 |---|---|
 | Space | pause, continue |
 | ← → / ↑ ↓ | scene / step |
-| M | voice off, to speak over the animation |
+| M | AI voice, or we speak (captions off) |
+| P | prompter |
 | C | captions on, off |
 | F | full screen |
 
-**Google Meet:** open Meet and this page in two tabs of the same Chrome. Share screen → a Chrome tab → this page, with "Also share tab audio" on. Window or full-screen sharing can lose the sound and the smooth picture.
+The keys also work in the prompter window.
+
+**Google Meet:** open Meet and this page in two tabs of the same Chrome. Share screen → a Chrome tab → this page, with "Also share tab audio" on. Window or full-screen sharing can lose the sound and the smooth picture, and the others could see the prompter.
 
 ## Change it
 
-- Text: edit `narration.txt`, then run `say.py`. It speaks only the changed scenes, on this machine (Kokoro-82M, Apache-2.0), and writes `audio/` and `timing.js`. `{name}` in the text is a cue; `talk.js` uses it as `c.name`.
+- Text: edit `narration.txt`, then run `say.py`. It speaks only the changed scenes, on this machine (Kokoro-82M, Apache-2.0), and writes `audio/` and `timing.js`. `{name}` in the text is a cue; `talk.js` uses it as `c.name`. Then run `make` in `docs/slides/`, because the script in `notes.pdf` comes from the same file.
 - Pictures: `talk.js`, one function per scene. Numbers for the charts: `data.js`.
 - `node test.js` checks the live algorithm against the course's golden images, and the "1 in 9" figure.
-- When a number or a sentence changes, change `docs/slides/slides.tex` too.
+- When a number changes, change `docs/slides/slides.tex` too.
 
 Fonts: Fira Sans (SIL Open Font License 1.1), subset.
