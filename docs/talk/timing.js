@@ -2,10 +2,10 @@ window.TIMING = [
 {
 "id": "title",
 "title": "Seam Carving Engine",
-"dur": 23.18,
+"dur": 23.072,
 "cues": {
 "names": 0.0,
-"base": 9.769
+"base": 9.654
 },
 "caps": [
 [
@@ -20,46 +20,46 @@ window.TIMING = [
 ],
 [
 4.83,
-5.91,
+5.9,
 "straight to how ours works."
 ],
 [
-6.04,
-7.22,
+6.03,
+7.21,
 "Oh, and this isn't a video."
 ],
 [
-7.35,
-9.29,
-"The browser is carving those seams live, right now."
+7.34,
+9.17,
+"The browser carved those seams itself, just now."
 ],
 [
-9.77,
-11.05,
+9.65,
+10.94,
 "Let me show you the ending first."
 ],
 [
-11.18,
-14.04,
+11.07,
+13.92,
 "After five weeks we had version 6, and we thought it was pretty solid."
 ],
 [
-14.17,
-17.21,
+14.05,
+17.1,
 "Then, right before the deadline, we threw out the architecture and started over."
 ],
 [
-17.34,
-20.21,
+17.23,
+20.09,
 "Twenty nine hours later, our score was almost twenty percent better."
 ],
 [
-20.34,
-22.0,
+20.22,
+21.89,
 "This talk is about those twenty nine hours."
 ]
 ],
-"key": "fc7883079ed5"
+"key": "ce1f509357fb"
 },
 {
 "id": "waste",
@@ -247,12 +247,12 @@ window.TIMING = [
 {
 "id": "tie",
 "title": "The hard part: seven bits solve every tie",
-"dur": 37.679,
+"dur": 38.216,
 "cues": {
 "tie": 0.0,
-"geom": 12.328,
-"key": 20.747,
-"cmp": 26.345
+"geom": 12.349,
+"key": 20.809,
+"cmp": 26.406
 },
 "caps": [
 [
@@ -267,91 +267,91 @@ window.TIMING = [
 ],
 [
 4.25,
-5.42,
+5.44,
 "But G comes from the bottom."
 ],
 [
-5.55,
-7.77,
+5.57,
+7.79,
 "It hasn't seen the top yet, so how can it know who wins?"
 ],
 [
-7.9,
-9.19,
+7.92,
+9.21,
 "And you can't just hope for the best."
 ],
 [
-9.32,
-11.85,
+9.34,
+11.87,
 "In the public images, almost every seam has a tie somewhere."
 ],
 [
-12.33,
-13.31,
+12.35,
+13.33,
 "What saved us is this."
 ],
 [
-13.44,
-15.07,
+13.46,
+15.09,
 "These are the real best paths of one image."
 ],
 [
-15.2,
-16.74,
+15.22,
+16.77,
 "Think of small rivers running down a hill."
 ],
 [
-16.87,
-17.72,
+16.9,
+17.75,
 "They never cross."
 ],
 [
-17.85,
-20.27,
+17.88,
+20.33,
 "And once two of them join, they stay together all the way down."
 ],
 [
-20.75,
-23.02,
+20.81,
+23.08,
 "So for two neighbours, we only need to remember two things."
 ],
 [
-23.15,
-25.26,
+23.21,
+25.32,
 "In which row do they join, and which side wins there."
 ],
 [
-25.39,
-26.21,
+25.45,
+26.28,
 "That's seven bits."
 ],
 [
-26.34,
-27.22,
+26.41,
+27.29,
 "And now the nice part."
 ],
 [
-27.35,
-28.96,
+27.42,
+29.02,
 "Take any two columns, even far apart."
 ],
 [
-29.09,
-31.97,
+29.15,
+32.04,
 "Look at all the neighbours between them, and find the pair that joins last."
 ],
 [
-32.1,
-35.15,
+32.17,
+35.22,
 "That's exactly where our two rivers meet, and its winner is the golden winner."
 ],
 [
-35.28,
-36.5,
-"We never store a single path."
+35.35,
+37.04,
+"And we never had to follow a path to find out."
 ]
 ],
-"key": "5f57ac51e647"
+"key": "7acab22941f8"
 },
 {
 "id": "window",
@@ -504,12 +504,12 @@ window.TIMING = [
 {
 "id": "hole",
 "title": "Idea 3: close the hole near the seam",
-"dur": 31.636,
+"dur": 32.517,
 "cues": {
 "usual": 0.0,
-"ours": 8.321,
-"read": 13.745,
-"mirror": 19.888
+"ours": 8.319,
+"read": 13.746,
+"mirror": 20.741
 },
 "caps": [
 [
@@ -519,16 +519,16 @@ window.TIMING = [
 ],
 [
 1.45,
-2.36,
+2.35,
 "You know how it goes."
 ],
 [
-2.49,
-5.15,
+2.48,
+5.14,
 "You delete one pixel, and everything on the right has to move over."
 ],
 [
-5.28,
+5.27,
 6.29,
 "Look at all that orange."
 ],
@@ -554,46 +554,46 @@ window.TIMING = [
 ],
 [
 13.75,
-15.77,
+15.82,
 "And it moves while the DP is reading it anyway,"
 ],
 [
-15.77,
-17.11,
-"so we don't need an extra pass."
+15.82,
+17.96,
+"so most of the time, we don't need an extra pass."
 ],
 [
-17.24,
-19.41,
+18.09,
+20.26,
 "If a pixel didn't change, we don't write it back at all."
 ],
 [
-19.89,
-21.17,
+20.74,
+22.02,
 "This gave us a new problem, though."
 ],
 [
-21.3,
-24.48,
+22.15,
+25.36,
 "The top and the bottom half often want to write into the same SRAM at the"
 ],
 [
-24.48,
-25.87,
+25.36,
+26.76,
 "same time, and only one of them can."
 ],
 [
-26.0,
-28.04,
+26.89,
+28.93,
 "So we store the bottom half flipped, like in a mirror."
 ],
 [
-28.17,
-30.46,
+29.06,
+31.34,
 "Now they usually want different SRAMs, and both can write."
 ]
 ],
-"key": "0db748c28451"
+"key": "1cefbd2fb762"
 },
 {
 "id": "mem",
@@ -755,13 +755,13 @@ window.TIMING = [
 {
 "id": "choose",
 "title": "We didn't tune for the public images",
-"dur": 37.108,
+"dur": 36.928,
 "cues": {
 "fair": 0.0,
-"ex": 10.246,
-"photo": 17.437,
-"dead": 22.494,
-"left": 30.222
+"ex": 10.239,
+"photo": 17.436,
+"dead": 22.493,
+"left": 30.036
 },
 "caps": [
 [
@@ -771,31 +771,31 @@ window.TIMING = [
 ],
 [
 2.16,
-2.97,
+2.96,
 "We had one rule."
 ],
 [
-3.1,
+3.09,
 4.58,
 "Don't tune for the two public images."
 ],
 [
 4.71,
-5.84,
+5.83,
 "You know how tempting that is."
 ],
 [
-5.97,
-8.26,
+5.96,
+8.25,
 "So we picked our window settings on 75 photos,"
 ],
 [
-8.26,
-9.77,
+8.25,
+9.76,
 "and checked them on 74 others."
 ],
 [
-10.25,
+10.24,
 11.32,
 "Here's where that rule hurt."
 ],
@@ -806,11 +806,11 @@ window.TIMING = [
 ],
 [
 14.55,
-16.24,
+16.23,
 "But it was slower on both groups of photos."
 ],
 [
-16.37,
+16.36,
 17.31,
 "So we threw it away."
 ],
@@ -841,36 +841,36 @@ window.TIMING = [
 ],
 [
 25.58,
-27.12,
+27.11,
 "Shorter gaps between rows broke the clock."
 ],
 [
-27.25,
-29.74,
-"And with fewer SRAMs, we never got the layout to close."
+27.24,
+29.56,
+"And with fewer SRAMs, the score got worse in our model."
 ],
 [
-30.22,
-31.72,
+30.04,
+31.53,
 "Could a smarter window still save a lot?"
 ],
 [
-31.85,
-32.52,
+31.66,
+32.34,
 "We checked."
 ],
 [
-32.65,
-34.99,
+32.47,
+34.81,
 "Even if we always guessed right, we'd save less than two percent."
 ],
 [
-35.12,
-35.93,
+34.94,
+35.75,
 "So we stopped there."
 ]
 ],
-"key": "151bbbe6da78"
+"key": "97a0fd06b278"
 },
 {
 "id": "verify",

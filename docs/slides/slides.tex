@@ -145,7 +145,7 @@
     \draw[->,mute] (13.5,-7)--(11.2,-1.5); \node[mute,font=\small,anchor=west] at (13.5,-7) {this slab becomes one pixel shorter};
   \end{tikzpicture}
   \par\vspace{5mm}
-  \keyfact{No extra pass}{pixels move during the read that feeds the DP}\hfill
+  \keyfact{One read}{usually, pixels move while the DP reads them}\hfill
   \keyfact{Fewer writes}{most of the image stays where it is}\hfill
   \keyfact{Mirror}{the halves can often write\\ in the same cycle}
   \note{\script{hole}}
@@ -224,7 +224,7 @@
     \begin{column}{.48\textwidth}
       \pt{Two seams per pass}{Die at least 25\,\% larger (estimate).}
       \pt{A row every 5 cycles}{Did not reach the clock.}
-      \pt{Fewer SRAMs}{The layout did not close.}
+      \pt{Fewer SRAMs}{Worse A \texttimes{} T in our model.}
       \pt{What is left in the window}{A perfect prediction would save 1.8\,\%.}
     \end{column}
   \end{columns}
@@ -316,7 +316,7 @@
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{AI usage: 810 agent hours, and what the humans did}
+\begin{frame}{AI usage: about 810 agent hours, and what the humans did}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.47\textwidth}
       \textbf{Agent working time}\par\vspace{2mm}
