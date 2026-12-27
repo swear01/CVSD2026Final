@@ -40,5 +40,3 @@ window.STEPS = [['v7', 'New architecture', '−5.9%'], ['v8', 'Inverters before 
 ['v12', 'Earlier control, tighter SRAMs', '−0.6%'], ['v13', 'One cycle less per seam', '−0.1%'], ['v14', 'Two rows of cells less', '−0.5%'], ['v15', 'Better windows, predictor', '−1.0%'], ['v16', '1.54 ns', '−1.3%']];
 // Failing setup endpoints at 1.54 ns, best routed layout so far (Dec. 23, 18:00 to 22:00; the work stopped at 42 and went on at 20:23). Source: wiki, What-Failed, and the session log of that evening.
 window.ENDS = [113, 66, 50, 42, 40, 31, 26, 24, 15, 14, 13, 12, 6, 3, 0];
-// GDPx v1.0, chip design domain (34 tasks). Source: gdpx.semianalysis.com, read on Dec. 28, 2026; GPT-6.2 Astra from benchleader.com, which copies the same leaderboard.
-window.GDPX = [['Opus 5.6', 61.0], ['GPT-6.3 Astra', 29.4], ['GPT-6.2 Astra', 15.3], ['GPT-6.2 Sol', 7.4], ['Opus 5.5', 4.8], ['Sonnet 5.5', 3.5]];

@@ -9,6 +9,11 @@ for (const [n, ks] of [['00', [8, 15, 32]], ['01', [11, 25, 32]]]) {
   const h = S.carveAll(pix, 32);
   for (const k of ks) assert.deepEqual(Uint8Array.from(h[k].img.flatMap(r => [...r])), read(`IMG${n}_out_seam${k}.dat`));
   for (const x of h) assert.equal(Math.min(...S.join(x.img, x.M, x.G)), Math.min(...x.M[S.H - 1]));
+  for (const x of h) {                       // the 7-bit keys: the seam of the two halves is the golden one, and the largest merge row between two columns is where they meet
+    const r = S.rivers(x.img, x.G), J = S.join(x.img, x.M, x.G), lo = Math.min(...J); let a = -1; J.forEach((v, j) => { if (v === lo && (a < 0 || r.rank[j] < r.rank[a])) a = j; });
+    assert.deepEqual(r.path(a), [...x.s.subarray(S.MID)]);
+    for (let q = 0; q < 300; q++) { const a = q * 37 % (x.w - 1), b = a + 1 + q * 53 % (x.w - 1 - a), m = Math.max(...r.merge.slice(a, b)); assert.equal(m, r.meet(a, b)); if (m < S.H) { const e = r.merge.lastIndexOf(m, b - 1); assert.equal(r.left[e], r.rank[a] < r.rank[b]); } }
+  }
   const f = h.slice(1, 32).reduce((a, x) => a + x.frac, 0) / 31; mean += f / 2;
   console.log(`IMG${n}: golden images equal for ${ks} seams; ${(f * 100).toFixed(1)} % of the costs change after a seam`);
 }

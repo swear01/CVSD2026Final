@@ -50,6 +50,19 @@ function trace({ M, P }) {
   for (let i = H - 1; i >= 0; i--) { s[i] = j; j += P[i][j]; }
   return s;
 }
+// Best paths of the lower half with the golden order on ties: child[i][j] is the next column, merge[j] the row where the paths of
+// columns j and j + 1 of row 64 meet (128: never), left[j] whether j wins there, rank the order of the columns of row 64 on a tie.
+function rivers(img, G) {
+  const w = img[0].length, child = []; let rank = Int16Array.from({ length: w }, (_, j) => j);
+  const pri = (j, k) => k === j ? 0 : k > j ? 1 : 2;                         // the parent j of k is its top, top-left or top-right pixel
+  for (let i = H - 2; i >= MID; i--) {
+    const c = child[i] = new Int16Array(w);
+    for (let j = 0; j < w; j++) { let b = 1e9; for (const k of [j, j + 1, j - 1]) if (k >= 0 && k < w) { const v = G[i + 1][k] + (k === j ? 0 : Math.abs(img[i][k] - img[i + 1][j])); if (v < b || v === b && rank[k] < rank[c[j]]) { b = v; c[j] = k; } } }
+    const o = [...c.keys()].sort((a, b) => rank[c[a]] - rank[c[b]] || pri(a, c[a]) - pri(b, c[b])), r = new Int16Array(w); o.forEach((j, q) => r[j] = q); rank = r;
+  }
+  const path = j => { const p = [j]; for (let i = MID; i < H - 1; i++) p.push(j = child[i][j]); return p; }, meet = (a, b) => { const p = path(a), q = path(b), i = p.findIndex((x, n) => x === q[n]); return i < 0 ? H : MID + i; };
+  return { child, rank, path, meet, merge: Array.from({ length: w - 1 }, (_, j) => meet(j, j + 1)), left: Array.from({ length: w - 1 }, (_, j) => rank[j] < rank[j + 1]) };
+}
 // All seams of one image. Step k holds the image before seam k is removed, its costs, the seam,
 // and which costs differ from the old costs after the hole was closed: chg for the full top-down DP, chgG for the lower half of G.
 function carveAll(pix, seams) {
@@ -67,4 +80,4 @@ function carveAll(pix, seams) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { H, W0, MID, dp, dpUp, join, trace, remove, carveAll };
+if (typeof module !== 'undefined') module.exports = { H, W0, MID, dp, dpUp, join, trace, remove, rivers, carveAll };

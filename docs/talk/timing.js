@@ -2,1014 +2,1322 @@ window.TIMING = [
 {
 "id": "title",
 "title": "Seam Carving Engine",
-"dur": 12.859,
+"dur": 23.18,
 "cues": {
 "names": 0.0,
-"live": 5.261
+"base": 9.769
 },
 "caps": [
 [
 0.0,
-5.08,
-"Hello everyone, we are team 055, and this is our seam carving engine."
+1.69,
+"Hi everyone, we're team 055."
 ],
 [
-5.26,
-6.88,
-"What you see is not a video."
+1.82,
+4.83,
+"You all spent weeks on the same seam carver, so we'll skip the rules and go"
 ],
 [
-7.06,
-11.43,
-"The animation runs live in the browser, and the seam carving in it is real."
+4.83,
+5.91,
+"straight to how ours works."
+],
+[
+6.04,
+7.22,
+"Oh, and this isn't a video."
+],
+[
+7.35,
+9.29,
+"The browser is carving those seams live, right now."
+],
+[
+9.77,
+11.05,
+"Let me show you the ending first."
+],
+[
+11.18,
+14.04,
+"After five weeks we had version 6, and we thought it was pretty solid."
+],
+[
+14.17,
+17.21,
+"Then, right before the deadline, we threw out the architecture and started over."
+],
+[
+17.34,
+20.21,
+"Twenty nine hours later, our score was almost twenty percent better."
+],
+[
+20.34,
+22.0,
+"This talk is about those twenty nine hours."
 ]
 ],
-"key": "b8ef915d4ed4"
+"key": "fc7883079ed5"
 },
 {
-"id": "model",
-"title": "Teamwork distribution",
-"dur": 32.842,
-"cues": {
-"mir": 0.0,
-"claude": 3.477,
-"five": 7.552,
-"twelve": 18.028,
-"day": 28.372
-},
-"caps": [
-[
-0.0,
-1.91,
-"First, the teamwork distribution."
-],
-[
-2.09,
-3.3,
-"It is very simple."
-],
-[
-3.48,
-6.92,
-"Everything is a miracle of Claude Opus 5.6."
-],
-[
-7.55,
-8.44,
-"Here is why."
-],
-[
-8.62,
-14.42,
-"With Opus 5.5 and GPT 6, we optimized our old design for five weeks,"
-],
-[
-14.42,
-17.85,
-"and reached an area-time product of 3.86."
-],
-[
-18.03,
-20.13,
-"Then we switched to Opus 5.6."
-],
-[
-20.31,
-24.74,
-"Only 12 hours after the old design, we submitted a new one,"
-],
-[
-24.74,
-28.19,
-"and its first version was already better: 3.63."
-],
-[
-28.37,
-31.41,
-"After 29 hours, we had 3.11."
-]
-],
-"key": "619a2c684dc3"
-},
-{
-"id": "bench",
-"title": "Why we upgraded the model",
-"dur": 68.484,
-"cues": {
-"rel": 0.0,
-"gdp": 6.948,
-"old": 20.968,
-"new": 28.799,
-"before": 31.809,
-"hint": 42.355,
-"after": 46.911,
-"gpt": 56.017
-},
-"caps": [
-[
-0.0,
-5.12,
-"Opus 5.6 came out on December 21, two days before the deadline."
-],
-[
-5.3,
-6.77,
-"Why did we switch at once?"
-],
-[
-6.95,
-11.26,
-"Look at GDPx, a public benchmark from SemiAnalysis."
-],
-[
-11.44,
-15.89,
-"Its chip design part tests verification, RTL design for power,"
-],
-[
-15.89,
-18.8,
-"performance and area, and physical design."
-],
-[
-18.98,
-20.79,
-"This is exactly our project."
-],
-[
-20.97,
-23.35,
-"Opus 5.5 scores 5 percent."
-],
-[
-23.53,
-28.62,
-"GPT 6.3 Astra, the best model we had before, scores 29."
-],
-[
-28.8,
-31.18,
-"Opus 5.6 scores 61."
-],
-[
-31.81,
-34.35,
-"We saw this difference in our own project, too."
-],
-[
-34.53,
-39.6,
-"Weeks earlier, an Opus 5.5 agent tried to run the DP from the bottom."
-],
-[
-39.78,
-42.18,
-"The ties came out different, so it gave up."
-],
-[
-42.36,
-46.73,
-"Later, we heard that another team was aiming at 55 thousand cycles."
-],
-[
-46.91,
-48.74,
-"We asked Opus 5.6."
-],
-[
-48.92,
-55.84,
-"After 11 minutes, it had a new architecture, and a model that was exact on 394 images."
-],
-[
-56.02,
-63.06,
-"GPT 6.3 found the same idea, but it expected a worse area-time product than our old design."
-],
-[
-63.24,
-67.05,
-"Opus 5.6 then turned the idea into a better chip."
-]
-],
-"key": "e5ef25221d11"
-},
-{
-"id": "problem",
-"title": "Problem: remove 32 seams, one after another",
-"dur": 40.664,
-"cues": {
-"img": 0.0,
-"dp": 10.542,
-"par": 15.076,
-"trace": 17.957,
-"cut": 20.25,
-"again": 25.378,
-"hard": 28.754,
-"goal": 34.957
-},
-"caps": [
-[
-0.0,
-1.05,
-"Now, the problem."
-],
-[
-1.23,
-6.98,
-"The input is a grey image, with 188 columns and 128 rows."
-],
-[
-7.16,
-9.91,
-"We must remove up to 32 vertical seams."
-],
-[
-10.54,
-14.9,
-"For each seam, dynamic programming runs from the top row to the bottom row."
-],
-[
-15.08,
-17.78,
-"Every pixel takes the cheapest of three parents."
-],
-[
-17.96,
-20.07,
-"Then we trace the best path back to the top."
-],
-[
-20.25,
-21.61,
-"This path is the seam."
-],
-[
-21.79,
-25.2,
-"We remove it, and the image becomes one column narrower."
-],
-[
-25.38,
-28.12,
-"Then we do it again, up to 32 times."
-],
-[
-28.75,
-31.52,
-"Each seam needs the image left by the one before."
-],
-[
-31.7,
-34.78,
-"And the output must be bit exact, even for ties."
-],
-[
-34.96,
-39.23,
-"The goal is the lowest product of die area, clock period, and cycles."
-]
-],
-"key": "fa96f2967d37"
-},
-{
-"id": "repeat",
-"title": "The old design did almost the same work 32 times",
-"dur": 28.866,
+"id": "waste",
+"title": "Only one cost in nine changes",
+"dur": 27.941,
 "cues": {
 "v6": 0.0,
-"diff": 6.132,
-"bars": 13.024,
-"ask": 20.128
+"diff": 8.346,
+"bars": 16.567,
+"goal": 21.439
 },
 "caps": [
 [
 0.0,
-5.5,
-"Our old design, version 6, ran the DP on almost all pixels, for every seam."
+2.76,
+"Version 6 worked the way most designs in this class probably do."
 ],
 [
-6.13,
-7.88,
-"But look at what really changes."
+2.89,
+6.17,
+"You take out one seam, and then you run the DP over almost the whole image again."
 ],
 [
-8.06,
-9.92,
-"On the left, we remove the seams."
+6.3,
+7.87,
+"Thirty two seams, thirty two sweeps."
 ],
 [
-10.1,
+8.35,
+9.86,
+"At some point we asked a simple question."
+],
+[
+9.99,
+11.87,
+"What actually changes after one seam is gone?"
+],
+[
+12.0,
 12.84,
-"On the right, the bright cells are the costs that changed."
+"Watch the bright part."
 ],
 [
-13.02,
-15.92,
-"On average, it is only about one cost in nine."
+12.97,
+14.08,
+"Those costs got a new number."
 ],
 [
-16.1,
-19.5,
-"All the others are computed again, and give the same value."
+14.21,
+16.44,
+"Everything in the dark is exactly the same as before."
 ],
 [
-20.13,
-22.85,
-"So the big question is: can we prove, cheaply,"
+16.57,
+17.81,
+"On average, that's one in nine."
 ],
 [
-22.85,
-24.74,
-"which old costs are still valid?"
+17.94,
+20.96,
+"The other eight times, our hardware worked hard to get the number it already had."
 ],
 [
-24.92,
-27.44,
-"The new architecture does this with three ideas."
+21.44,
+22.7,
+"So we turned the question around."
+],
+[
+22.83,
+25.39,
+"Can we prove that an old cost is still right, without computing it?"
+],
+[
+25.52,
+26.76,
+"We needed three ideas for that."
 ]
 ],
-"key": "f61c7965c9ee"
+"key": "8ca89891aa94"
 },
 {
 "id": "meet",
-"title": "Big change 1: two DPs that meet in the middle",
-"dur": 61.501,
+"title": "Idea 1: two DPs meet in the middle",
+"dur": 37.675,
 "cues": {
-"two": 0.0,
-"sum": 7.075,
-"cone": 12.603,
-"pipe": 28.324,
-"tie": 40.425,
-"key": 49.501
+"cone": 0.0,
+"two": 8.253,
+"sum": 16.557,
+"pipe": 22.306
 },
 "caps": [
 [
 0.0,
-1.8,
-"First, we run two DPs."
+1.51,
+"First, why is it hard to skip anything?"
 ],
 [
-1.98,
-4.98,
-"F starts from the top, and G starts from the bottom."
+1.64,
+2.58,
+"Because a change spreads."
 ],
 [
-5.16,
-6.9,
-"They meet at row 64."
+2.71,
+4.64,
+"It can move one column to the side in every row."
 ],
 [
-7.08,
-11.97,
-"There, we add F and G for every column, and the smallest sum gives the best seam."
+4.77,
+7.77,
+"Give it all 128 rows, and it can reach almost everything."
 ],
 [
-12.6,
-13.88,
-"Why is this useful?"
+8.25,
+9.37,
+"So we cut the height in half."
 ],
 [
-14.06,
-18.28,
-"After a seam is removed, a change can move only one column per row."
+9.5,
+11.58,
+"One DP, we call it F, runs down from the top."
 ],
 [
-18.46,
-22.09,
-"Over 128 rows, it can reach the whole width."
+11.71,
+13.4,
+"A second one, G, comes up from the bottom."
 ],
 [
-22.27,
-25.51,
-"With half the height, it can spread only half as far,"
-],
-[
-25.51,
-27.69,
-"so much less must be computed again."
-],
-[
-28.32,
-29.52,
-"It is also cheap."
-],
-[
-29.7,
-31.76,
-"Both halves use the same arithmetic."
-],
-[
-31.94,
-34.55,
-"A row must wait six cycles for the row before it."
-],
-[
-34.73,
-39.79,
-"The other half fills this gap, so both halves share one datapath with 24 lanes."
-],
-[
-40.42,
-42.04,
-"The difficult part is ties."
-],
-[
-42.22,
-47.06,
-"The golden result decides them from the top, but G runs in the reverse direction."
-],
-[
-47.24,
-49.32,
-"This is where the earlier attempt stopped."
-],
-[
-49.5,
-53.3,
-"So for each pair of neighbouring columns, we store a 7-bit key."
-],
-[
-53.48,
-57.44,
-"It says in which row their best paths merge, and which side wins there."
-],
-[
-57.62,
-60.07,
-"With this key, the result is bit exact."
-]
-],
-"key": "971fabbfc5fa"
-},
-{
-"id": "window",
-"title": "Big change 2: recompute a window, then check its border",
-"dur": 57.35,
-"cues": {
-"slab": 0.0,
-"win": 5.505,
-"why": 8.793,
-"cmp": 14.682,
-"fail": 24.119,
-"pred": 28.519,
-"wrong": 39.355,
-"tune": 48.734
-},
-"caps": [
-[
-0.0,
-1.14,
-"Second, the window."
-],
-[
-1.32,
-5.32,
-"We divide each row into eight slabs of up to 24 pixels,"
-],
-[
-5.5,
-8.16,
-"and recompute only the slabs near the last seam."
-],
-[
-8.79,
-11.1,
-"How do we know that the outside is still correct?"
-],
-[
-11.28,
-14.5,
-"It depends on the inside only through the border column."
-],
-[
-14.68,
-20.64,
-"So we store the old border values in SRAM, and compare them with the new ones, row by row."
-],
-[
-20.82,
-23.94,
-"If they are equal, everything outside is still valid."
-],
-[
-24.12,
-26.73,
-"If one is different, we repeat only that half,"
-],
-[
-26.73,
-27.89,
-"with a wider window."
-],
-[
-28.52,
-31.44,
-"A repeat is expensive, so we also predict it."
-],
-[
-31.62,
-35.72,
-"When the best paths between the seam and a border have already merged,"
-],
-[
-35.72,
-39.17,
-"the check will probably fail, so we widen the window first."
-],
-[
-39.35,
-42.98,
-"A wrong guess costs cycles, but it never changes the result,"
-],
-[
-42.98,
-44.89,
-"because the check still decides."
-],
-[
-45.07,
-48.1,
-"In the two scored images, only four checks fail."
-],
-[
-48.73,
-53.76,
-"We chose the margins on 75 photographs, and checked them on 74 others,"
-],
-[
-53.76,
-55.92,
-"not on the two scored images."
-]
-],
-"key": "36bb973934a2"
-},
-{
-"id": "hole",
-"title": "Big change 3: close the hole near the seam",
-"dur": 31.876,
-"cues": {
-"usual": 0.0,
-"ours": 8.624,
-"read": 16.429,
-"first": 21.774
-},
-"caps": [
-[
-0.0,
-1.84,
-"Third, the hole that the seam leaves."
-],
-[
-2.02,
-5.45,
-"The usual way moves every pixel to the right of the seam,"
-],
-[
-5.45,
-7.99,
-"and writes back a large part of the image."
-],
-[
-8.62,
-12.96,
-"Instead, we choose one slab near the seam, and make it one pixel shorter."
-],
-[
-13.14,
-16.25,
-"Only the pixels between the seam and that slab move."
-],
-[
+13.53,
 16.43,
-19.47,
-"This happens during the read that feeds the DP,"
+"They stop in the middle, and a change has only half the distance to spread."
 ],
 [
-19.47,
-21.14,
-"so we need no extra pass."
+16.56,
+17.96,
+"These are the real costs, by the way."
 ],
 [
-21.77,
-23.66,
-"The first seam is a special case."
+18.09,
+20.29,
+"Where the blue and the orange side meet, we add them up,"
 ],
 [
-23.84,
-28.01,
-"We have no old costs yet, so we run one DP from top to bottom,"
+20.29,
+21.83,
+"and the lowest point gives us the seam."
 ],
 [
-28.01,
-30.45,
-"while the image is still being loaded."
+22.31,
+24.64,
+"And the best part is, the second DP is almost free."
+],
+[
+24.77,
+27.0,
+"Once a row starts, the next row has to wait six cycles."
+],
+[
+27.13,
+29.54,
+"Version 6 was busy reading the whole row in that time."
+],
+[
+29.67,
+32.38,
+"But now our rows are short, so there's a gap, and we do nothing in it."
+],
+[
+32.51,
+33.59,
+"You can see where this is going."
+],
+[
+33.72,
+34.79,
+"The other half fits right in."
+],
+[
+34.92,
+36.49,
+"Same 24 lanes, twice the work."
 ]
 ],
-"key": "706a1d9ce8cf"
+"key": "56edcb4d9961"
 },
 {
-"id": "hw",
-"title": "The three changes together: one third fewer cycles",
-"dur": 52.17,
+"id": "tie",
+"title": "The hard part: seven bits solve every tie",
+"dur": 37.679,
 "cues": {
-"mem": 0.0,
-"ptr": 5.355,
-"bor": 9.407,
-"flow": 12.946,
-"abl": 21.614,
-"abl2": 30.817,
-"trade": 35.383,
-"cost": 40.429,
-"net": 46.849
+"tie": 0.0,
+"geom": 12.328,
+"key": 20.747,
+"cmp": 26.345
 },
 "caps": [
 [
 0.0,
-1.4,
-"This is the hardware."
+1.74,
+"Okay, but there's a problem, and it's ties."
 ],
 [
-1.58,
-5.17,
-"24 image SRAMs give one full slab in each read."
+1.87,
+4.12,
+"You know the golden answer breaks a tie from the top down."
 ],
 [
-5.35,
-9.23,
-"Five pointer SRAMs give five rows per read for the backtrace,"
+4.25,
+5.42,
+"But G comes from the bottom."
 ],
 [
-9.41,
-12.77,
-"and three border SRAMs keep the values for the window check."
+5.55,
+7.77,
+"It hasn't seen the top yet, so how can it know who wins?"
 ],
 [
-12.95,
-18.17,
-"The pixels pass the hole-closing logic, the DP with 24 lanes, and the join."
+7.9,
+9.19,
+"And you can't just hope for the best."
 ],
 [
-18.35,
-20.98,
-"The backtrace then decides the next window."
+9.32,
+11.85,
+"In the public images, almost every seam has a tie somewhere."
 ],
 [
-21.61,
-23.31,
-"How much does each idea give?"
+12.33,
+13.31,
+"What saved us is this."
 ],
 [
-23.49,
-27.55,
-"In our early model, the old design needs 90 thousand cycles."
+13.44,
+15.07,
+"These are the real best paths of one image."
 ],
 [
-27.73,
-30.64,
-"With the window alone, it is 74 thousand."
+15.2,
+16.74,
+"Think of small rivers running down a hill."
 ],
 [
-30.82,
-34.75,
-"With two DPs that meet in the middle, it is 59 thousand."
-],
-[
-35.38,
-40.25,
-"The first real chip, version 7, needed 32 percent fewer cycles."
-],
-[
-40.43,
-46.67,
-"But the die grew by 28 percent, and the clock period went up to 1.74 nanoseconds."
-],
-[
-46.85,
-50.74,
-"So at first, the area-time product was only 6 percent better."
-]
-],
-"key": "b4a1b38d6f88"
-},
-{
-"id": "result",
-"title": "Then nine smaller steps: another 14%",
-"dur": 35.358,
-"cues": {
-"chart": 0.0,
-"steps": 4.211,
-"clk": 7.844,
-"first": 13.84,
-"better": 16.494,
-"final": 19.23,
-"photo": 28.213
-},
-"caps": [
-[
-0.0,
-1.79,
-"Here is the area-time product."
-],
-[
-1.97,
-4.03,
-"The new architecture is the first step."
-],
-[
-4.21,
-7.66,
-"Then the AI made nine more versions in 17 hours."
-],
-[
-7.84,
-13.66,
-"For example, a pair of inverting cells before each SRAM clock pin gave a shorter period."
-],
-[
-13.84,
-16.31,
-"Words that did not change are not written back."
-],
-[
-16.49,
-18.6,
-"And better windows save more cycles."
-],
-[
-19.23,
-22.33,
-"Together, the small steps gave another 14 percent."
-],
-[
-22.51,
-28.03,
-"The final version has 3.11, which is 19 percent lower than version 6."
-],
-[
-28.21,
-33.93,
-"And on 149 photographs, the mean cycle count is 37 percent lower."
-]
-],
-"key": "e8012d1ffa51"
-},
-{
-"id": "grind",
-"title": "How AI ground out the small steps",
-"dur": 25.348,
-"cues": {
-"curve": 0.0,
-"stop": 13.842,
-"push": 15.559,
-"zero": 17.135,
-"floor": 18.468
-},
-"caps": [
-[
-0.0,
-5.35,
-"This is the last small step, from 1.56 to 1.54 nanoseconds."
-],
-[
-5.53,
-9.96,
-"Each point is a routed layout, and shows how many endpoints still miss the timing."
-],
-[
-10.14,
-13.66,
-"After each one, the AI changed a few cells, and routed again."
-],
-[
-13.84,
-15.38,
-"At 42, it gave up."
-],
-[
-15.56,
-18.29,
-"We told it to keep going, and it reached zero."
-],
-[
-18.47,
-19.77,
-"Now we are at the floor."
-],
-[
-19.95,
-23.92,
-"The SRAM itself needs 1.536 nanoseconds."
-]
-],
-"key": "39a791c6358b"
-},
-{
-"id": "verify",
-"title": "Passing images is not a proof",
-"dur": 46.028,
-"cues": {
-"nums": 0.0,
-"lesson": 10.444,
-"eq": 17.851,
-"limits": 29.032,
-"lvs": 35.104,
-"slow": 40.006
-},
-"caps": [
-[
-0.0,
-5.7,
-"For verification, we compared the RTL with a separate reference program,"
-],
-[
-5.7,
-9.81,
-"on more than 1,400 images and 20,000 generated ones."
-],
-[
-10.44,
-12.62,
-"But passing images is not a proof."
-],
-[
-12.8,
-15.97,
-"We once cut the costs to 11 bits, to save area."
-],
-[
-16.15,
-17.67,
-"Every image test passed."
+16.87,
+17.72,
+"They never cross."
 ],
 [
 17.85,
-19.71,
-"Then a small model found an error."
+20.27,
+"And once two of them join, they stay together all the way down."
 ],
 [
-19.89,
-26.32,
-"From 2,047 on, all costs look the same, so the border check can miss a real change."
+20.75,
+23.02,
+"So for two neighbours, we only need to remember two things."
 ],
 [
-26.5,
-28.4,
-"We never submitted this version."
+23.15,
+25.26,
+"In which row do they join, and which side wins there."
 ],
 [
-29.03,
-30.87,
-"Our design also has limits."
+25.39,
+26.21,
+"That's seven bits."
 ],
 [
-31.05,
-34.92,
-"There is no setup margin left at 1.54 nanoseconds."
+26.34,
+27.22,
+"And now the nice part."
 ],
 [
-35.1,
-39.83,
-"The raw LVS result fails, but only on the SRAM black-box ports."
+27.35,
+28.96,
+"Take any two columns, even far apart."
 ],
 [
-40.01,
-44.6,
-"And on difficult images, the final version can be slower than version 13."
+29.09,
+31.97,
+"Look at all the neighbours between them, and find the pair that joins last."
+],
+[
+32.1,
+35.15,
+"That's exactly where our two rivers meet, and its winner is the golden winner."
+],
+[
+35.28,
+36.5,
+"We never store a single path."
 ]
 ],
-"key": "c458ba016985"
+"key": "5f57ac51e647"
 },
 {
-"id": "ai",
-"title": "AI usage: AI did all the design work",
-"dur": 50.285,
+"id": "window",
+"title": "Idea 2: compute a window, check the border",
+"dur": 52.695,
 "cues": {
-"all": 0.0,
-"hours": 7.653,
-"models": 18.817,
-"org": 23.192,
-"human": 29.837,
-"try": 33.99,
-"again": 43.007
+"slab": 0.0,
+"win": 5.155,
+"full": 7.417,
+"why": 13.56,
+"check": 17.961,
+"fail": 29.919,
+"pred": 34.04,
+"wrong": 44.404
 },
 "caps": [
 [
 0.0,
-3.46,
-"AI did all the design work: the algorithm, the RTL,"
+1.51,
+"The second idea is about the width."
 ],
 [
-3.46,
-7.02,
-"the layout, the verification, the report, and this talk."
+1.64,
+4.06,
+"We cut each row into slabs of up to 24 pixels,"
 ],
 [
-7.65,
-13.6,
-"That is about 810 hours of agent working time, in 535 sessions."
+4.06,
+6.94,
+"one for each lane, and we only compute the slabs around the last seam."
 ],
 [
-13.78,
-18.64,
-"About 60 percent was Claude, and 40 percent was Codex with GPT 6."
+7.42,
+8.72,
+"But is the rest really still correct?"
 ],
 [
-18.82,
-22.56,
-"The new architecture was mostly made with Opus 5.6."
+8.85,
+10.47,
+"We could keep all the old costs and compare."
 ],
 [
-23.19,
-24.98,
-"One main agent split the work."
+10.6,
+12.35,
+"That would take more than 40 extra SRAMs."
 ],
 [
-25.16,
-29.21,
-"Other agents ran experiments, and separate agents checked the results."
+12.48,
+13.08,
+"No way."
 ],
 [
-29.84,
-31.39,
-"So what did the humans do?"
+13.56,
+16.04,
+"So think of the window as a room with one door on each side."
 ],
 [
-31.57,
-33.81,
-"We set the targets, and we said: try it."
+16.17,
+17.83,
+"Nothing gets out unless it goes through a door."
 ],
 [
-33.99,
-38.71,
-"Opus 5.6 first advised us not to build the new architecture,"
+17.96,
+19.57,
+"That means we only have to watch the doors."
 ],
 [
-38.71,
-41.26,
-"because only 26 hours were left."
+19.7,
+22.38,
+"We keep the old border in SRAM, the cost, the direction,"
 ],
 [
-41.44,
-42.83,
+22.38,
+24.76,
+"and for G also the tie key, and we compare it row by row."
+],
+[
+24.89,
+27.33,
+"If nothing changed at the border, nothing changed outside."
+],
+[
+27.46,
+29.44,
+"That's true for any image, so it's a real proof."
+],
+[
+29.92,
+31.05,
+"And if one row is different?"
+],
+[
+31.18,
+33.91,
+"Then something got out, and we run that half again with a bigger window."
+],
+[
+34.04,
+35.84,
+"That's expensive, so we try to see it coming."
+],
+[
+35.97,
+36.84,
+"Remember the rivers?"
+],
+[
+36.97,
+39.6,
+"If all the paths from the seam to the border have already joined,"
+],
+[
+39.6,
+40.39,
+"that's like a fuse."
+],
+[
+40.52,
+42.15,
+"The change will probably run right along it."
+],
+[
+42.28,
+44.27,
+"So we open the window wider before we even start."
+],
+[
+44.4,
+45.45,
+"Sometimes we guess wrong."
+],
+[
+45.58,
+46.25,
+"That's fine."
+],
+[
+46.38,
+48.89,
+"It costs a bit of time, but the check still protects the answer."
+],
+[
+49.02,
+51.51,
+"In both scored images together, it only failed four times."
+]
+],
+"key": "3f7fa71816a4"
+},
+{
+"id": "hole",
+"title": "Idea 3: close the hole near the seam",
+"dur": 31.636,
+"cues": {
+"usual": 0.0,
+"ours": 8.321,
+"read": 13.745,
+"mirror": 19.888
+},
+"caps": [
+[
+0.0,
+1.32,
+"The third idea is about the hole."
+],
+[
+1.45,
+2.36,
+"You know how it goes."
+],
+[
+2.49,
+5.15,
+"You delete one pixel, and everything on the right has to move over."
+],
+[
+5.28,
+6.29,
+"Look at all that orange."
+],
+[
+6.42,
+7.84,
+"Somebody has to write all of that back."
+],
+[
+8.32,
+9.05,
+"We don't do that."
+],
+[
+9.18,
+11.97,
+"We pick one slab close to the seam and let it get one pixel shorter."
+],
+[
+12.1,
+13.62,
+"Now only this little strip has to move."
+],
+[
+13.75,
+15.77,
+"And it moves while the DP is reading it anyway,"
+],
+[
+15.77,
+17.11,
+"so we don't need an extra pass."
+],
+[
+17.24,
+19.41,
+"If a pixel didn't change, we don't write it back at all."
+],
+[
+19.89,
+21.17,
+"This gave us a new problem, though."
+],
+[
+21.3,
+24.48,
+"The top and the bottom half often want to write into the same SRAM at the"
+],
+[
+24.48,
+25.87,
+"same time, and only one of them can."
+],
+[
+26.0,
+28.04,
+"So we store the bottom half flipped, like in a mirror."
+],
+[
+28.17,
+30.46,
+"Now they usually want different SRAMs, and both can write."
+]
+],
+"key": "0db748c28451"
+},
+{
+"id": "mem",
+"title": "32 small SRAMs, and almost no space left",
+"dur": 18.468,
+"cues": {
+"img": 0.0,
+"ptr": 7.869,
+"bor": 13.191
+},
+"caps": [
+[
+0.0,
+1.96,
+"All of this fits into 32 small SRAMs."
+],
+[
+2.09,
+4.66,
+"Most of them hold the image, and every single word is used."
+],
+[
+4.79,
+7.39,
+"One read gives us a whole slab, one pixel for every lane."
+],
+[
+7.87,
+9.13,
+"Five of them hold the directions."
+],
+[
+9.26,
+12.27,
+"We shift the order a little from row to row, so the backtrace can jump five"
+],
+[
+12.27,
+13.06,
+"rows with one read."
+],
+[
+13.19,
+14.56,
+"And the last three hold the borders."
+],
+[
+14.69,
+15.55,
+"Those are full, too."
+],
+[
+15.68,
+17.29,
+"I mean really full, down to the last bit."
+]
+],
+"key": "4da7a61e2e5c"
+},
+{
+"id": "gain",
+"title": "The redesign gave 6%, nine small steps gave 14%",
+"dur": 35.916,
+"cues": {
+"abl": 0.0,
+"chip": 5.069,
+"small": 15.333,
+"final": 28.309
+},
+"caps": [
+[
+0.0,
+0.81,
+"So was it worth it?"
+],
+[
+0.94,
+3.54,
+"In our model, each idea took a big piece out of the cycles."
+],
+[
+3.67,
+4.59,
+"We were pretty happy."
+],
+[
+5.07,
+6.08,
+"Then we built the real chip."
+],
+[
+6.21,
+7.87,
+"And honestly, it was kind of a letdown."
+],
+[
+8.0,
+10.51,
+"A third of the cycles were gone, so the box gets a lot lower."
+],
+[
+10.64,
+12.8,
+"But the chip also got bigger, and the clock got slower."
+],
+[
+12.93,
+14.85,
+"After all that work, we were six percent better."
+],
+[
+15.33,
+17.73,
+"The rest came from nine small steps in the next 17 hours."
+],
+[
+17.86,
+19.07,
+"The biggest one is almost funny."
+],
+[
+19.2,
+21.7,
+"We put two inverters in front of every SRAM clock pin,"
+],
+[
+21.7,
+23.34,
+"and that alone gave us almost five percent."
+],
+[
+23.47,
+26.2,
+"Then we started the first DP while the image was still coming in,"
+],
+[
+26.2,
+28.18,
+"and we stopped writing pixels that didn't change."
+],
+[
+28.31,
+29.35,
+"None of them looks exciting."
+],
+[
+29.48,
+32.25,
+"But together they gave us more than twice as much as the big redesign."
+],
+[
+32.38,
+34.74,
+"Of course, without the redesign, there was nothing to polish."
+]
+],
+"key": "caa069307589"
+},
+{
+"id": "choose",
+"title": "We didn't tune for the public images",
+"dur": 37.108,
+"cues": {
+"fair": 0.0,
+"ex": 10.246,
+"photo": 17.437,
+"dead": 22.494,
+"left": 30.222
+},
+"caps": [
+[
+0.0,
+2.03,
+"With so little time, how do you decide what to keep?"
+],
+[
+2.16,
+2.97,
+"We had one rule."
+],
+[
+3.1,
+4.58,
+"Don't tune for the two public images."
+],
+[
+4.71,
+5.84,
+"You know how tempting that is."
+],
+[
+5.97,
+8.26,
+"So we picked our window settings on 75 photos,"
+],
+[
+8.26,
+9.77,
+"and checked them on 74 others."
+],
+[
+10.25,
+11.32,
+"Here's where that rule hurt."
+],
+[
+11.45,
+14.42,
+"One setting was faster on the public images, and those count for the score."
+],
+[
+14.55,
+16.24,
+"But it was slower on both groups of photos."
+],
+[
+16.37,
+17.31,
+"So we threw it away."
+],
+[
+17.44,
+18.27,
+"And it paid off."
+],
+[
+18.4,
+20.05,
+"The gain isn't only there for two pictures."
+],
+[
+20.18,
+22.01,
+"On all the photos together, it's just as big."
+],
+[
+22.49,
+23.81,
+"A lot of other ideas died, too."
+],
+[
+23.94,
+25.45,
+"Two seams at once made the chip too big."
+],
+[
+25.58,
+27.12,
+"Shorter gaps between rows broke the clock."
+],
+[
+27.25,
+29.74,
+"And with fewer SRAMs, we never got the layout to close."
+],
+[
+30.22,
+31.72,
+"Could a smarter window still save a lot?"
+],
+[
+31.85,
+32.52,
+"We checked."
+],
+[
+32.65,
+34.99,
+"Even if we always guessed right, we'd save less than two percent."
+],
+[
+35.12,
+35.93,
+"So we stopped there."
+]
+],
+"key": "151bbbe6da78"
+},
+{
+"id": "verify",
+"title": "Every image passed, and it was still wrong",
+"dur": 36.335,
+"cues": {
+"nums": 0.0,
+"elev": 10.419,
+"eq": 17.361,
+"never": 31.03
+},
+"caps": [
+[
+0.0,
+2.51,
+"When you skip most of the work, there's one question you keep asking."
+],
+[
+2.64,
+3.73,
+"Is it really still correct?"
+],
+[
+3.86,
+6.34,
+"So we compared the chip with a separate reference program,"
+],
+[
+6.34,
+8.97,
+"on real images, and on thousands of nasty ones full of ties."
+],
+[
+9.1,
+9.94,
+"Everything passed."
+],
+[
+10.42,
+11.95,
+"But we also learned that this isn't enough."
+],
+[
+12.08,
+14.98,
+"At one point, we cut the costs down to 11 bits to save some area."
+],
+[
+15.11,
+16.02,
+"Every image passed."
+],
+[
+16.15,
+16.88,
+"It looked great."
+],
+[
+17.36,
+20.15,
+"Then a tiny model tried every possible case, and it found a bug."
+],
+[
+20.28,
+22.6,
+"Think of a bathroom scale that stops at a hundred kilos."
+],
+[
+22.73,
+24.65,
+"Two heavy people step on it, one after the other,"
+],
+[
+24.65,
+25.79,
+"and it shows the same number."
+],
+[
+25.92,
+27.35,
+"That's what happened to our border check."
+],
+[
+27.48,
+29.61,
+"It saw two equal numbers and said, nothing changed."
+],
+[
+29.74,
+30.55,
+"But something did."
+],
+[
+31.03,
+32.45,
+"Luckily, that version never went out."
+],
+[
+32.58,
+35.15,
+"Now, when a cost hits the limit, we always treat it as changed."
+]
+],
+"key": "192e39170b6d"
+},
+{
+"id": "grind",
+"title": "The last 0.02 nanoseconds",
+"dur": 23.412,
+"cues": {
+"curve": 0.0,
+"stop": 11.557,
+"push": 14.676,
+"zero": 16.348,
+"floor": 18.836
+},
+"caps": [
+[
+0.0,
+1.11,
+"The last fight was the clock."
+],
+[
+1.24,
+4.43,
+"We wanted to go from 1.56 to 1.54 nanoseconds."
+],
+[
+4.56,
+6.55,
+"Each red dot stands for a path that's still too slow."
+],
+[
+6.68,
+8.84,
+"The AI changed a few cells, ran the routing again,"
+],
+[
+8.84,
+10.08,
+"and looked at what was left."
+],
+[
+10.21,
+11.08,
+"Again and again."
+],
+[
+11.56,
+14.2,
+"Then it got stuck at 42, and it told us, that's it for today."
+],
+[
+14.68,
+16.22,
+"We came back later and said, keep going."
+],
+[
+16.35,
+18.71,
+"And less than an hour and a half after that, they were all gone."
+],
+[
+18.84,
+20.78,
+"Now we're almost at the limit of the SRAM itself."
+],
+[
+20.91,
+22.23,
+"There's really nothing left to take."
+]
+],
+"key": "0bd34b9516bf"
+},
+{
+"id": "models",
+"title": "Teamwork: which AI did what?",
+"dur": 59.23,
+"cues": {
+"team": 0.0,
+"o55": 7.601,
+"opus": 14.587,
+"astra": 26.352,
+"lead": 39.546,
+"gdp": 52.42
+},
+"caps": [
+[
+0.0,
+0.88,
+"So, who did all this?"
+],
+[
+1.01,
+2.08,
+"That's our teamwork slide."
+],
+[
+2.21,
+3.55,
+"AI did all of the design work."
+],
+[
+3.68,
+5.69,
+"And yes, we mean that sentence, at least for the new chip."
+],
+[
+5.82,
+7.12,
+"But the models were very different."
+],
+[
+7.6,
+11.12,
+"Back in November, Opus 5.5 already tried to run the DP from the bottom."
+],
+[
+11.25,
+14.11,
+"It ran into the ties, not a single path was right, and it gave up."
+],
+[
+14.59,
+18.81,
+"Then, on December 22, we heard that another team was going for 55 thousand cycles."
+],
+[
+18.94,
+21.0,
+"Opus 5.6 was one day old at that point."
+],
+[
+21.13,
+23.62,
+"We asked it, and 11 minutes later we had this architecture,"
+],
+[
+23.62,
+25.87,
+"with a model that was right on every image we tried."
+],
+[
+26.35,
+29.15,
+"GPT 6.3 Astra worked on the same question by itself,"
+],
+[
+29.15,
+30.65,
+"and it found the same idea."
+],
+[
+30.78,
+33.14,
+"It even noticed some memory conflicts that Opus had missed."
+],
+[
+33.27,
+36.26,
+"But to be fair, we had asked it to stay close to 29 SRAMs."
+],
+[
+36.39,
+39.07,
+"So a lot of data went into registers, and the chip looked too big."
+],
+[
+39.55,
+40.99,
+"Then Opus 5.6 took over."
+],
+[
+41.12,
+44.07,
+"It went for 32 SRAMs, it wrote the main part of the RTL,"
+],
+[
+44.07,
+45.58,
+"and the next morning we had a chip."
+],
+[
+45.71,
+48.0,
+"Astra wrote some of the other parts, and it caught a real bug."
+],
+[
+48.13,
+49.45,
+"So both of them had the idea."
+],
+[
+49.58,
+52.29,
+"Opus 5.6 is the one that turned it into a finished chip."
+],
+[
+52.42,
+53.81,
+"That wasn't a fair test, of course."
+],
+[
+53.94,
+55.73,
+"But there's a public benchmark for chip design,"
+],
+[
+55.73,
+56.84,
+"and it shows the same order."
+],
+[
+56.97,
+58.05,
+"And the gap is not small."
+]
+],
+"key": "062ac8ab4083"
+},
+{
+"id": "ai",
+"title": "We said no twice",
+"dur": 25.661,
+"cues": {
+"hours": 0.0,
+"human": 6.772,
+"try": 12.754,
+"again": 20.288
+},
+"caps": [
+[
+0.0,
+2.23,
+"All in all, that's about 800 hours of AI work."
+],
+[
+2.36,
+5.28,
+"One main agent gave out the tasks, and other agents checked the results."
+],
+[
+5.41,
+6.29,
+"Look at the last day."
+],
+[
+6.77,
+7.73,
+"So what was left for us?"
+],
+[
+7.86,
+8.77,
+"Mostly two things."
+],
+[
+8.9,
+9.75,
+"We set the goals."
+],
+[
+9.88,
+12.27,
+"And twice, when the AI wanted to stop, we didn't let it."
+],
+[
+12.75,
+14.07,
+"The first time was right at the start."
+],
+[
+14.2,
+17.93,
+"Opus 5.6 had just found the new architecture, and then it told us not to build it."
+],
+[
+18.06,
+18.97,
+"There wasn't enough time."
+],
+[
+19.1,
+20.16,
 "We said, try it anyway."
 ],
 [
-43.01,
-47.38,
-"And when it gave up at 1.54 nanoseconds, we said, keep going."
+20.29,
+22.24,
+"The second time was at those last 42 paths."
 ],
 [
-47.56,
-48.85,
-"Both times, it worked."
+22.37,
+23.23,
+"We said, keep going."
+],
+[
+23.36,
+24.48,
+"And both times, it worked."
 ]
 ],
-"key": "23b6c1e9e531"
+"key": "2234c7ca0010"
 },
 {
 "id": "end",
 "title": "What we learned",
-"dur": 14.265,
+"dur": 11.67,
 "cues": {
 "a": 0.0,
-"b": 4.02,
-"c": 7.342,
-"d": 10.017
+"b": 3.981,
+"c": 6.006,
+"d": 8.335
 },
 "caps": [
 [
 0.0,
-1.54,
-"So, our lessons are these."
+1.06,
+"So, what do we take home?"
 ],
 [
-1.72,
-3.84,
-"Do not repeat work that did not change."
+1.19,
+3.85,
+"If you can prove that a number didn't change, don't compute it again."
 ],
 [
-4.02,
-7.16,
-"Do not trust a result only because the tests pass."
+3.98,
+5.88,
+"If every test passes, you can still be wrong."
 ],
 [
-7.34,
-9.39,
-"And when the AI gives up, ask again."
+6.01,
+7.86,
+"And if the AI tells you it's done, ask again."
 ],
 [
-10.02,
-10.8,
-"Thank you."
+8.34,
+9.12,
+"Thanks for listening."
 ],
 [
-10.98,
-12.84,
-"We are happy to take your questions."
+9.25,
+10.49,
+"We're happy to take your questions."
 ]
 ],
-"key": "e1a49e678cda"
+"key": "04f373f356b7"
 }
 ];
