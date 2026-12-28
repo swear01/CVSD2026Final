@@ -55,9 +55,11 @@ for block in re.split(r'^# ', open('narration.txt').read(), flags=re.M)[1:]:
         pipe = KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M')
     audio, words, cues, pos = [], [], {}, 0.0
     for par in filter(None, body.strip().split('\n')):
-        for part in re.findall(r'(?:\{\w+\})?[^{]+', par):     # one chunk per cue, so a cue starts exactly at its audio
+        for part in re.findall(r'\{\w+\}[^{]*|[^{]+', par):     # one chunk per cue, so a cue starts exactly at its audio
             m = re.match(r'\{(\w+)\}', part); text = part[m.end():].strip() if m else part.strip()
-            if m: cues[m[1]] = round(pos, 3)
+            if m and m[1].isdigit(): d = int(SR * int(m[1]) / 1000); audio.append(np.zeros(d)); pos += d / SR      # {600}: 600 ms of silence
+            elif m: cues[m[1]] = round(pos, 3)
+            if not text: continue
             for sent in re.split(r'(?<=[.?!])\s+(?=[A-Z0-9])', text):
                 a = np.concatenate([r.audio.numpy() for r in pipe(spoken(sent), voice=VOICE, speed=SPEED)])
                 on = np.flatnonzero(np.abs(a) > 0.004); a = a[max(0, on[0] - 1200): on[-1] + 2400]
