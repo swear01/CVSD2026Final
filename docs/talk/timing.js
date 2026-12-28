@@ -1160,12 +1160,12 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: old ideas, new score",
-"dur": 39.516,
+"dur": 43.803,
 "cues": {
 "back": 0.0,
-"bits": 8.431,
+"bits": 8.43,
 "early": 13.182,
-"score": 21.63,
+"score": 21.624,
 "total": 27.078,
 "open": 31.847
 },
@@ -1182,11 +1182,11 @@ window.TIMING = [
 ],
 [
 4.5,
-6.31,
+6.3,
 "The core clock is a bit slower now, so they fit."
 ],
 [
-6.44,
+6.43,
 8.3,
 "A new row starts every five cycles, not six."
 ],
@@ -1212,21 +1212,21 @@ window.TIMING = [
 ],
 [
 17.73,
-19.65,
+19.64,
 "If we're right, the next pass can start much earlier."
 ],
 [
-19.78,
-21.15,
+19.77,
+21.14,
 "If we're wrong, we just trace again."
 ],
 [
-21.63,
-23.02,
+21.62,
+23.01,
 "So here's the whole story in one line."
 ],
 [
-23.15,
+23.14,
 26.95,
 "Five more versions after the deadline, from 3.11 down to 2.74."
 ],
@@ -1247,16 +1247,31 @@ window.TIMING = [
 ],
 [
 34.92,
-37.29,
-"The long tests are not finished, so we don't call it done yet."
+35.81,
+"But it happened again."
 ],
 [
-37.42,
-38.34,
+35.94,
+37.74,
+"A stress test found a queue that can overflow."
+],
+[
+37.87,
+40.42,
+"This score is from before the fix, and we're still checking the fix,"
+],
+[
+40.42,
+41.58,
+"so we don't call it done yet."
+],
+[
+41.71,
+42.62,
 "But we had to show you."
 ]
 ],
-"key": "7c9fcc28a46e"
+"key": "9a0da7a998fd"
 },
 {
 "id": "models",
