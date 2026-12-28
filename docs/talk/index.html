@@ -19,16 +19,16 @@ body.idle{cursor:none}
 button:focus-visible{outline:4px solid #5fb0ee}
 #start p{margin:0;max-width:1150px;color:#a5b1bd}
 kbd{font:600 17px Fira;border:1px solid #4a5764;border-radius:4px;padding:1px 9px;color:#e8edf2}
-#bar{position:absolute;left:0;right:0;bottom:0;height:52px;display:flex;align-items:center;gap:3px;padding:0 20px;background:linear-gradient(transparent,#000c);opacity:0;transition:opacity .25s}
+#bar{position:absolute;left:0;right:0;bottom:0;height:52px;display:flex;align-items:center;gap:2px;padding:0 20px;background:linear-gradient(transparent,#000c);opacity:0;transition:opacity .25s}
 body:not(.idle) #bar{opacity:1}
-#bar i{display:block;height:8px;background:#46525e;cursor:pointer;position:relative;border-radius:2px;overflow:hidden}
+#bar i{display:block;height:10px;background:#46525e;cursor:pointer;position:relative;border-radius:2px;overflow:hidden}
 #bar i:hover{background:#6b7986}#bar i b{position:absolute;inset:0;background:#e8edf2;transform-origin:0 0;transform:scaleX(0)}
 #clock{font:400 17px Fira;margin:0 12px 0 14px;white-space:nowrap;font-variant-numeric:tabular-nums}
 </style></head><body class="idle">
 <canvas id="cv" width="1920" height="1080"></canvas>
 <div id="bar"><span id="clock"></span><span class="ctl"><button class="slower" title="Slower (-)">−</button><button class="rate" title="Back to 1×">1.00×</button><button class="faster" title="Faster (+)">+</button><button class="voice" title="AI voice on or off (M)">Voice on</button></span></div>
 <div id="start"><div><button id="go">Start</button></div><span class="ctl"><button class="slower" title="Slower (-)">−</button><button class="rate" title="Back to 1×">1.00×</button><button class="faster" title="Faster (+)">+</button><button class="voice" title="AI voice on or off (M)">Voice on</button></span>
-<p><kbd>Space</kbd> pause &nbsp; <kbd>←</kbd> <kbd>→</kbd> scene &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> step &nbsp; <kbd>−</kbd> <kbd>+</kbd> speed &nbsp; <kbd>M</kbd> voice on, off &nbsp; <kbd>P</kbd> prompter &nbsp; <kbd>C</kbd> captions &nbsp; <kbd>F</kbd> full screen</p>
+<p><kbd>Space</kbd> pause &nbsp; <kbd>←</kbd> <kbd>→</kbd> scene &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> segment &nbsp; <kbd>−</kbd> <kbd>+</kbd> speed &nbsp; <kbd>M</kbd> voice on, off &nbsp; <kbd>P</kbd> prompter &nbsp; <kbd>C</kbd> captions &nbsp; <kbd>F</kbd> full screen</p>
 <p>Google Meet: Share screen → a Chrome tab → this tab, with "Also share tab audio" on. The prompter is a second window that the others do not see.</p></div>
 <script src="timing.js"></script><script src="img.js"></script><script src="data.js"></script>
 <script src="sce.js"></script><script src="talk.js"></script><script src="player.js"></script>
