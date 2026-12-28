@@ -62,8 +62,8 @@
 # more | After the deadline: old ideas, new score
 {back}Then we went back to ideas that had failed before. Remember the shorter gaps between rows, that broke our clock? The core clock is a bit slower now, so they fit. A new row starts every five cycles, not six. {bits}The 11 bit costs are back, too. This time with the safe rule, and with about six percent less logic.
 {early}And this one is new. While the DP is still running, we already trace the path that we think will win next. If we're right, the next pass can start much earlier. If we're wrong, we just trace again.
-{score}So here's the whole story in one line. Five more versions after the deadline, from 3.11 down to 2.74. {total}That's almost twelve percent better than what we handed in, and almost thirty percent better than version 6.
-{open}In simulation with the real layout, all six public images are correct. But it happened again. A stress test found a queue that can overflow. This score is from before the fix, and we're still checking the fix, so we don't call it done yet. But we had to show you.
+{score}So here's the whole story in one line. Five more versions after the deadline, from 3.11 down to 2.74. {total}On paper, that's almost twelve percent better than what we handed in, and almost thirty percent better than version 6.
+{open}And all six public images are correct. {bug}But it happened again. We built a special image, and it broke one of our queues. The answer was wrong. So this is not a finished chip. We're fixing it now.
 
 # models | Teamwork: which AI did what?
 {team}So, who did all this? That's our teamwork slide. AI did all of the design work. And yes, we mean that sentence, at least for the new chip. But the models were very different.
