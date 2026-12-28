@@ -362,7 +362,7 @@ const S = {
 
   end(t, c) {
     const z = 8.5, [k, f] = loop(t, 32, .3), w = HIST[1][k].w - ease((f - .55) / .45); carve(1, k, f, 960 - w * z / 2, -4, z); box(0, 0, 1920, 1080, { f: C.bg, r: 0, al: .66 });
-    [['Don’t recompute what you can prove.', c.a], ['Every image passed. It was still wrong.', c.b], ['When the AI stops, ask again.', c.c]].forEach((r, i) => T(r[0], 960, 230 + i * 155, { s: 88, w: 600, a: 'center', al: A(t, r[1], .4), f: 1760 })); const al = A(t, c.bye, .5); T('The chip we handed in', 960, 672, { s: 42, a: 'center', c: C.mute, al });
+    [['Prove it didn’t change. Don’t recompute it.', c.a], ['Every image passed. It was still wrong.', c.b], ['When the AI stops, ask again.', c.c]].forEach((r, i) => T(r[0], 960, 230 + i * 155, { s: 88, w: 600, a: 'center', al: A(t, r[1], .4), f: 1760 })); const al = A(t, c.bye, .5); T('The chip we handed in', 960, 672, { s: 42, a: 'center', c: C.mute, al });
     [['−19%', 'area × time, against version 6'], ['−37%', 'cycles, 149 photos'], ['301 of 301', 'special images correct']].forEach((r, i) => { const X = 370 + i * 590; T(r[0], X, 782, { s: 100, w: 600, a: 'center', c: C.ok, al }); T(r[1], X, 838, { s: 38, a: 'center', al }); }); T('Team 055: Ssu-Wei Huang, Wei-Lin Chen', 960, 936, { s: 46, a: 'center', al });
   },
 };

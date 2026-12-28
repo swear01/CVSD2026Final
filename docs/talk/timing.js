@@ -356,25 +356,25 @@ window.TIMING = [
 {
 "id": "window",
 "title": "Idea 2: compute a window, check the border",
-"dur": 56.883,
+"dur": 57.584,
 "cues": {
 "slab": 0.0,
-"win": 5.15,
-"full": 7.411,
-"why": 13.56,
-"check": 17.928,
-"fail": 29.842,
-"pred": 36.175,
-"wrong": 46.545
+"win": 5.151,
+"full": 7.413,
+"why": 13.562,
+"check": 17.963,
+"fail": 29.877,
+"pred": 36.209,
+"wrong": 46.573
 },
 "caps": [
 [
 0.0,
-1.5,
+1.51,
 "The second idea is about the width."
 ],
 [
-1.63,
+1.64,
 4.06,
 "We cut each row into slabs of up to 24 pixels,"
 ],
@@ -405,111 +405,111 @@ window.TIMING = [
 ],
 [
 13.56,
-16.01,
+16.04,
 "So think of the window as a room with one door on each side."
 ],
 [
-16.14,
-17.8,
+16.17,
+17.83,
 "Nothing gets out unless it goes through a door."
 ],
 [
-17.93,
-19.53,
+17.96,
+19.57,
 "That means we only have to watch the doors."
 ],
 [
-19.66,
-21.97,
+19.7,
+22.01,
 "We keep the old border in SRAM, with the costs,"
 ],
 [
-21.97,
-24.68,
+22.01,
+24.71,
 "the directions, and the tie keys for G, and we check it row by row."
 ],
 [
-24.81,
-27.25,
+24.84,
+27.29,
 "If nothing changed at the border, nothing changed outside."
 ],
 [
-27.38,
-29.36,
+27.42,
+29.4,
 "That's true for any image, so it's a real proof."
 ],
 [
-29.84,
-30.97,
+29.88,
+31.0,
 "And if one row is different?"
 ],
 [
-31.1,
-32.87,
+31.13,
+32.91,
 "Here's a real case, after seam 29."
 ],
 [
-33.0,
-36.04,
+33.04,
+36.08,
 "Something got out on the right, so we run that half again with a bigger window."
 ],
 [
-36.17,
-37.98,
+36.21,
+38.01,
 "That's expensive, so we try to see it coming."
 ],
 [
-38.11,
-38.98,
+38.14,
+39.01,
 "Remember the rivers?"
 ],
 [
-39.11,
-41.74,
+39.14,
+41.77,
 "If all the paths from the seam to the border have already joined,"
 ],
 [
-41.74,
-42.53,
+41.77,
+42.56,
 "that's like a fuse."
 ],
 [
-42.66,
-44.29,
+42.69,
+44.32,
 "The change will probably run right along it."
 ],
 [
-44.42,
-46.41,
+44.45,
+46.44,
 "So we open the window wider before we even start."
 ],
 [
-46.54,
-47.59,
+46.57,
+47.62,
 "Sometimes we guess wrong."
 ],
 [
-47.72,
-48.4,
+47.75,
+48.42,
 "That's fine."
 ],
 [
-48.53,
-51.03,
+48.55,
+51.06,
 "It costs a bit of time, but the check still protects the answer."
 ],
 [
-51.16,
-53.05,
-"Here are the real windows of both scored images."
+51.19,
+53.75,
+"Here are the real windows of the two public images that get scored."
 ],
 [
-53.18,
-55.7,
+53.88,
+56.4,
 "Out of 62 updates, only two had to run a half again."
 ]
 ],
-"key": "724f295b858a"
+"key": "d0b5509dcc1f"
 },
 {
 "id": "hole",
@@ -787,14 +787,14 @@ window.TIMING = [
 {
 "id": "choose",
 "title": "We didn't tune for the public images",
-"dur": 39.082,
+"dur": 38.975,
 "cues": {
 "fair": 0.0,
-"ex": 10.47,
-"photo": 17.544,
-"avg": 21.74,
-"dead": 24.639,
-"left": 32.194
+"ex": 10.767,
+"photo": 17.463,
+"avg": 21.657,
+"dead": 24.546,
+"left": 32.089
 },
 "caps": [
 [
@@ -804,111 +804,111 @@ window.TIMING = [
 ],
 [
 2.16,
-2.97,
+2.96,
 "We had one rule."
 ],
 [
-3.1,
-4.81,
-"Don't tune for the two images that get scored."
+3.09,
+5.1,
+"Don't tune for the two public images that get scored."
 ],
 [
-4.94,
-6.06,
+5.23,
+6.36,
 "You know how tempting that is."
 ],
 [
-6.19,
-8.48,
+6.49,
+8.78,
 "So we picked our window settings on 75 photos,"
 ],
 [
-8.48,
-9.99,
+8.78,
+10.29,
 "and checked them on 74 others."
 ],
 [
-10.47,
-11.54,
+10.77,
+11.84,
 "Here's where that rule hurt."
 ],
 [
-11.67,
-14.53,
-"One setting was faster on those two images, so our score would be better."
+11.97,
+14.44,
+"One setting was faster on those two, and they count for the score."
 ],
 [
-14.66,
-16.34,
+14.57,
+16.26,
 "But it was slower on both groups of photos."
 ],
 [
-16.47,
-17.41,
+16.39,
+17.33,
 "So we threw it away."
 ],
 [
-17.54,
-18.38,
+17.46,
+18.3,
 "And it paid off."
 ],
 [
-18.51,
-20.16,
+18.43,
+20.08,
 "The gain isn't only there for two pictures."
 ],
 [
-20.29,
-21.61,
+20.21,
+21.53,
 "Every single photo got faster."
 ],
 [
-21.74,
-24.16,
+21.66,
+24.07,
 "On average, they need 37 percent fewer cycles."
 ],
 [
-24.64,
-25.96,
+24.55,
+25.86,
 "A lot of other ideas died, too."
 ],
 [
-26.09,
-27.59,
+25.99,
+27.5,
 "Two seams at once made the chip too big."
 ],
 [
-27.72,
-29.27,
+27.63,
+29.17,
 "Shorter gaps between rows broke the clock."
 ],
 [
-29.4,
-31.71,
+29.3,
+31.61,
 "And with fewer SRAMs, the score got worse in our model."
 ],
 [
-32.19,
-33.69,
+32.09,
+33.59,
 "Could a smarter window still save a lot?"
 ],
 [
-33.82,
-34.49,
+33.72,
+34.38,
 "We checked."
 ],
 [
-34.62,
-36.96,
+34.51,
+36.86,
 "Even if we always guessed right, we'd save less than two percent."
 ],
 [
-37.09,
-37.9,
+36.99,
+37.79,
 "So we stopped there."
 ]
 ],
-"key": "2dc09557f88d"
+"key": "0d11c0ddd433"
 },
 {
 "id": "verify",
