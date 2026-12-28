@@ -21,7 +21,7 @@
 {slab}The second idea is about the width. We cut each row into slabs of up to 24 pixels, one for each lane, {win}and we only compute the slabs around the last seam.
 {full}But is the rest really still correct? We could keep all the old costs and compare. That would take more than 40 extra SRAMs. No way.
 {why}So think of the window as a room with one door on each side. Nothing gets out unless it goes through a door. {check}That means we only have to watch the doors. We keep the old border in SRAM, the cost, the direction, and for G also the tie key, and we compare it row by row. If nothing changed at the border, nothing changed outside. That's true for any image, so it's a real proof.
-{fail}And if one row is different? Then something got out, and we run that half again with a bigger window. {pred}That's expensive, so we try to see it coming. Remember the rivers? If all the paths from the seam to the border have already joined, that's like a fuse. The change will probably run right along it. So we open the window wider before we even start. {wrong}Sometimes we guess wrong. That's fine. It costs a bit of time, but the check still protects the answer. In both scored images together, it only failed four times.
+{fail}And if one row is different? Here's a real case, after seam 29. Something got out on the right, so we run that half again with a bigger window. {pred}That's expensive, so we try to see it coming. Remember the rivers? If all the paths from the seam to the border have already joined, that's like a fuse. The change will probably run right along it. So we open the window wider before we even start. {wrong}Sometimes we guess wrong. That's fine. It costs a bit of time, but the check still protects the answer. Here are the real windows of both scored images. We updated the costs 62 times, and only twice we had to run a half again.
 
 # hole | Idea 3: close the hole near the seam
 {usual}The third idea is about the hole. You know how it goes. You delete one pixel, and everything on the right has to move over. Look at all that orange. Somebody has to write all of that back.
@@ -29,17 +29,17 @@
 {mirror}This gave us a new problem, though. The top and the bottom half often want to write into the same SRAM at the same time, and only one of them can. So we store the bottom half flipped, like in a mirror. Now they usually want different SRAMs, and both can write.
 
 # mem | 32 small SRAMs, and almost no space left
-{img}All of this fits into 32 small SRAMs. Most of them hold the image, and every single word is used. One read gives us a whole slab, one pixel for every lane.
+{img}All of this fits into 32 small SRAMs, and this is where they sit on our chip. Most of them hold the image, and every single word is used. One read gives us a whole slab, one pixel for every lane.
 {ptr}Five of them hold the directions. We shift the order a little from row to row, so the backtrace can jump five rows with one read. {bor}And the last three hold the borders. Those are full, too. I mean really full, down to the last bit.
 
 # gain | The redesign gave 6%, nine small steps gave 14%
-{abl}So was it worth it? In our model, each idea took a big piece out of the cycles. We were pretty happy.
-{chip}Then we built the real chip. And honestly, it was kind of a letdown. A third of the cycles were gone, so the box gets a lot lower. But the chip also got bigger, and the clock got slower. After all that work, we were six percent better.
+{race}So was it worth it? Here are both chips on the same photo. This is a replay of the real simulation, and every flash is a read from the image memory. {left}Our chip, on the right, only touches the part it needs. Version 6, on the left, goes over the image again and again. {win}It reads less than half as much, and it's done while the old one still has a third of its seams to go.
+{chip}But the score is area times time. When we built the first real chip, honestly, it was kind of a letdown. A third of the cycles were gone, so the box gets a lot lower. But the chip also got bigger, and the clock got slower. After all that work, we were six percent better.
 {small}The rest came from nine small steps in the next 17 hours. The biggest one is almost funny. We put two inverters in front of every SRAM clock pin, and that alone gave us almost five percent. Then we started the first DP while the image was still coming in, and we stopped writing pixels that didn't change. {final}None of them looks exciting. But together they gave us more than twice as much as the big redesign. Of course, without the redesign, there was nothing to polish.
 
 # choose | We didn't tune for the public images
 {fair}With so little time, how do you decide what to keep? We had one rule. Don't tune for the two public images. You know how tempting that is. So we picked our window settings on 75 photos, and checked them on 74 others.
-{ex}Here's where that rule hurt. One setting was faster on the public images, and those count for the score. But it was slower on both groups of photos. So we threw it away. {photo}And it paid off. The gain isn't only there for two pictures. On all the photos together, it's just as big.
+{ex}Here's where that rule hurt. One setting was faster on the public images, and those count for the score. But it was slower on both groups of photos. So we threw it away. {photo}And it paid off. The gain isn't only there for two pictures. Every single photo got faster. {avg}On average, they need 37 percent fewer cycles.
 {dead}A lot of other ideas died, too. Two seams at once made the chip too big. Shorter gaps between rows broke the clock. And with fewer SRAMs, the score got worse in our model.
 {left}Could a smarter window still save a lot? We checked. Even if we always guessed right, we'd save less than two percent. So we stopped there.
 
@@ -52,7 +52,12 @@
 # grind | The last 0.02 nanoseconds
 {curve}The last fight was the clock. We wanted to go from 1.56 to 1.54 nanoseconds. Each red dot stands for a path that's still too slow. The AI changed a few cells, ran the routing again, and looked at what was left. Again and again.
 {stop}Then it got stuck at 42, and it told us, that's it for today.
-{push}We came back later and said, keep going. {zero}And less than an hour and a half after that, they were all gone. {floor}Now we're almost at the limit of the SRAM itself. There's really nothing left to take.
+{push}We came back later and said, keep going. {zero}And less than an hour and a half after that, they were all gone. {floor}Now we're almost at the limit of the SRAM itself. With this clock, there's nothing left to take.
+
+# after | After the deadline: two clocks
+{why}Or so we thought. After the deadline, we just kept going. So this part is not in our submission. Look at where the time goes. More than a third of it is only moving the image in and out. The SRAMs set the clock, and the pins have to wait for them.
+{two}So now there are two clocks. The outside ticks about every 1.1 nanoseconds. And the core takes two steps for every three ticks, so the SRAMs still get enough time.
+{ring}We also moved the SRAMs into a ring, with the logic in the middle. {res}In simulation with the real layout, all six public images are correct, and the score is at least another ten percent better. But the long tests are still running, so we don't call it done yet.
 
 # models | Teamwork: which AI did what?
 {team}So, who did all this? That's our teamwork slide. AI did all of the design work. And yes, we mean that sentence, at least for the new chip. But the models were very different.
@@ -67,5 +72,4 @@
 {try}The first time was right at the start. Opus 5.6 had just found the new architecture, and then it told us not to build it. There wasn't enough time. We said, try it anyway. {again}The second time was at those last 42 paths. We said, keep going. And both times, it worked.
 
 # end | What we learned
-{a}So, what do we take home? If you can prove that a number didn't change, don't compute it again. {b}If every test passes, you can still be wrong. {c}And if the AI tells you it's done, ask again.
-{d}Thanks for listening. We're happy to take your questions.
+{a}So, what do we take home? If you can prove that a number didn't change, don't compute it again. {b}If every test passes, you can still be wrong. {c}And if the AI tells you it's done, ask again. {bye}Thanks for listening.

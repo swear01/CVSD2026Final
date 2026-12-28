@@ -40,6 +40,9 @@ def join_short(caps):
 old = {}
 if os.path.exists('timing.js'):
     old = {s['id']: s for s in json.loads(open('timing.js').read().split('=', 1)[1].rstrip(';\n'))}
+def write(scenes):
+    with open('timing.js', 'w') as f: f.write('window.TIMING = ' + json.dumps(scenes, ensure_ascii=False, indent=0) + ';\n')
+
 pipe, res = None, []
 for block in re.split(r'^# ', open('narration.txt').read(), flags=re.M)[1:]:
     head, body = block.split('\n', 1)
@@ -68,6 +71,7 @@ for block in re.split(r'^# ', open('narration.txt').read(), flags=re.M)[1:]:
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(SR), '-ac', '1', '-i', '-',
                     '-af', 'loudnorm=I=-17:TP=-2:LRA=7', '-ar', '44100', '-b:a', '80k', f'audio/{sid}.mp3'], input=pcm, check=True)
     res.append({'id': sid, 'title': title, 'dur': round(pos, 3), 'cues': cues, 'caps': captions(words), 'key': key})
+    write(res + [s for s in old.values() if s['id'] not in {r['id'] for r in res}])      # so that a stopped run can go on
     print(sid, round(pos, 1), 's', flush=True)
-open('timing.js', 'w').write('window.TIMING = ' + json.dumps(res, ensure_ascii=False, indent=0) + ';\n')
+write(res)
 t = sum(s['dur'] for s in res); print(f'total {int(t // 60)}:{t % 60:04.1f}')

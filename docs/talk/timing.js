@@ -356,16 +356,16 @@ window.TIMING = [
 {
 "id": "window",
 "title": "Idea 2: compute a window, check the border",
-"dur": 52.695,
+"dur": 57.994,
 "cues": {
 "slab": 0.0,
-"win": 5.155,
-"full": 7.417,
-"why": 13.56,
-"check": 17.961,
-"fail": 29.919,
-"pred": 34.04,
-"wrong": 44.404
+"win": 5.152,
+"full": 7.413,
+"why": 13.561,
+"check": 17.927,
+"fail": 29.889,
+"pred": 36.222,
+"wrong": 46.591
 },
 "caps": [
 [
@@ -380,21 +380,21 @@ window.TIMING = [
 ],
 [
 4.06,
-6.94,
+6.93,
 "one for each lane, and we only compute the slabs around the last seam."
 ],
 [
-7.42,
+7.41,
 8.72,
 "But is the rest really still correct?"
 ],
 [
 8.85,
-10.47,
+10.46,
 "We could keep all the old costs and compare."
 ],
 [
-10.6,
+10.59,
 12.35,
 "That would take more than 40 extra SRAMs."
 ],
@@ -405,101 +405,111 @@ window.TIMING = [
 ],
 [
 13.56,
-16.04,
+16.01,
 "So think of the window as a room with one door on each side."
 ],
 [
-16.17,
-17.83,
+16.14,
+17.8,
 "Nothing gets out unless it goes through a door."
 ],
 [
-17.96,
-19.57,
+17.93,
+19.54,
 "That means we only have to watch the doors."
 ],
 [
-19.7,
-22.38,
+19.67,
+22.34,
 "We keep the old border in SRAM, the cost, the direction,"
 ],
 [
-22.38,
-24.76,
+22.34,
+24.72,
 "and for G also the tie key, and we compare it row by row."
 ],
 [
-24.89,
-27.33,
+24.85,
+27.3,
 "If nothing changed at the border, nothing changed outside."
 ],
 [
-27.46,
-29.44,
+27.43,
+29.41,
 "That's true for any image, so it's a real proof."
 ],
 [
-29.92,
-31.05,
+29.89,
+31.02,
 "And if one row is different?"
 ],
 [
-31.18,
-33.91,
-"Then something got out, and we run that half again with a bigger window."
+31.15,
+32.92,
+"Here's a real case, after seam 29."
 ],
 [
-34.04,
-35.84,
+33.05,
+36.09,
+"Something got out on the right, so we run that half again with a bigger window."
+],
+[
+36.22,
+38.03,
 "That's expensive, so we try to see it coming."
 ],
 [
-35.97,
-36.84,
+38.16,
+39.03,
 "Remember the rivers?"
 ],
 [
-36.97,
-39.6,
+39.16,
+41.78,
 "If all the paths from the seam to the border have already joined,"
 ],
 [
-39.6,
-40.39,
+41.78,
+42.58,
 "that's like a fuse."
 ],
 [
-40.52,
-42.15,
+42.71,
+44.34,
 "The change will probably run right along it."
 ],
 [
-42.28,
-44.27,
+44.47,
+46.46,
 "So we open the window wider before we even start."
 ],
 [
-44.4,
-45.45,
+46.59,
+47.64,
 "Sometimes we guess wrong."
 ],
 [
-45.58,
-46.25,
+47.77,
+48.44,
 "That's fine."
 ],
 [
-46.38,
-48.89,
+48.57,
+51.07,
 "It costs a bit of time, but the check still protects the answer."
 ],
 [
-49.02,
-51.51,
-"In both scored images together, it only failed four times."
+51.2,
+53.1,
+"Here are the real windows of both scored images."
+],
+[
+53.23,
+56.81,
+"We updated the costs 62 times, and only twice we had to run a half again."
 ]
 ],
-"key": "3f7fa71816a4"
+"key": "355aee11c7cf"
 },
 {
 "id": "hole",
@@ -598,70 +608,72 @@ window.TIMING = [
 {
 "id": "mem",
 "title": "32 small SRAMs, and almost no space left",
-"dur": 18.468,
+"dur": 20.058,
 "cues": {
 "img": 0.0,
-"ptr": 7.869,
-"bor": 13.191
+"ptr": 9.456,
+"bor": 14.78
 },
 "caps": [
 [
 0.0,
-1.96,
-"All of this fits into 32 small SRAMs."
+3.55,
+"All of this fits into 32 small SRAMs, and this is where they sit on our chip."
 ],
 [
-2.09,
-4.66,
+3.68,
+6.25,
 "Most of them hold the image, and every single word is used."
 ],
 [
-4.79,
-7.39,
+6.38,
+8.98,
 "One read gives us a whole slab, one pixel for every lane."
 ],
 [
-7.87,
-9.13,
+9.46,
+10.71,
 "Five of them hold the directions."
 ],
 [
-9.26,
-12.27,
+10.84,
+13.86,
 "We shift the order a little from row to row, so the backtrace can jump five"
 ],
 [
-12.27,
-13.06,
+13.86,
+14.65,
 "rows with one read."
 ],
 [
-13.19,
-14.56,
+14.78,
+16.15,
 "And the last three hold the borders."
 ],
 [
-14.69,
-15.55,
+16.28,
+17.14,
 "Those are full, too."
 ],
 [
-15.68,
-17.29,
+17.27,
+18.88,
 "I mean really full, down to the last bit."
 ]
 ],
-"key": "4da7a61e2e5c"
+"key": "f82a57214920"
 },
 {
 "id": "gain",
 "title": "The redesign gave 6%, nine small steps gave 14%",
-"dur": 35.916,
+"dur": 48.337,
 "cues": {
-"abl": 0.0,
-"chip": 5.069,
-"small": 15.333,
-"final": 28.309
+"race": 0.0,
+"left": 6.54,
+"win": 11.642,
+"chip": 16.054,
+"small": 27.752,
+"final": 40.73
 },
 "caps": [
 [
@@ -671,97 +683,118 @@ window.TIMING = [
 ],
 [
 0.94,
-3.54,
-"In our model, each idea took a big piece out of the cycles."
+2.42,
+"Here are both chips on the same photo."
 ],
 [
-3.67,
-4.59,
-"We were pretty happy."
+2.55,
+6.41,
+"This is a replay of the real simulation, and every flash is a read from the image memory."
 ],
 [
-5.07,
-6.08,
-"Then we built the real chip."
+6.54,
+8.71,
+"Our chip, on the right, only touches the part it needs."
 ],
 [
-6.21,
-7.87,
-"And honestly, it was kind of a letdown."
+8.84,
+11.51,
+"Version 6, on the left, goes over the image again and again."
 ],
 [
-8.0,
-10.51,
+11.64,
+14.48,
+"It reads less than half as much, and it's done while the old one still has"
+],
+[
+14.48,
+15.57,
+"a third of its seams to go."
+],
+[
+16.05,
+17.39,
+"But the score is area times time."
+],
+[
+17.52,
+20.31,
+"When we built the first real chip, honestly, it was kind of a letdown."
+],
+[
+20.44,
+22.94,
 "A third of the cycles were gone, so the box gets a lot lower."
 ],
 [
-10.64,
-12.8,
+23.07,
+25.23,
 "But the chip also got bigger, and the clock got slower."
 ],
 [
-12.93,
-14.85,
+25.36,
+27.27,
 "After all that work, we were six percent better."
 ],
 [
-15.33,
-17.73,
+27.75,
+30.15,
 "The rest came from nine small steps in the next 17 hours."
 ],
 [
-17.86,
-19.07,
+30.28,
+31.49,
 "The biggest one is almost funny."
 ],
 [
-19.2,
-21.7,
+31.62,
+34.12,
 "We put two inverters in front of every SRAM clock pin,"
 ],
 [
-21.7,
-23.34,
+34.12,
+35.76,
 "and that alone gave us almost five percent."
 ],
 [
-23.47,
-26.2,
+35.89,
+38.62,
 "Then we started the first DP while the image was still coming in,"
 ],
 [
-26.2,
-28.18,
+38.62,
+40.6,
 "and we stopped writing pixels that didn't change."
 ],
 [
-28.31,
-29.35,
+40.73,
+41.77,
 "None of them looks exciting."
 ],
 [
-29.48,
-32.25,
+41.9,
+44.67,
 "But together they gave us more than twice as much as the big redesign."
 ],
 [
-32.38,
-34.74,
+44.8,
+47.16,
 "Of course, without the redesign, there was nothing to polish."
 ]
 ],
-"key": "caa069307589"
+"key": "8e22123c6df6"
 },
 {
 "id": "choose",
 "title": "We didn't tune for the public images",
-"dur": 36.928,
+"dur": 38.908,
 "cues": {
 "fair": 0.0,
-"ex": 10.239,
-"photo": 17.436,
-"dead": 22.493,
-"left": 30.036
+"ex": 10.246,
+"photo": 17.439,
+"avg": 21.635,
+"dead": 24.525,
+"left": 32.021
 },
 "caps": [
 [
@@ -771,31 +804,31 @@ window.TIMING = [
 ],
 [
 2.16,
-2.96,
+2.97,
 "We had one rule."
 ],
 [
-3.09,
+3.1,
 4.58,
 "Don't tune for the two public images."
 ],
 [
 4.71,
-5.83,
+5.84,
 "You know how tempting that is."
 ],
 [
-5.96,
-8.25,
+5.97,
+8.26,
 "So we picked our window settings on 75 photos,"
 ],
 [
-8.25,
-9.76,
+8.26,
+9.77,
 "and checked them on 74 others."
 ],
 [
-10.24,
+10.25,
 11.32,
 "Here's where that rule hurt."
 ],
@@ -806,71 +839,76 @@ window.TIMING = [
 ],
 [
 14.55,
-16.23,
+16.24,
 "But it was slower on both groups of photos."
 ],
 [
-16.36,
+16.37,
 17.31,
 "So we threw it away."
 ],
 [
 17.44,
-18.27,
+18.28,
 "And it paid off."
 ],
 [
-18.4,
-20.05,
+18.41,
+20.06,
 "The gain isn't only there for two pictures."
 ],
 [
-20.18,
-22.01,
-"On all the photos together, it's just as big."
+20.19,
+21.5,
+"Every single photo got faster."
 ],
 [
-22.49,
-23.81,
+21.63,
+24.05,
+"On average, they need 37 percent fewer cycles."
+],
+[
+24.53,
+25.81,
 "A lot of other ideas died, too."
 ],
 [
-23.94,
-25.45,
+25.94,
+27.44,
 "Two seams at once made the chip too big."
 ],
 [
-25.58,
-27.11,
+27.57,
+29.11,
 "Shorter gaps between rows broke the clock."
 ],
 [
-27.24,
-29.56,
+29.24,
+31.54,
 "And with fewer SRAMs, the score got worse in our model."
 ],
 [
-30.04,
-31.53,
+32.02,
+33.52,
 "Could a smarter window still save a lot?"
 ],
 [
-31.66,
-32.34,
+33.65,
+34.31,
 "We checked."
 ],
 [
-32.47,
-34.81,
+34.44,
+36.79,
 "Even if we always guessed right, we'd save less than two percent."
 ],
 [
-34.94,
-35.75,
+36.92,
+37.73,
 "So we stopped there."
 ]
 ],
-"key": "97a0fd06b278"
+"key": "0d2e47e64139"
 },
 {
 "id": "verify",
@@ -979,13 +1017,13 @@ window.TIMING = [
 {
 "id": "grind",
 "title": "The last 0.02 nanoseconds",
-"dur": 23.412,
+"dur": 23.649,
 "cues": {
 "curve": 0.0,
-"stop": 11.557,
-"push": 14.676,
-"zero": 16.348,
-"floor": 18.836
+"stop": 11.559,
+"push": 14.678,
+"zero": 16.351,
+"floor": 18.84
 },
 "caps": [
 [
@@ -1035,16 +1073,100 @@ window.TIMING = [
 ],
 [
 18.84,
-20.78,
+20.79,
 "Now we're almost at the limit of the SRAM itself."
 ],
 [
-20.91,
-22.23,
-"There's really nothing left to take."
+20.92,
+22.47,
+"With this clock, there's nothing left to take."
 ]
 ],
-"key": "0bd34b9516bf"
+"key": "05bbfcc1e54a"
+},
+{
+"id": "after",
+"title": "After the deadline: two clocks",
+"dur": 30.478,
+"cues": {
+"why": 0.0,
+"two": 11.037,
+"ring": 18.658,
+"res": 21.544
+},
+"caps": [
+[
+0.0,
+0.74,
+"Or so we thought."
+],
+[
+0.87,
+2.38,
+"After the deadline, we just kept going."
+],
+[
+2.51,
+4.15,
+"So this part is not in our submission."
+],
+[
+4.28,
+5.42,
+"Look at where the time goes."
+],
+[
+5.55,
+7.89,
+"More than a third of it is only moving the image in and out."
+],
+[
+8.02,
+10.56,
+"The SRAMs set the clock, and the pins have to wait for them."
+],
+[
+11.04,
+12.14,
+"So now there are two clocks."
+],
+[
+12.27,
+14.59,
+"The outside ticks about every 1.1 nanoseconds."
+],
+[
+14.72,
+16.52,
+"And the core takes two steps for every three ticks,"
+],
+[
+16.52,
+18.18,
+"so the SRAMs still get enough time."
+],
+[
+18.66,
+21.41,
+"We also moved the SRAMs into a ring, with the logic in the middle."
+],
+[
+21.54,
+24.45,
+"In simulation with the real layout, all six public images are correct,"
+],
+[
+24.45,
+26.69,
+"and the score is at least another ten percent better."
+],
+[
+26.82,
+29.3,
+"But the long tests are still running, so we don't call it done yet."
+]
+],
+"key": "ecce6debb261"
 },
 {
 "id": "models",
@@ -1279,12 +1401,12 @@ window.TIMING = [
 {
 "id": "end",
 "title": "What we learned",
-"dur": 11.67,
+"dur": 9.953,
 "cues": {
 "a": 0.0,
-"b": 3.981,
-"c": 6.006,
-"d": 8.335
+"b": 3.98,
+"c": 6.005,
+"bye": 7.986
 },
 "caps": [
 [
@@ -1308,16 +1430,11 @@ window.TIMING = [
 "And if the AI tells you it's done, ask again."
 ],
 [
-8.34,
-9.12,
+7.99,
+8.77,
 "Thanks for listening."
-],
-[
-9.25,
-10.49,
-"We're happy to take your questions."
 ]
 ],
-"key": "04f373f356b7"
+"key": "e6ebbfa5f4ca"
 }
 ];
