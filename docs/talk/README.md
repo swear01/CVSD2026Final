@@ -12,12 +12,12 @@ The narrated presentation. It is a web page, not a video: `talk.js` draws every 
 
 The speed goes from 0.50× to 2.00× with − and +, on the start page, in the bar at the bottom, or on the keyboard. It changes the voice and the pictures together, and the clock shows the new length. 1.00× is 7:39.
 
-For plan 2, press P for the prompter, a second window: it shows the script, the current line and the time. Keep it on your own screen. If Chrome blocks it, allow pop-ups for the page and press P again. Fall behind: ↑ goes back one step, Space waits. `?speed=0.8` sets the speed at the start, `?t=123` starts at that second of the narration.
+For plan 2, press P for the prompter, a second window: it shows the script, the current line and the time. Keep it on your own screen. If Chrome blocks it, allow pop-ups for the page and press P again. Fall behind: ↑ goes back one segment, Space waits. `?speed=0.8` sets the speed at the start, `?t=123` starts at that second of the narration.
 
 | Key | |
 |---|---|
 | Space | pause, continue |
-| ← → / ↑ ↓ | scene / step |
+| ← → / ↑ ↓ | scene / segment. The bar at the bottom shows the segments; click one to go there |
 | − + | slower, faster |
 | M | voice on, off |
 | P | prompter |
