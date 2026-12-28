@@ -1160,17 +1160,18 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: old ideas, new score",
-"dur": 46.458,
+"dur": 46.343,
 "cues": {
 "back": 0.0,
-"bits": 9.535,
-"early": 14.081,
-"score": 22.529,
-"total": 26.294,
-"open": 29.437,
-"bug": 31.118,
-"gap": 35.607,
-"ok": 38.951
+"bits": 9.536,
+"early": 14.082,
+"score": 22.525,
+"open": 26.29,
+"bug": 28.237,
+"gap": 32.726,
+"fix": 36.074,
+"ok": 38.188,
+"total": 41.144
 },
 "caps": [
 [
@@ -1185,21 +1186,21 @@ window.TIMING = [
 ],
 [
 4.5,
-6.3,
+6.31,
 "The core clock is a bit slower now, so they fit."
 ],
 [
-6.43,
+6.44,
 8.3,
 "A new row starts every five cycles, not six."
 ],
 [
 8.43,
-9.4,
+9.41,
 "Keep that one in mind."
 ],
 [
-9.53,
+9.54,
 10.84,
 "The 11 bit costs are back, too."
 ],
@@ -1220,11 +1221,11 @@ window.TIMING = [
 ],
 [
 18.63,
-20.55,
+20.54,
 "If we're right, the next pass can start much earlier."
 ],
 [
-20.68,
+20.67,
 22.05,
 "If we're wrong, we just trace again."
 ],
@@ -1235,51 +1236,51 @@ window.TIMING = [
 ],
 [
 26.29,
-28.96,
-"On paper, that's almost twelve percent better than what we handed in."
+27.76,
+"All six public images were correct."
 ],
 [
-29.44,
-30.99,
-"And all six public images are correct."
-],
-[
-31.12,
-32.01,
+28.24,
+29.13,
 "But it happened again."
 ],
 [
-32.14,
-35.48,
+29.26,
+32.6,
 "We built 301 special images, and one of them broke the last four versions."
 ],
 [
-35.61,
-36.6,
+32.73,
+33.72,
 "It was that shorter gap."
 ],
 [
-36.73,
-38.82,
+33.85,
+35.94,
 "The next row came too early, and a queue ran over."
 ],
 [
-38.95,
-41.13,
-"The chip we handed in gets all 301 right."
+36.07,
+37.71,
+"So now, in that one case, the row waits."
 ],
 [
-41.26,
-43.91,
-"So does the first new one, and it's still almost four percent better."
+38.19,
+41.01,
+"Now all our special images are right, more than four thousand of them."
 ],
 [
-44.04,
-45.28,
-"The other four, we're fixing now."
+41.14,
+43.1,
+"With a new layout, the score is 2.79."
+],
+[
+43.23,
+45.16,
+"That's ten percent better than what we handed in."
 ]
 ],
-"key": "693dd963faa9"
+"key": "d69fe364f770"
 },
 {
 "id": "models",
