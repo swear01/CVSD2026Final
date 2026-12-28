@@ -4,7 +4,7 @@ The narrated presentation. It is a web page, not a video: `talk.js` draws every 
 
 **On the web:** https://swear01.github.io/cvsd-final-sce/ (public). Offline: open `index.html` here in Chrome.
 
-The AI voice gives the whole talk. It takes 9:47 at 1.00×; the limit is 10 minutes.
+The AI voice gives the whole talk. It takes 9:19 at 1.00×; the limit is 10 minutes.
 
 | Plan | How |
 |---|---|
@@ -12,11 +12,11 @@ The AI voice gives the whole talk. It takes 9:47 at 1.00×; the limit is 10 minu
 | 2. No network, or the page fails | the offline file `cvsd-talk.html` in Chrome: the same talk with the voice inside. It is not in Git: make it before the talk (see Publish) and keep a copy on the presenting computer |
 | 3. Slides | `docs/slides/slides.pdf`, with the script in `notes.pdf` |
 
-**Start with sound:** share the tab first (see Google Meet below). On the start page check that the buttons show `1.00×` and `Voice on`. Then click **Start** or press Space: the voice begins at once. Before that click there is no sound. To begin again, reload the page.
+**Start with sound:** share the tab first (see Google Meet below). On the start page check that it says `1.00×` and `Voice on` under **Start**. Then click **Start** or press Space: the voice begins at once. Before that click there is no sound. To begin again, reload the page.
 
 **No sound:** move the mouse and read the voice button in the bar at the bottom. If it does not say `Voice on`, click it. Then check that the Chrome tab and the computer are not muted. Still silent: press Space twice.
 
-The speed goes from 0.50× to 2.00× with − and +; it changes the voice and the pictures together. A click on the number goes back to 1.00×; 0.95× is already over 10 minutes. `?t=123` starts at that second of the narration, after Start.
+The speed goes from 0.50× to 2.00× with − and +; it changes the voice and the pictures together. A click on the number goes back to 1.00×; 0.95× takes 9:49, 0.90× is over 10 minutes. `?t=123` starts at that second of the narration, after Start.
 
 If the voice fails for good: turn it off (M), press P for the prompter, a second window with the script, the current line and the time, and read from it. Space waits, ↑ goes back one segment, − is slower. If Chrome blocks the window, allow pop-ups for the page and press P again.
 
@@ -32,7 +32,7 @@ If the voice fails for good: turn it off (M), press P for the prompter, a second
 
 The keys also work in the prompter window.
 
-**Google Meet:** open Meet and this page in two tabs of the same Chrome. Share screen → a Chrome tab → this page, with "Also share tab audio" on. Window or full-screen sharing can lose the sound and the smooth picture, and the others could see the prompter.
+**Google Meet:** open Meet and this page in two tabs of the same Chrome. Share screen → a Chrome tab → this page, with "Also share tab audio" on. After that you can go back to the Meet tab; the talk goes on. Window or full-screen sharing can lose the sound and the smooth picture, and the others could see the prompter.
 
 ## Publish
 
@@ -40,8 +40,8 @@ The keys also work in the prompter window.
 
 ## Change it
 
-- Text: edit `narration.txt`, then run `say.py`. It speaks only the changed scenes, on this machine (Kokoro-82M, Apache-2.0), and writes `audio/` and `timing.js`. `{name}` in the text is a cue; `talk.js` uses it as `c.name`. Then run `make` in `docs/slides/`, because the script in `notes.pdf` comes from the same file.
-- Pictures: `talk.js`, one function per scene. Numbers for the charts: `data.js`.
+- Text: edit `narration.txt`, then run `say.py`. It speaks only the changed scenes, on this machine (Kokoro-82M, Apache-2.0), and writes `audio/` and `timing.js`. `{name}` in the text is a cue; `talk.js` uses it as `c.name`. `{600}` is a pause of 600 ms. Then run `make` in `docs/slides/`, because the script in `notes.pdf` comes from the same file.
+- Pictures: `talk.js`, one function per scene. The grid, the four sizes of text and the meaning of each colour are at its top: start every picture, word and number on a column (`col(1)` to `col(12)`). Numbers for the charts: `data.js`.
 - Measured data: `real.js`, written by `real.py` (its head lists the inputs, which are not in Git). It holds every image read of version 6 and of the submitted chip on IMG00 (RTL simulation), the windows of both public scored images, the gain on the test photos, and the places of the SRAMs and of the slow endpoints. The photos come from BSDS500 (free for non-commercial research and teaching) and Kodak.
 - The scenes `after`, `tricks` and `more` show work that was not submitted; the submitted chip has one clock. v28.2 to v28.5 give wrong output on a special legal image, so the talk shows their scores only as the way there. v28.6 has the fix. But v28.1 to v28.6 all break three course rules (list in `data.js`), so their scores are shown as experiments, never as valid results, and not on the last page. The scores come from the notes of Releases v28.1 to v28.6 (Dec. 28), the effect of single changes from the team's working notes (`AFTER` in `data.js`, the scene `tricks` in `talk.js`, and the three slides).
 - `node test.js` checks the live algorithm against the course's golden images, the "1 in 9" figure, the measured windows, and that the two halves with the 7-bit tie keys give the golden seam.

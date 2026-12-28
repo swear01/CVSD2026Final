@@ -1,4 +1,4 @@
-// Clock, sound, speed, keys and the prompter. The audio is the clock, also when it is muted because we speak ourselves.
+// Clock, sound, speed, keys and the prompter. The audio is the clock, also when it is muted.
 // ?speed=0.8 sets the speed at the start. Every frame is a pure function of (scene, time).
 'use strict';
 const $ = id => document.getElementById(id), SC = window.TIMING, cv = $('cv'), view = cv.getContext('2d'), query = new URLSearchParams(location.search);
@@ -21,13 +21,13 @@ function sync() {                                            // follow the audio
 }
 function setVoice(on) { spoken = on; audio[cur].muted = !on; show(); }
 function setSpeed(x) { const t = time(); speed = clamp(Math.round(x * 20) / 20, .5, 2); go(cur, t); show(); }
-function show() { const all = (q, f) => document.querySelectorAll(q).forEach(f); all('.rate', e => e.textContent = speed.toFixed(2) + '×'); all('.voice', e => e.textContent = spoken ? 'Voice on' : 'Voice off'); $('go').textContent = `Start (${mmss(total / speed)})`; }
-function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080), d = Math.min(2, devicePixelRatio || 1); cv.style.width = 1920 * k + 'px'; cv.style.height = 1080 * k + 'px'; cv.width = Math.round(1920 * k * d); cv.height = Math.round(1080 * k * d); }
+function show() { const all = (q, f) => document.querySelectorAll(q).forEach(f); all('.rate', e => e.textContent = speed.toFixed(2) + '×'); all('.voice', e => e.textContent = spoken ? 'Voice on' : 'Voice off'); $('go').lastChild.textContent = mmss(total / speed); }
+function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080), d = Math.min(2, devicePixelRatio || 1); cv.style.width = 1920 * k + 'px'; cv.style.height = 1080 * k + 'px'; $('start').style.setProperty('--k', k); cv.width = Math.round(1920 * k * d); cv.height = Math.round(1080 * k * d); }
 // The segments of the talk: every scene, cut at its cues. A click on a segment, and the keys up and down, go to its start.
 const PARTS = SC.flatMap((s, i) => { const c = [0, ...Object.values(s.cues).filter(x => x > .5).sort((a, b) => a - b)]; return c.map((t, k) => ({ i, k, t, end: c[k + 1] ?? s.dur })); });
 const segs = PARTS.map(p => { const e = document.createElement('i'), b = document.createElement('b'); e.style.flex = p.end - p.t; if (p.i && !p.k) e.style.marginLeft = '7px'; e.title = SC[p.i].title; e.append(b); $('bar').insertBefore(e, $('clock')); e.onclick = () => go(p.i, p.t); return b; });
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, clock = t => `${mmss((before[cur] + t) / speed)} / ${mmss(total / speed)}`;
-function paint(i, t) { view.setTransform(cv.width / 1920, 0, 0, cv.height / 1080, 0, 0); drawTalk(view, SC, i, t, caps, spoken); }
+function paint(i, t) { view.setTransform(cv.width / 1920, 0, 0, cv.height / 1080, 0, 0); drawTalk(view, SC, i, t, caps && $('start').hidden, spoken); }
 function frame() { requestAnimationFrame(frame); sync(); const t = time(); paint(cur, t); segs.forEach((b, n) => { const p = PARTS[n]; b.style.transform = `scaleX(${p.i < cur ? 1 : p.i > cur ? 0 : clamp((t - p.t) / (p.end - p.t))})`; }); $('clock').textContent = clock(t); showPrompt(t); }          // the next frame is asked for first, so one bad frame cannot stop the talk
 const step = d => { const t = time(), k = PARTS.findLastIndex(p => p.i < cur || p.i === cur && p.t <= t + .05); if (d > 0) PARTS[k + 1] ? go(PARTS[k + 1].i, PARTS[k + 1].t) : next(); else { const p = PARTS[t - PARTS[k].t > 1 ? k : Math.max(0, k - 1)]; go(p.i, p.t); } };
 
