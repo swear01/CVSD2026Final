@@ -51,7 +51,7 @@ Expected cycles PAT0-5: 15,613, 18,706, 28,124, 18,088, 25,699, 29,567. Periods:
 
 ## Presentation
 
-The presentation on 2026-12-29 is a web page that renders live: open `docs/talk/index.html` in Chrome. An AI voice speaks, or we speak over the same animation ([how to use and change it](docs/talk/README.md)).
+The presentation on 2026-12-29 is a web page that renders live: open `docs/talk/index.html` in Chrome. An AI voice gives the whole talk ([how to use and change it](docs/talk/README.md)).
 
 The [slides](docs/slides/slides.pdf) in `docs/slides/` are the last backup; [notes.pdf](docs/slides/notes.pdf) also has the script. Run `make` there to rebuild both, and commit the PDFs with the source.
 
