@@ -1268,15 +1268,16 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: the score",
-"dur": 24.57,
+"dur": 27.887,
 "cues": {
 "score": 0.0,
 "bug": 4.165,
-"gap": 9.397,
-"fix": 11.615,
-"ok": 13.729,
-"total": 17.028,
-"best": 20.522
+"gap": 9.398,
+"fix": 11.619,
+"ok": 13.733,
+"total": 17.036,
+"audit": 20.677,
+"best": 23.839
 },
 "caps": [
 [
@@ -1296,36 +1297,46 @@ window.TIMING = [
 ],
 [
 9.4,
-11.48,
+11.49,
 "The next row came too early, and a queue ran over."
 ],
 [
-11.61,
+11.62,
 13.25,
 "So now, in that one case, the row waits."
 ],
 [
 13.73,
-16.9,
+16.91,
 "Now every one of the 301 is right, and so are four thousand more."
 ],
 [
-17.03,
-20.39,
-"On paper, that's 2.79, ten percent better than what we handed in."
+17.04,
+20.55,
+"After layout, that's 2.79, ten percent better than what we handed in."
 ],
 [
-20.52,
-21.43,
+20.68,
+22.63,
+"Another AI checked it against the course rules,"
+],
+[
+22.63,
+23.71,
+"and found no broken rule."
+],
+[
+23.84,
+24.75,
 "But it's an experiment."
 ],
 [
-21.56,
-23.39,
+24.88,
+26.71,
 "The score we handed in is 3.11."
 ]
 ],
-"key": "f8da1d61434e"
+"key": "b7beac851586"
 },
 {
 "id": "models",

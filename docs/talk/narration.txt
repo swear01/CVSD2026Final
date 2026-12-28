@@ -69,7 +69,7 @@
 # more | After the deadline: the score
 {score}In five more versions, our score went from 3.11 down to 2.74.
 {bug}All six public images were correct. But we built 301 special images, and one of them broke the last four versions. {gap}The next row came too early, and a queue ran over. {fix}So now, in that one case, the row waits.
-{ok}Now every one of the 301 is right, and so are four thousand more. {total}On paper, that's 2.79, ten percent better than what we handed in. {best}But it's an experiment. The score we handed in is 3.11.
+{ok}Now every one of the 301 is right, and so are four thousand more. {total}After layout, that's 2.79, ten percent better than what we handed in. {audit}Another AI checked it against the course rules, and found no broken rule. {best}But it's an experiment. The score we handed in is 3.11.
 
 # models | Teamwork: which AI did what?
 {team}So, who did all this? That's our teamwork slide. AI did all of the design work. And yes, we mean that literally, at least for the new chip. But the models were very different.
