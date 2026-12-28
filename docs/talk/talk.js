@@ -98,6 +98,23 @@ const RIVER = (() => {
 })();
 const river = (j, col, lw, k = 1, to = H) => line(RIV.path(j).slice(0, to - MID + (to < H ? 1 : 0)).map((c, i) => [RX(c), RR(MID + i)]), col, lw, { k });
 
+// One of us on the knees in front of the chip. x: the knees, d: 1 looks right, -1 looks left, b: 0 arms up .. 1 forehead on the floor.
+function bower(x, y, z, d, b, col) {
+  const at = (p, a, r) => [p[0] + r * Math.cos(a), p[1] - r * Math.sin(a)], hip = [-92, lerp(-74, -84, b)], back = lerp(1.5, .06, b), sh = at(hip, back, 142), head = at(sh, lerp(1.45, -.66, b), 78), arm = lerp(1.12, -.47, b), el = at(sh, arm - lerp(.25, -.12, b), 78), hand = at(el, arm + lerp(.25, -.12, b), 78);
+  g.save(); g.translate(x, y); g.scale(d * z, z); line([[-4, -22], [-140, -22]], '#46525e', 44); line([[-8, -30], hip], '#56636f', 56); line([hip, sh], col, 72);
+  g.save(); g.translate(...head); g.rotate(lerp(-.12, 1.2, b)); box(-37, -37, 74, 74, { f: '#f1c9a5', r: 37 }); g.fillStyle = '#96684a'; g.beginPath(); g.arc(0, 0, 40, Math.PI * .72, Math.PI * 1.88); g.quadraticCurveTo(-2, -14, -14, 8); g.fill(); line([[17, 0], [27, 0]], '#2a211d', 5); g.restore();
+  line([sh, el, hand], mix(col, '#ffffff', .28), 30); box(hand[0] - 17, hand[1] - 17, 34, 34, { f: '#f1c9a5', r: 17 }); g.restore();
+}
+function miracle(t, end) {                                               // the chip comes down in a light, and we bow three times
+  const bow = u => { const [n, f] = loop(u - 1.5, 3, (end - 1.9) / 3); return n > 2 ? 0 : ease(seg(f, 0, 1, .05, .36)) * (1 - ease(seg(f, 0, 1, .62, .95))); }, b1 = bow(t), b2 = bow(t - .13), lit = A(t, .5, .8), X = 960, Y = 625, F = 884;
+  g.save(); g.globalAlpha *= lit; g.translate(X, Y); const q = g.createRadialGradient(0, 0, 60, 0, 0, 900); q.addColorStop(0, C.lo + 'cc'); q.addColorStop(.35, C.lo + '40'); q.addColorStop(1, C.lo + '00'); g.fillStyle = q; g.rotate(t * .12);
+  for (let i = 0; i < 18; i++) { const a = i * Math.PI / 9, w = .07 + .035 * b1; g.beginPath(); g.moveTo(0, 0); g.lineTo(900 * Math.cos(a - w), 900 * Math.sin(a - w)); g.lineTo(900 * Math.cos(a + w), 900 * Math.sin(a + w)); g.fill(); } g.restore();
+  box(0, F, 1920, 196, { f: C.bg, r: 0 }); line([[180, F], [1740, F]], C.line, 6); box(X - 120, F - 84, 240, 84, { f: '#46525e', r: 4 }); box(X - 150, F - 100, 300, 24, { f: '#66727f', r: 4 });
+  const w = 300, h = w * CHIP.height / CHIP.width, k = ease((t - .5) / 1); g.save(); g.globalAlpha *= k; g.translate(X, lerp(Y - 60, Y, k) + 8 * Math.sin(t * 2.4)); g.scale(lerp(.3, 1, k), lerp(.3, 1, k)); box(-w / 2 - 8, -h / 2 - 8, w + 16, h + 16, { f: C.lo, r: 6 }); g.drawImage(CHIP, -w / 2, -h / 2, w, h); g.restore();
+  T('Everything is a miracle of', X, 215, { s: 64, w: 600, a: 'center', al: A(t, .2) }); T('Claude Opus 5.6', X, 375, { s: 170, w: 600, a: 'center', c: C.lo, al: A(t, .5, .6) });
+  const inn = 1 - A(t, .1, .7); [[530 - 500 * inn, 1, b1, C.up, 'Ssu-Wei Huang'], [1390 + 500 * inn, -1, b2, C.ok, 'Wei-Lin Chen']].forEach(r => { bower(r[0], F, 1.22, r[1], r[2], r[3]); T(r[4], r[0] - r[1] * 60, F + 62, { s: 40, w: 600, a: 'center' }); });
+}
+
 const S = {
   title(t, c) {
     const z = 8.5, [k, f] = loop(t - .5, 32, .36), w = HIST[0][k].w - ease((f - .55) / .45); carve(0, k, f, 1920 - w * z, -4, z);
@@ -254,7 +271,7 @@ const S = {
   },
 
   models(t, c) {
-    const o = 1 - A(t, c.o55 - .3, .3); T('Everything is a miracle of', 960, 420, { s: 74, w: 600, a: 'center', al: o * A(t, .3) }); T('Claude Opus 5.6', 960, 610, { s: 190, w: 600, a: 'center', c: C.lo, al: o * A(t, .6, .6) });
+    const o = 1 - A(t, c.o55 - .3, .3); if (o > 0) { g.save(); g.globalAlpha = o; miracle(t, c.o55); g.restore(); }
     const m = A(t, c.o55, .3) * (1 - A(t, c.lead - .3, .3)); if (m > 0) {
       g.save(); g.globalAlpha = m; const col = (x, a, name, cl) => { box(x, 150, 540, 800, { f: C.panel, r: 14, al: a }); T(name, x + 270, 240, { s: 64, w: 600, a: 'center', c: cl, al: a }); }, a1 = 1, a2 = A(t, c.opus), a3 = A(t, c.astra); col(100, a1, 'Opus 5.5', '#a9b8c6'); for (let i = 0; i < 32; i++) { const x = 150 + (i % 8) * 55, y = 320 + (i / 8 | 0) * 105, k = clamp(seg(t, c.o55, c.opus, .3, .65) * 32 - i); line([[x + 20, y], [x + 30, y + 26], [x + 14, y + 52], [x + 26, y + 80]], k > 0 ? C.bad : '#5b6a78', 8); } T('0 / 32', 370, 880, { s: 110, w: 600, a: 'center', c: C.bad, al: seg(t, c.o55, c.opus, .65, .7) });
       col(690, a2, 'Opus 5.6', C.lo); const k = seg(t, c.opus, c.astra, .35, .6), cx = 960, cy = 450; g.save(); g.globalAlpha *= a2; g.lineWidth = 16; g.strokeStyle = '#46525e'; g.beginPath(); g.arc(cx, cy, 140, 0, 7); g.stroke(); g.strokeStyle = C.lo; g.beginPath(); g.arc(cx, cy, 140, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * 11 / 60 * k); g.stroke(); T(Math.round(11 * k), cx, cy + 40, { s: 120, w: 600, a: 'center' }); T('min', cx, cy + 88, { s: 38, a: 'center', c: C.mute }); g.restore(); const e = seg(t, c.opus, c.astra, .7, .92); for (let i = 0; i < 394; i++) box(728 + (i % 33) * 14.2, 670 + (i / 33 | 0) * 14.2, 11, 11, { f: C.ok, r: 5, al: a2 * clamp(e * 394 - i) }); T('394 images', 960, 906, { s: 54, w: 600, a: 'center', c: C.ok, al: e });
