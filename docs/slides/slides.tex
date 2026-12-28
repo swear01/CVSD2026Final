@@ -12,6 +12,7 @@
 \definecolor{up}{HTML}{1F6FB2}
 \definecolor{lo}{HTML}{C2571A}
 \definecolor{soft}{HTML}{EEF1F4}
+\definecolor{ok}{HTML}{2E8B57}
 \setbeamercolor{normal text}{fg=ink}
 \setbeamercolor{frametitle}{fg=ink}
 \setbeamercolor{itemize item}{fg=mute}
@@ -123,7 +124,7 @@
     \end{column}
     \begin{column}{.5\textwidth}
       \pt{Compare the border with stored values}{Equal: everything outside is still valid.\\ Different: repeat only that half, with a wider window.}
-      \pt{Predict a failed check}{If all paths up to a border have merged, widen the window first. A wrong guess costs cycles, never the result. 4 failed checks in both scored images.}
+      \pt{Predict a failed check}{If all paths up to a border have merged, widen the window first. A wrong guess costs cycles, never the result. In both scored images, 2 of 62 updates failed the check.}
       \pt{Tune on other images}{Margins chosen on 75 photographs, checked on 74 others. Not on PAT2 or PAT5.}
     \end{column}
   \end{columns}
@@ -209,7 +210,7 @@
     \end{column}
   \end{columns}
   \vspace{1mm}
-  \src{Cycles in the early model: v6 90,026; with the window 73,727; with two DPs that meet in the middle 58,918. Real v7: cycles --32\,\%, die +28\,\%, period +9\,\%.}
+  \src{Cycles in the early model: v6 90,026; with the window 73,727; with two DPs that meet in the middle 58,918. Same photo (PAT2), v6 against v16: 42,894 and 28,124 cycles, 26,591 and 12,160 image reads for the DP. Real v7: cycles --32\,\%, die +28\,\%, period +9\,\%.}
   \note{\script{gain}}
 \end{frame}
 
@@ -219,7 +220,7 @@
     \begin{column}{.48\textwidth}
       \pt{Rule: do not tune for the two public images}{Window settings chosen on 75 photographs, checked on 74 others.}
       \pt{An example}{One setting: 73 cycles faster on the public images, slower on both groups of photographs. Not used.}
-      \pt{Result}{37\,\% fewer cycles than v6 on 149 photographs.}
+      \pt{Result}{37\,\% fewer cycles than v6 on 149 photographs. Every one is faster (17 to 45\,\%).}
     \end{column}
     \begin{column}{.48\textwidth}
       \pt{Two seams per pass}{Die at least 25\,\% larger (estimate).}
@@ -290,6 +291,28 @@
 \end{frame}
 
 % ----------------------------------------------------------------
+\begin{frame}{After the deadline: two clocks (not in our submission)}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.55\textwidth}
+      \textbf{Time for both scored images}\par{\scriptsize\color{mute}\textmu s, moving the image in and out against the rest\par}\vspace{2mm}
+      \begin{tikzpicture}[x=.7mm,y=1mm]
+        \foreach \y/\n/\a/\b/\t in {14/submitted/33.9/54.9/88.8,0/two clocks/24.2/56.1/80.3} {
+          \fill[ok!70] (0,\y) rectangle (\a,\y+8); \fill[up!70] (\a,\y) rectangle (\a+\b,\y+8);
+          \node[font=\small] at (\a/2,\y+4) {\a}; \node[font=\small] at (\a+\b/2,\y+4) {\b};
+          \node[anchor=west,font=\small\bfseries] at (\a+\b+1,\y+4) {\t}; \node[anchor=south west,font=\scriptsize] at (0,\y+8) {\n};}
+        \node[anchor=west,font=\scriptsize,ok] at (0,-4) {in and out}; \node[anchor=west,font=\scriptsize,up] at (34,-4) {compute};
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{.42\textwidth}
+      \pt{Two clocks}{Outside 1.10\,ns. The core takes 2 steps for every 3 ticks: 1.65\,ns, enough for the SRAMs.}
+      \pt{SRAMs in a ring}{6 \texttimes{} 6 places, the logic in the middle.}
+      \pt{Result so far}{2.80 instead of 3.11, 10\,\% better. Six public images correct in the layout simulation. Long tests still running.}
+    \end{column}
+  \end{columns}
+  \note{\script{after}}
+\end{frame}
+
+% ----------------------------------------------------------------
 \begin{frame}{Teamwork: everything is a miracle of Claude Opus 5.6}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.5\textwidth}
@@ -348,7 +371,7 @@
   Do not trust a result only because the tests pass.\par
   When the AI gives up, ask again.\par}
   \vspace{12mm}
-  {\large\bfseries\textcolor{lo}{Thank you. Questions?}\par}
+  {\large\textcolor{mute}{Thanks for listening.}\par}
   \note{\script{end}}
 \end{frame}
 
@@ -363,7 +386,7 @@
     \textbf{Total} & \textbf{57,691} & \\ \bottomrule
   \end{tabular}
   \par\vspace{5mm}
-  \src{PAT2: 28,124 cycles. PAT5: 29,567 cycles. Border checks caused only 4 repeats in both patterns together.}
+  \src{PAT2: 28,124 cycles. PAT5: 29,567 cycles. Border checks caused only 2 repeats in both patterns together.}
 \end{frame}
 
 \begin{frame}{Backup: what did not work}

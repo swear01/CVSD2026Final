@@ -3,10 +3,10 @@ const fs = require('fs'), path = require('path'), assert = require('assert'), S 
 const dir = path.join(__dirname, '../../00_TB/PATTERN/');
 const read = f => Uint8Array.from(fs.readFileSync(dir + f, 'utf8').split('\n').flatMap(l => l.split('//')[0].trim().match(/../g) || []).map(x => parseInt(x, 16)));
 global.window = {}; require('./img.js');
-let mean = 0;
+let mean = 0; const HISTS = [];
 for (const [n, ks] of [['00', [8, 15, 32]], ['01', [11, 25, 32]]]) {
   const pix = read(`IMG${n}_in.dat`); assert.deepEqual(Buffer.from(window.IMG[+n], 'base64'), Buffer.from(pix), 'img.js differs from the pattern');
-  const h = S.carveAll(pix, 32);
+  const h = S.carveAll(pix, 32); HISTS.push(h);
   for (const k of ks) assert.deepEqual(Uint8Array.from(h[k].img.flatMap(r => [...r])), read(`IMG${n}_out_seam${k}.dat`));
   for (const x of h) assert.equal(Math.min(...S.join(x.img, x.M, x.G)), Math.min(...x.M[S.H - 1]));
   for (const x of h) {                       // the 7-bit keys: the seam of the two halves is the golden one, and the largest merge row between two columns is where they meet
@@ -18,3 +18,14 @@ for (const [n, ks] of [['00', [8, 15, 32]], ['01', [11, 25, 32]]]) {
   console.log(`IMG${n}: golden images equal for ${ks} seams; ${(f * 100).toFixed(1)} % of the costs change after a seam`);
 }
 console.log(`mean ${(mean * 100).toFixed(1)} % = 1 in ${(1 / mean).toFixed(1)}`);
+// The measured data: no cost changed outside the windows that the submitted chip computed, except in the one that it then repeated (its second repeat, in IMG01, was not needed for the costs).
+require('./real.js'); const R = window.REAL;
+[0, 1].forEach(n => {
+  const h = HISTS[n], w = [24, 24, 24, 24, 24, 24, 24, 20], out = [];
+  R.passes[n].slice(0, 31).forEach(([slab, ...mask], q) => {
+    w[slab]--; const e = w.reduce((a, x) => [...a, a[a.length - 1] + x], [0]), rows = [h[q + 1].chg.slice(0, 64), h[q + 1].chgG]; assert.equal(e[8], h[q + 1].w);
+    if (mask.some((m, lo) => rows[lo].some(r => r.some((x, j) => x && !(m >> e.findLastIndex(v => v <= j) & 1))))) out.push(q + 1);
+  });
+  assert.deepEqual(out, n ? [] : R.again[0]); assert.equal(R.again[n].length, 1);
+});
+console.log('chip data: 62 updates, nothing changed outside the windows except in the repeated one');
