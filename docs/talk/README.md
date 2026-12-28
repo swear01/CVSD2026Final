@@ -6,17 +6,20 @@ The narrated presentation. It is a web page, not a video: `talk.js` draws every 
 
 | Plan | How |
 |---|---|
-| 1. The page speaks | button **AI voice** |
-| 2. We speak, the same animation runs | button **We speak**, or M at any moment. No sound; the clock runs slower, so the talk always takes 9:30 |
+| 1. The page speaks | **Start** |
+| 2. We speak, the same animation runs | the same, with **Voice off** (M) and a lower speed, for example 0.80× = 9:34 |
 | 3. Slides | `docs/slides/slides.pdf` |
 
-For plan 2, a second window opens, the prompter: it shows the script, the current line and the time. Keep it on your own screen. If Chrome blocks it, allow pop-ups for the page and press P. Fall behind: ↑ goes back one step, Space waits. `?min=9` changes the length, `?t=123` starts at that second of the narration.
+The speed goes from 0.50× to 2.00× with − and +, on the start page, in the bar at the bottom, or on the keyboard. It changes the voice and the pictures together, and the clock shows the new length. 1.00× is 7:39.
+
+For plan 2, press P for the prompter, a second window: it shows the script, the current line and the time. Keep it on your own screen. If Chrome blocks it, allow pop-ups for the page and press P again. Fall behind: ↑ goes back one step, Space waits. `?speed=0.8` sets the speed at the start, `?t=123` starts at that second of the narration.
 
 | Key | |
 |---|---|
 | Space | pause, continue |
 | ← → / ↑ ↓ | scene / step |
-| M | AI voice, or we speak (captions off) |
+| − + | slower, faster |
+| M | voice on, off |
 | P | prompter |
 | C | captions on, off |
 | F | full screen |

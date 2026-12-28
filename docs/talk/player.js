@@ -1,30 +1,30 @@
-// Clock, sound, keys and the prompter. With the voice on, the audio is the clock. When we speak ourselves there is no sound,
-// and the same clock runs slower, so that the whole talk always takes ?min= minutes (9.5). Every frame is a pure function of (scene, time).
+// Clock, sound, speed, keys and the prompter. The audio is the clock, also when it is muted because we speak ourselves.
+// ?speed=0.8 sets the speed at the start. Every frame is a pure function of (scene, time).
 'use strict';
 const $ = id => document.getElementById(id), SC = window.TIMING, cv = $('cv'), view = cv.getContext('2d'), query = new URLSearchParams(location.search);
 const audio = SC.map(s => { const a = new Audio((window.AUDIO || {})[s.id] || `audio/${s.id}.mp3`); a.preload = 'auto'; return a; });
 const total = SC.reduce((a, s) => a + s.dur, 0), before = SC.map((_, i) => SC.slice(0, i).reduce((a, s) => a + s.dur, 0));
-const slow = total / (60 * clamp(+query.get('min') || 9.5, 5, 30));
-let cur = 0, base = 0, at0 = 0, playing = false, spoken = true, caps = true, idle, prompt = null;
-const now = () => performance.now() / 1000, rate = () => spoken ? 1 : slow;
-const raw = () => base + (now() - at0) * rate(), time = () => Math.min(playing ? raw() : base, SC[cur].dur);
+let cur = 0, base = 0, at0 = 0, playing = false, spoken = true, caps = true, speed = 1, idle, prompt = null;
+const now = () => performance.now() / 1000, raw = () => base + (now() - at0) * speed, time = () => Math.min(playing ? raw() : base, SC[cur].dur);
 function go(i, t = 0, play = playing) {
-  audio.forEach((a, k) => { if (k !== i || !spoken) a.pause(); });
-  cur = i; base = t; at0 = now(); playing = play; if (!spoken) return; const a = audio[i];
+  audio.forEach((a, k) => { if (k !== i) a.pause(); });
+  cur = i; base = t; at0 = now(); playing = play; const a = audio[i]; a.muted = !spoken; a.playbackRate = speed;
   if (Math.abs(a.currentTime - t) > .03 || a.ended) a.currentTime = t;
-  if (play) a.play().catch(() => {}); else a.pause();        // without sound the clock below still runs
+  if (play) a.play().catch(() => {}); else a.pause();        // if the audio fails, the clock still runs
 }
 const next = () => cur < SC.length - 1 ? go(cur + 1, 0) : go(cur, SC[cur].dur, false);
-audio.forEach((a, i) => a.addEventListener('ended', () => { if (playing && spoken && i === cur && cur < SC.length - 1) next(); }));
+audio.forEach((a, i) => a.addEventListener('ended', () => { if (playing && i === cur && cur < SC.length - 1) next(); }));
 function sync() {                                            // follow the audio clock; small differences are ignored
   if (!playing) return; const a = audio[cur];
-  if (spoken && !a.paused && a.readyState > 2 && Math.abs(a.currentTime - time()) > .08) { base = a.currentTime; at0 = now(); }
-  if (raw() >= SC[cur].dur + (spoken ? .1 : 0)) next();
+  if (!a.paused && a.readyState > 2 && Math.abs(a.currentTime - time()) > .08) { base = a.currentTime; at0 = now(); }
+  if (raw() >= SC[cur].dur + .1) next();
 }
-function voiceOn(on) { const t = time(); spoken = on; caps = on; go(cur, t); }      // the captions would not match our own words; C brings them back
+function setVoice(on) { spoken = on; audio[cur].muted = !on; show(); }
+function setSpeed(x) { const t = time(); speed = clamp(Math.round(x * 20) / 20, .5, 2); go(cur, t); show(); }
+function show() { const all = (q, f) => document.querySelectorAll(q).forEach(f); all('.rate', e => e.textContent = speed.toFixed(2) + '×'); all('.voice', e => e.textContent = spoken ? 'Voice on' : 'Voice off'); $('go').textContent = `Start (${mmss(total / speed)})`; }
 function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080), d = Math.min(2, devicePixelRatio || 1); cv.style.width = 1920 * k + 'px'; cv.style.height = 1080 * k + 'px'; cv.width = Math.round(1920 * k * d); cv.height = Math.round(1080 * k * d); }
 const segs = SC.map((s, i) => { const e = document.createElement('i'), b = document.createElement('b'); e.style.flex = s.dur; e.title = s.title; e.append(b); $('bar').insertBefore(e, $('clock')); e.onclick = v => { const r = e.getBoundingClientRect(); go(i, (v.clientX - r.left) / r.width * s.dur); }; return b; });
-const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, clock = t => `${mmss((before[cur] + t) / rate())} / ${mmss(total / rate())}`;
+const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, clock = t => `${mmss((before[cur] + t) / speed)} / ${mmss(total / speed)}`;
 function paint(i, t) { view.setTransform(cv.width / 1920, 0, 0, cv.height / 1080, 0, 0); drawTalk(view, SC, i, t, caps, spoken); }
 function frame() { requestAnimationFrame(frame); sync(); const t = time(); paint(cur, t); segs.forEach((b, i) => b.style.transform = `scaleX(${i < cur ? 1 : i > cur ? 0 : t / SC[i].dur})`); $('clock').textContent = clock(t); showPrompt(t); }          // the next frame is asked for first, so one bad frame cannot stop the talk
 const step = d => { const c = [0, ...Object.values(SC[cur].cues), SC[cur].dur], t = time(); if (d > 0) { const n = c.find(x => x > t + .05); n >= SC[cur].dur || n === undefined ? next() : go(cur, n); } else go(cur, c.filter(x => x < t - 1).pop() ?? 0); };
@@ -46,16 +46,17 @@ function showPrompt(t) {
 
 const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 1800); };
 addEventListener('mousemove', wake); addEventListener('resize', fit); addEventListener('pagehide', () => prompt && prompt.w.close());
-const begin = on => { $('start').hidden = true; document.activeElement.blur(); voiceOn(on); go(cur, base, true); };
-$('go').onclick = () => begin(true); $('self').onclick = () => { openPrompt(); begin(false); }; $('self').textContent = `We speak (${mmss(total / slow)}, no sound)`; $('go').textContent = `AI voice (${mmss(total)})`;
+const begin = () => { $('start').hidden = true; go(cur, base, true); };
+$('go').onclick = begin; document.querySelectorAll('.slower').forEach(e => e.onclick = () => setSpeed(speed - .05)); document.querySelectorAll('.faster').forEach(e => e.onclick = () => setSpeed(speed + .05)); document.querySelectorAll('.rate').forEach(e => e.onclick = () => setSpeed(1)); document.querySelectorAll('.voice').forEach(e => e.onclick = () => setVoice(!spoken));
+addEventListener('click', () => document.activeElement.blur());      // so that Space does not press the same button again
 function key(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const waiting = !$('start').hidden, k = (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.code === 'Space' ? ' ' : e.key).toLowerCase(); if (waiting && (k === ' ' || k === 'enter') && document.activeElement.tagName === 'BUTTON') return;       // the focused button gets it
-  const f = { ' ': () => waiting ? begin(true) : go(cur, time(), !playing), arrowright: () => cur < SC.length - 1 && go(cur + 1), arrowleft: () => go(time() > 2 ? cur : Math.max(0, cur - 1)),
-    arrowdown: () => step(1), arrowup: () => step(-1), m: () => voiceOn(!spoken), p: openPrompt, c: () => caps = !caps, f: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }[k];
+  const f = { ' ': () => waiting ? begin() : go(cur, time(), !playing), arrowright: () => cur < SC.length - 1 && go(cur + 1), arrowleft: () => go(time() > 2 ? cur : Math.max(0, cur - 1)),
+    arrowdown: () => step(1), arrowup: () => step(-1), m: () => setVoice(!spoken), '-': () => setSpeed(speed - .05), '+': () => setSpeed(speed + .05), '=': () => setSpeed(speed + .05), p: openPrompt, c: () => caps = !caps, f: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }[k];
   if (f) { e.preventDefault(); f(); }
 }
 addEventListener('keydown', key);
 const q = clamp(+query.get('t') || 0, 0, total);     // ?t=123 starts at that second
 if (q) { let i = SC.length - 1; while (before[i] > q) i--; base = Math.min(q - before[i], SC[i].dur); cur = i; }
-fit(); document.fonts.load('400 20px Fira'); document.fonts.load('600 20px Fira'); document.fonts.ready.then(frame);
+fit(); setSpeed(+query.get('speed') || 1); document.fonts.load('400 20px Fira'); document.fonts.load('600 20px Fira'); document.fonts.ready.then(frame);
