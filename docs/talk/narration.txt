@@ -1,6 +1,9 @@
 # title | Seam Carving Engine
-{names}Hi everyone, we're team 055. You all built the same seam carver, so we'll go straight to how ours works. Oh, and this isn't a video. The browser carved those seams itself, just now.
+{names}Hi everyone, we're team 055. You all built a seam carver too, so we'll keep the problem short. Oh, and this isn't a video. The browser carved those seams itself, just now.
 {base}Let me show you the ending first. After five weeks we had version 6, and we thought it was pretty solid. Then, right before the deadline, we threw out the architecture and started over. Twenty nine hours later, our score was almost twenty percent better. This talk is about those twenty nine hours.
+
+# problem | The problem
+{img}So, the problem first. The chip gets a small photo, and it has to make it narrower, without squeezing it. {cost}It looks for edges, because a cut through an edge looks bad. {seam}Then it finds the cheapest path from top to bottom. That's a seam. One pixel in every row, and each step moves at most one column. {repeat}Take it out, and start again, up to 32 times. {score}The score is chip area times time. So the chip has to be small and fast, and every pixel has to match the golden answer.
 
 # waste | Only one cost in nine changes
 {v6}Version 6 worked the way most designs in this class probably do. You take out one seam, and then you run the DP over almost the whole image again. Thirty two seams, thirty two sweeps.
@@ -54,7 +57,7 @@
 
 # after | After the deadline: two clocks
 {why}Or so we thought. After the deadline, we just kept going. So this part is not in our submission. The chip we handed in has one clock for everything. Moving the image in and out takes more than a third of the time, and all of it runs at the speed of the SRAMs.
-{two}So we tried two clocks. The outside ticks every 1.1 nanoseconds. That's too fast for the SRAMs, so the core needs a slower one. {count}A small counter goes one, two, three, again and again. {high}On one, we let the high half of the tick through. {low}On two, we let the low half through. And on three, nothing. {both}Put them together, and you get two even steps for every three ticks. {safe}Each step is 1.65 nanoseconds, and that's enough for the SRAMs. That clock is just a counter, two gates, and an OR.
+{two}So we tried two clocks. The outside ticks every 1.1 nanoseconds. That's too fast for the SRAMs, so the core needs a slower one. {count}A small counter goes one, two, three, again and again. {high}On one, we let the high half of the tick through. {low}On two, we let the low half through, upside down. And on three, nothing. {both}Put them together, and you get two even steps for every three ticks. {safe}Each step is 1.65 nanoseconds, and that's enough for the SRAMs. That clock is just a counter, two gates, and an OR.
 {gain}Now the pins run fast. And with the next tricks, the core is almost as fast as before.
 {ring}We also moved the SRAMs into a ring, with the logic in the middle. It's the same circuit, but more than two thirds of the slow paths were gone.
 
@@ -75,9 +78,9 @@
 {astra}GPT 6.3 Astra got the same question, and it found the same idea by itself. It even noticed some memory conflicts that Opus had missed. But to be fair, we had asked it to stay close to 29 SRAMs. So a lot of data went into registers, and the chip looked too big.
 {lead}Then Opus 5.6 took over. It went for 32 SRAMs, it wrote the main part of the RTL, and the next morning we had a chip. Astra wrote some of the other parts, and it caught a real bug. So both of them had the idea. Opus 5.6 turned it into a finished chip. {gdp}That wasn't a fair test, of course. But there's a public benchmark for chip design, and it shows the same order.
 
-# ai | We said no twice
-{hours}All in all, that's about 800 hours of AI work. One main agent gave out the tasks, and other agents checked the results. Look at the last day.
-{human}So what was left for us? Mostly two things. We set the goals. And twice, when the AI wanted to stop, we didn't let it.
+# ai | AI usage, and what the two of us did
+{hours}All in all, that's about 800 hours of AI work. One main agent gave out the tasks, and other agents checked the results. Look at the last day. {tokens}The models read 38 billion tokens, almost all of them from the cache, and they wrote 110 million. At API prices, that's about fifteen and a half thousand dollars.
+{human}So what did the two of us do? We took this problem to all the big AI models together. {roles}One of us ran the AI sessions. The other one brought the ideas. {no}And twice, when the AI wanted to stop, we didn't let it.
 {try}The first time was right at the start. Opus 5.6 had just found the new architecture, and then it told us not to build it. There wasn't enough time. We said, try it anyway. {again}The second time was at those last 42 paths. Both times, it worked.
 
 # end | What we learned

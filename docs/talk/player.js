@@ -23,7 +23,7 @@ function setVoice(on) { spoken = on; audio[cur].muted = !on; show(); }
 function setSpeed(x) { const t = time(); speed = clamp(Math.round(x * 20) / 20, .5, 2); go(cur, t); show(); }
 function show() { const all = (q, f) => document.querySelectorAll(q).forEach(f); all('.rate', e => e.textContent = speed.toFixed(2) + '×'); all('.voice', e => e.textContent = spoken ? 'Voice on' : 'Voice off'); $('go').lastChild.textContent = mmss(total / speed); }
 function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080), d = Math.min(2, devicePixelRatio || 1); cv.style.width = 1920 * k + 'px'; cv.style.height = 1080 * k + 'px'; $('start').style.setProperty('--k', k); cv.width = Math.round(1920 * k * d); cv.height = Math.round(1080 * k * d); }
-// The segments of the talk: every scene, cut at its cues. A click on a segment, and the keys up and down, go to its start.
+// The segments of the talk: every scene, cut at its cues. A click on a segment, and the keys left and right, go to its start.
 const PARTS = SC.flatMap((s, i) => { const c = [0, ...Object.values(s.cues).filter(x => x > .5).sort((a, b) => a - b)]; return c.map((t, k) => ({ i, k, t, end: c[k + 1] ?? s.dur })); });
 const segs = PARTS.map(p => { const e = document.createElement('i'), b = document.createElement('b'); e.style.flex = p.end - p.t; if (p.i && !p.k) e.style.marginLeft = '7px'; e.title = SC[p.i].title; e.append(b); $('bar').insertBefore(e, $('clock')); e.onclick = () => go(p.i, p.t); return b; });
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, clock = t => `${mmss((before[cur] + t) / speed)} / ${mmss(total / speed)}`;
@@ -54,8 +54,9 @@ addEventListener('click', () => document.activeElement.blur());      // so that 
 function key(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const waiting = !$('start').hidden, k = (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.code === 'Space' ? ' ' : e.key).toLowerCase(); if (waiting && (k === ' ' || k === 'enter') && document.activeElement.tagName === 'BUTTON') return;       // the focused button gets it
-  const f = { ' ': () => waiting ? begin() : go(cur, time(), !playing), arrowright: () => cur < SC.length - 1 && go(cur + 1), arrowleft: () => go(time() > 2 ? cur : Math.max(0, cur - 1)),
-    arrowdown: () => step(1), arrowup: () => step(-1), m: () => setVoice(!spoken), '-': () => setSpeed(speed - .05), '+': () => setSpeed(speed + .05), '=': () => setSpeed(speed + .05), p: openPrompt, c: () => caps = !caps, f: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }[k];
+  if (waiting && k.startsWith('arrow')) return;        // the start page stays where it is
+  const f = { ' ': () => waiting ? begin() : go(cur, time(), !playing), arrowright: () => step(1), arrowleft: () => step(-1),
+    arrowdown: () => cur < SC.length - 1 && go(cur + 1), arrowup: () => go(time() > 2 ? cur : Math.max(0, cur - 1)), m: () => setVoice(!spoken), '-': () => setSpeed(speed - .05), '+': () => setSpeed(speed + .05), '=': () => setSpeed(speed + .05), p: openPrompt, c: () => caps = !caps, f: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }[k];
   if (f) { e.preventDefault(); f(); }
 }
 addEventListener('keydown', key);

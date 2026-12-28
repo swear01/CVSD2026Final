@@ -2,10 +2,10 @@ window.TIMING = [
 {
 "id": "title",
 "title": "Seam Carving Engine",
-"dur": 22.006,
+"dur": 21.435,
 "cues": {
 "names": 0.0,
-"base": 8.586
+"base": 8.016
 },
 "caps": [
 [
@@ -15,46 +15,111 @@ window.TIMING = [
 ],
 [
 1.84,
-4.84,
-"You all built the same seam carver, so we'll go straight to how ours works."
+4.27,
+"You all built a seam carver too, so we'll keep the problem short."
 ],
 [
-4.97,
-6.15,
+4.4,
+5.58,
 "Oh, and this isn't a video."
 ],
 [
-6.28,
-8.11,
+5.71,
+7.54,
 "The browser carved those seams itself, just now."
 ],
 [
-8.59,
-9.87,
+8.02,
+9.3,
 "Let me show you the ending first."
 ],
 [
-10.0,
-12.86,
+9.43,
+12.29,
 "After five weeks we had version 6, and we thought it was pretty solid."
 ],
 [
-12.99,
-16.03,
+12.42,
+15.46,
 "Then, right before the deadline, we threw out the architecture and started over."
 ],
 [
-16.16,
-19.03,
+15.59,
+18.46,
 "Twenty nine hours later, our score was almost twenty percent better."
 ],
 [
-19.16,
-20.83,
+18.59,
+20.26,
 "This talk is about those twenty nine hours."
 ]
 ],
-"key": "9a0cb0ac63e5"
+"key": "6a782fb323da"
+},
+{
+"id": "problem",
+"title": "The problem",
+"dur": 21.018,
+"cues": {
+"img": 0.0,
+"cost": 4.258,
+"seam": 6.608,
+"repeat": 12.397,
+"score": 14.758
+},
+"caps": [
+[
+0.0,
+0.95,
+"So, the problem first."
+],
+[
+1.08,
+3.36,
+"The chip gets a small photo, and it has to make it narrower,"
+],
+[
+3.36,
+4.13,
+"without squeezing it."
+],
+[
+4.26,
+6.48,
+"It looks for edges, because a cut through an edge looks bad."
+],
+[
+6.61,
+8.5,
+"Then it finds the cheapest path from top to bottom."
+],
+[
+8.63,
+9.37,
+"That's a seam."
+],
+[
+9.5,
+12.27,
+"One pixel in every row, and each step moves at most one column."
+],
+[
+12.4,
+14.63,
+"Take it out, and start again, up to 32 times."
+],
+[
+14.76,
+16.06,
+"The score is chip area times time."
+],
+[
+16.19,
+19.84,
+"So the chip has to be small and fast, and every pixel has to match the golden answer."
+]
+],
+"key": "c16774a6b682"
 },
 {
 "id": "waste",
@@ -1000,121 +1065,121 @@ window.TIMING = [
 {
 "id": "after",
 "title": "After the deadline: two clocks",
-"dur": 44.395,
+"dur": 44.924,
 "cues": {
 "why": 0.0,
-"two": 11.548,
-"count": 17.455,
-"high": 19.828,
-"low": 21.658,
-"both": 24.278,
-"safe": 27.083,
-"gain": 33.185,
-"ring": 37.426
+"two": 11.536,
+"count": 17.442,
+"high": 19.815,
+"low": 21.657,
+"both": 24.858,
+"safe": 27.671,
+"gain": 33.733,
+"ring": 37.946
 },
 "caps": [
 [
 0.0,
-0.75,
+0.73,
 "Or so we thought."
 ],
 [
-0.88,
-2.38,
+0.86,
+2.37,
 "After the deadline, we just kept going."
 ],
 [
-2.51,
-4.15,
+2.5,
+4.14,
 "So this part is not in our submission."
 ],
 [
-4.28,
-6.39,
+4.27,
+6.38,
 "The chip we handed in has one clock for everything."
 ],
 [
-6.52,
-8.92,
+6.51,
+8.9,
 "Moving the image in and out takes more than a third of the time,"
 ],
 [
-8.92,
-11.07,
+8.9,
+11.06,
 "and all of it runs at the speed of the SRAMs."
 ],
 [
-11.55,
-12.53,
+11.54,
+12.52,
 "So we tried two clocks."
 ],
 [
-12.66,
-14.67,
+12.65,
+14.66,
 "The outside ticks every 1.1 nanoseconds."
 ],
 [
-14.8,
-17.33,
+14.79,
+17.31,
 "That's too fast for the SRAMs, so the core needs a slower one."
 ],
 [
-17.46,
-19.7,
+17.44,
+19.68,
 "A small counter goes one, two, three, again and again."
 ],
 [
-19.83,
+19.81,
 21.53,
 "On one, we let the high half of the tick through."
 ],
 [
 21.66,
-23.0,
-"On two, we let the low half through."
+23.58,
+"On two, we let the low half through, upside down."
 ],
 [
-23.13,
-24.15,
+23.71,
+24.73,
 "And on three, nothing."
 ],
 [
-24.28,
-26.95,
+24.86,
+27.54,
 "Put them together, and you get two even steps for every three ticks."
 ],
 [
-27.08,
-30.3,
+27.67,
+30.85,
 "Each step is 1.65 nanoseconds, and that's enough for the SRAMs."
 ],
 [
-30.43,
-32.71,
+30.98,
+33.25,
 "That clock is just a counter, two gates, and an OR."
 ],
 [
-33.19,
-34.28,
+33.73,
+34.83,
 "Now the pins run fast."
 ],
 [
-34.41,
-36.95,
+34.96,
+37.47,
 "And with the next tricks, the core is almost as fast as before."
 ],
 [
-37.43,
-40.18,
+37.95,
+40.7,
 "We also moved the SRAMs into a ring, with the logic in the middle."
 ],
 [
-40.31,
-43.21,
+40.83,
+43.74,
 "It's the same circuit, but more than two thirds of the slow paths were gone."
 ]
 ],
-"key": "573139846e9e"
+"key": "5f324aa72e7d"
 },
 {
 "id": "tricks",
@@ -1395,22 +1460,25 @@ window.TIMING = [
 },
 {
 "id": "ai",
-"title": "We said no twice",
-"dur": 24.487,
+"title": "AI usage, and what the two of us did",
+"dur": 36.115,
 "cues": {
 "hours": 0.0,
-"human": 6.771,
-"try": 12.752,
-"again": 20.283
+"tokens": 6.418,
+"human": 15.06,
+"roles": 18.647,
+"no": 21.496,
+"try": 24.368,
+"again": 31.906
 },
 "caps": [
 [
 0.0,
-2.23,
+2.22,
 "All in all, that's about 800 hours of AI work."
 ],
 [
-2.36,
+2.35,
 5.28,
 "One main agent gave out the tasks, and other agents checked the results."
 ],
@@ -1420,57 +1488,77 @@ window.TIMING = [
 "Look at the last day."
 ],
 [
-6.77,
-7.72,
-"So what was left for us?"
+6.42,
+10.03,
+"The models read 38 billion tokens, almost all of them from the cache,"
 ],
 [
-7.85,
-8.77,
-"Mostly two things."
+10.03,
+11.47,
+"and they wrote 110 million."
 ],
 [
-8.9,
-9.75,
-"We set the goals."
+11.6,
+14.58,
+"At API prices, that's about fifteen and a half thousand dollars."
 ],
 [
-9.88,
-12.27,
+15.06,
+16.26,
+"So what did the two of us do?"
+],
+[
+16.39,
+18.52,
+"We took this problem to all the big AI models together."
+],
+[
+18.65,
+20.03,
+"One of us ran the AI sessions."
+],
+[
+20.16,
+21.37,
+"The other one brought the ideas."
+],
+[
+21.5,
+23.89,
 "And twice, when the AI wanted to stop, we didn't let it."
 ],
 [
-12.75,
-14.07,
+24.37,
+25.68,
 "The first time was right at the start."
 ],
 [
-14.2,
-17.93,
+25.81,
+29.54,
 "Opus 5.6 had just found the new architecture, and then it told us not to build it."
 ],
 [
-18.06,
-18.96,
+29.67,
+30.59,
 "There wasn't enough time."
 ],
 [
-19.09,
-20.15,
+30.72,
+31.78,
 "We said, try it anyway."
 ],
 [
-20.28,
-22.24,
+31.91,
+33.86,
 "The second time was at those last 42 paths."
 ],
 [
-22.37,
-23.31,
+33.99,
+34.93,
 "Both times, it worked."
 ]
 ],
-"key": "f3694fe74abd"
+"key": "c79bdc2d111c"
 },
 {
 "id": "end",
