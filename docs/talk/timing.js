@@ -1160,18 +1160,18 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: old ideas, new score",
-"dur": 46.343,
+"dur": 46.69,
 "cues": {
 "back": 0.0,
-"bits": 9.536,
-"early": 14.082,
-"score": 22.525,
-"open": 26.29,
-"bug": 28.237,
-"gap": 32.726,
-"fix": 36.074,
-"ok": 38.188,
-"total": 41.144
+"bits": 9.538,
+"early": 14.083,
+"score": 22.524,
+"open": 26.339,
+"bug": 28.285,
+"gap": 32.773,
+"fix": 36.122,
+"ok": 38.237,
+"total": 40.875
 },
 "caps": [
 [
@@ -1201,11 +1201,11 @@ window.TIMING = [
 ],
 [
 9.54,
-10.84,
+10.85,
 "The 11 bit costs are back, too."
 ],
 [
-10.97,
+10.98,
 13.6,
 "This time with the safe rule, and about six percent less logic."
 ],
@@ -1221,66 +1221,66 @@ window.TIMING = [
 ],
 [
 18.63,
-20.54,
+20.55,
 "If we're right, the next pass can start much earlier."
 ],
 [
-20.67,
-22.05,
+20.68,
+22.04,
 "If we're wrong, we just trace again."
 ],
 [
-22.53,
-26.16,
-"In five more versions, the number went from 3.11 down to 2.74."
+22.52,
+26.21,
+"In five more versions, our score went from 3.11 down to 2.74."
 ],
 [
-26.29,
-27.76,
+26.34,
+27.8,
 "All six public images were correct."
 ],
 [
-28.24,
-29.13,
+28.28,
+29.18,
 "But it happened again."
 ],
 [
-29.26,
-32.6,
+29.31,
+32.64,
 "We built 301 special images, and one of them broke the last four versions."
 ],
 [
-32.73,
-33.72,
+32.77,
+33.77,
 "It was that shorter gap."
 ],
 [
-33.85,
-35.94,
+33.9,
+35.99,
 "The next row came too early, and a queue ran over."
 ],
 [
-36.07,
-37.71,
+36.12,
+37.76,
 "So now, in that one case, the row waits."
 ],
 [
-38.19,
-41.01,
-"Now all our special images are right, more than four thousand of them."
+38.24,
+40.74,
+"We built four thousand more, and now every single one is right."
 ],
 [
-41.14,
-43.1,
-"With a new layout, the score is 2.79."
+40.87,
+43.45,
+"The clock is a bit slower, so the score is 2.79."
 ],
 [
-43.23,
-45.16,
+43.58,
+45.51,
 "That's ten percent better than what we handed in."
 ]
 ],
-"key": "d69fe364f770"
+"key": "9e421c235ea7"
 },
 {
 "id": "models",

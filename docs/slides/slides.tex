@@ -325,12 +325,12 @@
     \textcolor{lo}{v28.5} & 1.08 & 72,832 & \textcolor{lo}{2.74} & \textcolor{lo}{known bug} & One register stage less \\
     \textbf{v28.6} & 1.10 & 72,832 & \textcolor{ok}{\textbf{2.79}} & \textcolor{ok}{4,301 of 4,301} & Bug fixed, new layout \\ \bottomrule
   \end{tabular}\par\endgroup
-  \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. New cycles: outside ticks. Special images: RTL simulation.}
+  \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. New cycles: outside ticks. Special images: RTL simulation; v28.1 has not had the full test.}
   \vspace{1mm}
   \keyfact{\textcolor{lo}{$-$1.2\,\% cycles}}{a row every 5 cycles, not 6}\hfill\keyfact{\textcolor{ok}{$-$6\,\% logic}}{11-bit costs, safe rule}\hfill\keyfact{\textcolor{ok}{$-$1.9\,\% cycles}}{early trace of the path}\par
   \vspace{1mm}
   {\scriptsize \textcolor{lo}{\textbf{Known bug, v28.2 to v28.5:} the next row comes too early and a queue overflows; 1 of 301 special images is wrong.}\par
-  \textcolor{ok}{\textbf{v28.6, 10\,\% below the submitted chip:}} in that case the row waits. Simulated after layout at 1.10\,ns. Not done: DRC and LVS with ICV, PrimeTime, power. Almost no setup reserve.\par}
+  \textcolor{ok}{\textbf{v28.6, 10\,\% below the submitted chip:}} in that case the row waits. Simulated after layout at 1.10\,ns. Not done: DRC and LVS with ICV, GDS, PrimeTime, power, ADFP. Almost no setup reserve.\par}
   \note{\script{more}}
 \end{frame}
 
