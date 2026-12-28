@@ -400,16 +400,16 @@
 \begin{frame}{AI usage, and what the two of us did}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.47\textwidth}
-      \textbf{Agent working time}\par\vspace{2mm}
+      \textbf{Agent working time}\par\vspace{1mm}
       \begin{tikzpicture}[x=.068mm,y=1mm]
-        \foreach \y/\n/\v/\c in {16/Claude/482/lo,8/{Codex (GPT)}/324/up,0/Others/5/mute} {
-          \fill[\c!70] (0,\y) rectangle (\v,\y+6.5);
-          \node[anchor=east,font=\small] at (-12,\y+3.2) {\n};
-          \node[anchor=west,font=\small\bfseries] at (\v+6,\y+3.2) {\v\,h};}
+        \foreach \y/\n/\v/\c in {14/Claude/482/lo,7/{Codex (GPT)}/324/up,0/Others/5/mute} {
+          \fill[\c!70] (0,\y) rectangle (\v,\y+5.6);
+          \node[anchor=east,font=\small] at (-12,\y+2.8) {\n};
+          \node[anchor=west,font=\small\bfseries] at (\v+6,\y+2.8) {\v\,h};}
       \end{tikzpicture}
       \par\vspace{2mm}
       {\small \textbf{Until Dec.\ 21:} Claude Opus 5.5 and Sonnet 5.5; GPT-6.2 Astra and Sol, GPT-6.3 Astra\par\vspace{1mm}\textbf{From Dec.\ 22 (v7--v16):} mostly Claude Opus 5.6\par}\vspace{2mm}
-      \src{535 sessions. HAPI session records, Nov.\ 21 to Dec.\ 23. EDA run time not included.}
+      \src{535 sessions, Nov.\ 21 to Dec.\ 23, without EDA run time.}
       \vspace{1mm}{\small \textbf{38 billion tokens read}, 98\,\% from the cache; 110 million written\par\textbf{About \$15,500} at API list prices\par}
     \end{column}
     \begin{column}{.49\textwidth}
