@@ -9,14 +9,16 @@ The AI voice gives the whole talk. It takes 9:10 at 1.00×; the limit is 10 minu
 | Plan | How |
 |---|---|
 | 1. The web page | open the address above |
-| 2. No network, or the page fails | the offline file `cvsd-talk.html`: the same talk with the voice inside, also in Chrome |
+| 2. No network, or the page fails | the offline file `cvsd-talk.html` in Chrome: the same talk with the voice inside. It is not in Git: make it before the talk (see Publish) and keep a copy on the presenting computer |
 | 3. Slides | `docs/slides/slides.pdf`, with the script in `notes.pdf` |
 
-**Start with sound:** share the tab first (see Google Meet below). On the start page check that the buttons show `1.00×` and `Voice on`. Then click **Start** or press Space: the voice begins at once. Before that click there is no sound. If you hear nothing, press M and look for "Voice on", then check that the Chrome tab and the computer are not muted. To begin again, reload the page.
+**Start with sound:** share the tab first (see Google Meet below). On the start page check that the buttons show `1.00×` and `Voice on`. Then click **Start** or press Space: the voice begins at once. Before that click there is no sound. To begin again, reload the page.
 
-The speed goes from 0.50× to 2.00× with − and +; it changes the voice and the pictures together. `?t=123` starts at that second of the narration, after Start.
+**No sound:** move the mouse and read the voice button in the bar at the bottom. If it does not say `Voice on`, click it. Then check that the Chrome tab and the computer are not muted. Still silent: press Space twice.
 
-If the voice fails, press P for the prompter, a second window with the script, the current line and the time, and read from it. If Chrome blocks the window, allow pop-ups for the page and press P again.
+The speed goes from 0.50× to 2.00× with − and +; it changes the voice and the pictures together. A click on the number goes back to 1.00×; 0.90× is already over 10 minutes. `?t=123` starts at that second of the narration, after Start.
+
+If the voice fails for good: turn it off (M), press P for the prompter, a second window with the script, the current line and the time, and read from it. Space waits, ↑ goes back one segment, − is slower. If Chrome blocks the window, allow pop-ups for the page and press P again.
 
 | Key | |
 |---|---|
