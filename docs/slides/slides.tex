@@ -49,6 +49,22 @@
 \end{frame}
 
 % ----------------------------------------------------------------
+\begin{frame}{The problem}
+  \vspace{2mm}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.54\textwidth}
+      \includegraphics[width=\linewidth]{fig/problem.png}\par\vspace{2mm}\src{The first seam that the chip removes.}
+    \end{column}
+    \begin{column}{.37\textwidth}
+      \pt{Make a photo narrower without squeezing it}{188 \texttimes{} 128 pixels in, up to 32 columns less.}
+      \pt{A seam}{The cheapest path from top to bottom; cutting an edge is expensive. Remove it, compute again.}
+      \pt{Score}{Chip area \texttimes{} time, lower is better.}
+    \end{column}
+  \end{columns}
+  \note{\script{problem}}
+\end{frame}
+
+% ----------------------------------------------------------------
 \begin{frame}{Only one cost in nine changes}
   \centering
   \vspace{2mm}
@@ -381,24 +397,24 @@
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{AI usage: about 810 agent hours, and what the humans did}
+\begin{frame}{AI usage, and what the two of us did}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.47\textwidth}
-      \textbf{Agent working time}\par\vspace{2mm}
+      \textbf{Agent working time}\par\vspace{1mm}
       \begin{tikzpicture}[x=.068mm,y=1mm]
-        \foreach \y/\n/\v/\c in {24/Claude/482/lo,12/{Codex (GPT)}/324/up,0/Others/5/mute} {
-          \fill[\c!70] (0,\y) rectangle (\v,\y+6.5);
-          \node[anchor=east,font=\small] at (-12,\y+3.2) {\n};
-          \node[anchor=west,font=\small\bfseries] at (\v+6,\y+3.2) {\v\,h};}
+        \foreach \y/\n/\v/\c in {14/Claude/482/lo,7/{Codex (GPT)}/324/up,0/Others/5/mute} {
+          \fill[\c!70] (0,\y) rectangle (\v,\y+5.6);
+          \node[anchor=east,font=\small] at (-12,\y+2.8) {\n};
+          \node[anchor=west,font=\small\bfseries] at (\v+6,\y+2.8) {\v\,h};}
       \end{tikzpicture}
-      \par\vspace{5mm}
+      \par\vspace{2mm}
       {\small \textbf{Until Dec.\ 21:} Claude Opus 5.5 and Sonnet 5.5; GPT-6.2 Astra and Sol, GPT-6.3 Astra\par\vspace{1mm}\textbf{From Dec.\ 22 (v7--v16):} mostly Claude Opus 5.6\par}\vspace{2mm}
-      \src{535 sessions. HAPI session records, Nov.\ 21 to Dec.\ 23. EDA run time not included.}
+      \src{535 sessions, Nov.\ 21 to Dec.\ 23, without EDA run time.}
+      \vspace{1mm}{\small \textbf{38 billion tokens read}, 98\,\% from the cache; 110 million written\par\textbf{About \$15,500} at API list prices\par}
     \end{column}
     \begin{column}{.49\textwidth}
       \pt{AI}{Algorithm, RTL, layout, timing fixes, verification, report, and these slides.}
-      \pt{Humans}{Set the targets, and said ``try it''.}
-      \pt{Many agents}{One splits the work. Others run experiments or check the results.}
+      \pt{The two of us}{Asked all the big AI models for help together. Ssu-Wei Huang ran the AI sessions, Wei-Lin Chen brought the ideas.}
       \pt{Twice, AI gave up and we did not}{``Do not change now, 26 hours are not enough.'' Try it anyway: v7.\\ ``1.54\,ns is over for today.'' Keep going: v16.}
     \end{column}
   \end{columns}
