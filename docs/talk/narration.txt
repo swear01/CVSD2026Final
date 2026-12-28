@@ -68,7 +68,7 @@
 # more | After the deadline: the score
 {score}In five more versions, our score went from 3.11 down to 2.74. {open}All six public images were correct.
 {bug}But it happened again. We built 301 special images, and one of them broke the last four versions. {gap}It was the shorter gap between rows. The next row came too early, and a queue ran over. {fix}So now, in that one case, the row waits.
-{ok}Now every one of the 301 is right, and so are four thousand more. {total}On paper, that's 2.79, ten percent better than what we handed in. {allowed}This kind of clock is allowed. {rules}But all six versions break three course rules, one of them because the outside clock is so fast. {best}So what we handed in is still our best valid chip.
+{ok}Now every one of the 301 is right, and so are four thousand more. {total}On paper, that's 2.79, ten percent better than what we handed in. {allowed}Using two clocks is allowed. {rules}But all six versions break three course rules, one of them because the outside clock is so fast. {best}So what we handed in is still our best valid chip.
 
 # models | Teamwork: which AI did what?
 {team}So, who did all this? That's our teamwork slide. AI did all of the design work. And yes, we mean that literally, at least for the new chip. But the models were very different.

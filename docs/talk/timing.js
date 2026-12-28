@@ -1295,18 +1295,18 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: the score",
-"dur": 31.715,
+"dur": 31.732,
 "cues": {
 "score": 0.0,
 "open": 3.814,
 "bug": 5.76,
 "gap": 10.248,
-"fix": 14.066,
-"ok": 16.18,
-"total": 19.483,
-"allowed": 22.978,
-"rules": 24.252,
-"best": 28.422
+"fix": 14.068,
+"ok": 16.182,
+"total": 19.481,
+"allowed": 22.976,
+"rules": 24.268,
+"best": 28.439
 },
 "caps": [
 [
@@ -1356,26 +1356,26 @@ window.TIMING = [
 ],
 [
 22.98,
-24.12,
-"This kind of clock is allowed."
+24.14,
+"Using two clocks is allowed."
 ],
 [
-24.25,
-26.18,
+24.27,
+26.2,
 "But all six versions break three course rules,"
 ],
 [
-26.18,
-28.29,
+26.2,
+28.31,
 "one of them because the outside clock is so fast."
 ],
 [
-28.42,
-30.53,
+28.44,
+30.55,
 "So what we handed in is still our best valid chip."
 ]
 ],
-"key": "2a1838f8616b"
+"key": "d63e44dcd5b4"
 },
 {
 "id": "models",
