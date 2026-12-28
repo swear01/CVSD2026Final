@@ -35,7 +35,7 @@ The keys also work in the prompter window.
 ## Change it
 
 - Text: edit `narration.txt`, then run `say.py`. It speaks only the changed scenes, on this machine (Kokoro-82M, Apache-2.0), and writes `audio/` and `timing.js`. `{name}` in the text is a cue; `talk.js` uses it as `c.name`. Then run `make` in `docs/slides/`, because the script in `notes.pdf` comes from the same file.
-- Pictures: `talk.js`, one function per scene. Numbers for the charts: `data.js`.
+- Pictures: `talk.js`, one function per scene. `face.webp` is a head cut out of the photo on Ssu-Wei's lab page. Numbers for the charts: `data.js`.
 - `node test.js` checks the live algorithm against the course's golden images, and the "1 in 9" figure, and that the two halves with the 7-bit tie keys give the golden seam.
 - Speed and pauses of the voice: top of `say.py`.
 - When a number changes, change `docs/slides/slides.tex` too.
