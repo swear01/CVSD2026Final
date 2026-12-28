@@ -1160,14 +1160,14 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: old ideas, new score",
-"dur": 39.97,
+"dur": 39.516,
 "cues": {
 "back": 0.0,
-"bits": 8.432,
-"early": 13.184,
-"score": 22.123,
-"total": 27.581,
-"open": 32.35
+"bits": 8.431,
+"early": 13.182,
+"score": 21.63,
+"total": 27.078,
+"open": 31.847
 },
 "caps": [
 [
@@ -1212,51 +1212,51 @@ window.TIMING = [
 ],
 [
 17.73,
-20.14,
-"If we're right, the next pass starts about 20 cycles earlier."
+19.65,
+"If we're right, the next pass can start much earlier."
 ],
 [
-20.27,
-21.64,
+19.78,
+21.15,
 "If we're wrong, we just trace again."
 ],
 [
-22.12,
-23.52,
+21.63,
+23.02,
 "So here's the whole story in one line."
 ],
 [
-23.65,
-27.45,
+23.15,
+26.95,
 "Five more versions after the deadline, from 3.11 down to 2.74."
 ],
 [
-27.58,
-29.95,
+27.08,
+29.44,
 "That's almost twelve percent better than what we handed in,"
 ],
 [
-29.95,
-31.87,
+29.44,
+31.37,
 "and almost thirty percent better than version 6."
 ],
 [
-32.35,
-35.29,
+31.85,
+34.79,
 "In simulation with the real layout, all six public images are correct."
 ],
 [
-35.42,
-37.74,
-"The long tests are still running, so we don't call it done yet."
+34.92,
+37.29,
+"The long tests are not finished, so we don't call it done yet."
 ],
 [
-37.87,
-38.79,
+37.42,
+38.34,
 "But we had to show you."
 ]
 ],
-"key": "7b78fc7a0881"
+"key": "7c9fcc28a46e"
 },
 {
 "id": "models",
