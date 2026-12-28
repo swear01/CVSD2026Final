@@ -1203,20 +1203,15 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: the score",
-"dur": 33.12,
+"dur": 24.57,
 "cues": {
 "score": 0.0,
 "bug": 4.165,
 "gap": 9.397,
 "fix": 11.615,
-"ok": 13.73,
-"total": 17.032,
-"allowed": 20.526,
-"rules": 21.822,
-"r1": 23.677,
-"r2": 25.619,
-"r3": 27.778,
-"best": 29.827
+"ok": 13.729,
+"total": 17.028,
+"best": 20.522
 },
 "caps": [
 [
@@ -1236,11 +1231,11 @@ window.TIMING = [
 ],
 [
 9.4,
-11.49,
+11.48,
 "The next row came too early, and a queue ran over."
 ],
 [
-11.62,
+11.61,
 13.25,
 "So now, in that one case, the row waits."
 ],
@@ -1251,41 +1246,21 @@ window.TIMING = [
 ],
 [
 17.03,
-20.4,
+20.39,
 "On paper, that's 2.79, ten percent better than what we handed in."
 ],
 [
-20.53,
-21.69,
-"Using two clocks is allowed."
+20.52,
+21.43,
+"But it's an experiment."
 ],
 [
-21.82,
-23.55,
-"But all six versions break three course rules."
-],
-[
-23.68,
-25.49,
-"The reset comes too late for the fast outside clock."
-],
-[
-25.62,
-27.65,
-"We fixed the hold times in a second synthesis run."
-],
-[
-27.78,
-29.7,
-"And we changed script lines that we must not touch."
-],
-[
-29.83,
-31.94,
-"So what we handed in is still our best valid chip."
+21.56,
+23.39,
+"The score we handed in is 3.11."
 ]
 ],
-"key": "490a7f78e44c"
+"key": "f8da1d61434e"
 },
 {
 "id": "models",
