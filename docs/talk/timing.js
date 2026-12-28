@@ -1087,12 +1087,11 @@ window.TIMING = [
 {
 "id": "after",
 "title": "After the deadline: two clocks",
-"dur": 30.478,
+"dur": 24.879,
 "cues": {
 "why": 0.0,
-"two": 11.037,
-"ring": 18.658,
-"res": 21.544
+"two": 11.041,
+"ring": 18.662
 },
 "caps": [
 [
@@ -1132,41 +1131,132 @@ window.TIMING = [
 ],
 [
 12.27,
-14.59,
+14.6,
 "The outside ticks about every 1.1 nanoseconds."
 ],
 [
-14.72,
-16.52,
+14.73,
+16.53,
 "And the core takes two steps for every three ticks,"
 ],
 [
-16.52,
+16.53,
 18.18,
 "so the SRAMs still get enough time."
 ],
 [
 18.66,
-21.41,
-"We also moved the SRAMs into a ring, with the logic in the middle."
+21.65,
+"We also moved the SRAMs into a ring, with the logic in the middle,"
 ],
 [
-21.54,
-24.45,
-"In simulation with the real layout, all six public images are correct,"
-],
-[
-24.45,
-26.69,
-"and the score is at least another ten percent better."
-],
-[
-26.82,
-29.3,
-"But the long tests are still running, so we don't call it done yet."
+21.65,
+23.7,
+"and more than two thirds of the slow paths were gone."
 ]
 ],
-"key": "ecce6debb261"
+"key": "2996f35fa7f1"
+},
+{
+"id": "more",
+"title": "After the deadline: old ideas, new score",
+"dur": 39.97,
+"cues": {
+"back": 0.0,
+"bits": 8.432,
+"early": 13.184,
+"score": 22.123,
+"total": 27.581,
+"open": 32.35
+},
+"caps": [
+[
+0.0,
+1.81,
+"Then we went back to ideas that had failed before."
+],
+[
+1.94,
+4.37,
+"Remember the shorter gaps between rows, that broke our clock?"
+],
+[
+4.5,
+6.31,
+"The core clock is a bit slower now, so they fit."
+],
+[
+6.44,
+8.3,
+"A new row starts every five cycles, not six."
+],
+[
+8.43,
+9.74,
+"The 11 bit costs are back, too."
+],
+[
+9.87,
+12.7,
+"This time with the safe rule, and with about six percent less logic."
+],
+[
+13.18,
+14.12,
+"And this one is new."
+],
+[
+14.25,
+17.6,
+"While the DP is still running, we already trace the path that we think will win next."
+],
+[
+17.73,
+20.14,
+"If we're right, the next pass starts about 20 cycles earlier."
+],
+[
+20.27,
+21.64,
+"If we're wrong, we just trace again."
+],
+[
+22.12,
+23.52,
+"So here's the whole story in one line."
+],
+[
+23.65,
+27.45,
+"Five more versions after the deadline, from 3.11 down to 2.74."
+],
+[
+27.58,
+29.95,
+"That's almost twelve percent better than what we handed in,"
+],
+[
+29.95,
+31.87,
+"and almost thirty percent better than version 6."
+],
+[
+32.35,
+35.29,
+"In simulation with the real layout, all six public images are correct."
+],
+[
+35.42,
+37.74,
+"The long tests are still running, so we don't call it done yet."
+],
+[
+37.87,
+38.79,
+"But we had to show you."
+]
+],
+"key": "7b78fc7a0881"
 },
 {
 "id": "models",

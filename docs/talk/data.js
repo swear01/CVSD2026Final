@@ -40,5 +40,6 @@ window.STEPS = [['v7', 'New architecture', '−5.9%'], ['v8', 'Inverters before 
 ['v12', 'Earlier control, tighter SRAMs', '−0.6%'], ['v13', 'One cycle less per seam', '−0.1%'], ['v14', 'Two rows of cells less', '−0.5%'], ['v15', 'Better windows, predictor', '−1.0%'], ['v16', '1.54 ns', '−1.3%']];
 // Failing setup endpoints at 1.54 ns, best routed layout so far (Dec. 23, 18:00 to 22:00; the work stopped at 42 and went on at 20:23). Source: wiki, What-Failed, and the session log of that evening.
 window.ENDS = [113, 66, 50, 42, 40, 31, 26, 24, 15, 14, 13, 12, 6, 3, 0];
-// A design from after the deadline, not submitted (layout x204h): outside clock period, cycles PAT2 + PAT5, A x T / 1e11. State of Dec. 28; the slides show the same numbers.
-window.AFTER = { ns: 1.08, cycles: 73009, at: 2.750 };
+// The designs from after the deadline, none of them submitted. State of Dec. 28; the slides show the same numbers. Source: GitHub Releases v28.1 to v28.5.
+// steps: [release, A x T / 1e11, cycles PAT2 + PAT5, outside clock period in ns]. The last one is the newest. paths: endpoints too slow at 1.06 ns after the clock tree, same netlist, old SRAM places against the ring.
+window.AFTER = { steps: [['v28.1', 2.992, 73945, 1.16], ['v28.2', 2.852, 73009, 1.12], ['v28.3', 2.801, 73009, 1.10], ['v28.4', 2.750, 73009, 1.08], ['v28.5', 2.744, 72832, 1.08]], paths: [111, 33] };
