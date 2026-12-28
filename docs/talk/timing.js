@@ -1087,11 +1087,11 @@ window.TIMING = [
 {
 "id": "after",
 "title": "After the deadline: two clocks",
-"dur": 24.879,
+"dur": 24.006,
 "cues": {
 "why": 0.0,
-"two": 11.041,
-"ring": 18.662
+"two": 10.168,
+"ring": 17.788
 },
 "caps": [
 [
@@ -1111,68 +1111,63 @@ window.TIMING = [
 ],
 [
 4.28,
-5.42,
-"Look at where the time goes."
+7.02,
+"More than a third of the time is only moving the image in and out."
 ],
 [
-5.55,
-7.89,
-"More than a third of it is only moving the image in and out."
-],
-[
-8.02,
-10.56,
+7.15,
+9.69,
 "The SRAMs set the clock, and the pins have to wait for them."
 ],
 [
-11.04,
-12.14,
+10.17,
+11.27,
 "So now there are two clocks."
 ],
 [
-12.27,
-14.6,
+11.4,
+13.72,
 "The outside ticks about every 1.1 nanoseconds."
 ],
 [
-14.73,
-16.53,
+13.85,
+15.65,
 "And the core takes two steps for every three ticks,"
 ],
 [
-16.53,
-18.18,
+15.65,
+17.31,
 "so the SRAMs still get enough time."
 ],
 [
-18.66,
-21.65,
+17.79,
+20.78,
 "We also moved the SRAMs into a ring, with the logic in the middle,"
 ],
 [
-21.65,
-23.7,
+20.78,
+22.83,
 "and more than two thirds of the slow paths were gone."
 ]
 ],
-"key": "2996f35fa7f1"
+"key": "9390fe6cd1e5"
 },
 {
 "id": "more",
 "title": "After the deadline: old ideas, new score",
-"dur": 46.0,
+"dur": 47.159,
 "cues": {
 "back": 0.0,
 "bits": 8.433,
-"early": 12.978,
-"score": 20.48,
-"open": 24.295,
-"bug": 26.241,
-"gap": 30.73,
-"fix": 34.078,
-"ok": 36.192,
-"total": 38.52,
-"rules": 42.264
+"early": 12.979,
+"score": 20.266,
+"open": 24.081,
+"bug": 26.027,
+"gap": 30.515,
+"fix": 33.863,
+"ok": 35.977,
+"total": 38.455,
+"rules": 41.95
 },
 "caps": [
 [
@@ -1217,61 +1212,66 @@ window.TIMING = [
 ],
 [
 18.63,
-20.0,
-"If we're wrong, we just trace again."
+19.79,
+"If not, we just trace again."
 ],
 [
-20.48,
-24.16,
+20.27,
+23.95,
 "In five more versions, our score went from 3.11 down to 2.74."
 ],
 [
-24.29,
-25.76,
+24.08,
+25.55,
 "All six public images were correct."
 ],
 [
-26.24,
-27.14,
+26.03,
+26.92,
 "But it happened again."
 ],
 [
-27.27,
-30.6,
+27.05,
+30.38,
 "We built 301 special images, and one of them broke the last four versions."
 ],
 [
-30.73,
-31.73,
+30.51,
+31.51,
 "It was that shorter gap."
 ],
 [
-31.86,
-33.95,
+31.64,
+33.73,
 "The next row came too early, and a queue ran over."
 ],
 [
-34.08,
-35.71,
+33.86,
+35.5,
 "So now, in that one case, the row waits."
 ],
 [
-36.19,
-38.39,
-"Now that image is right, and so are four thousand more."
+35.98,
+38.32,
+"Now all 301 are right, and four thousand more."
 ],
 [
-38.52,
-42.13,
-"On paper, the score is 2.79, ten percent better than what we handed in."
+38.45,
+41.82,
+"On paper, that's 2.79, ten percent better than what we handed in."
 ],
 [
-42.26,
-44.82,
-"But it still breaks three course rules, so it's only an experiment."
+41.95,
+43.84,
+"But all six versions break three course rules,"
+],
+[
+43.84,
+45.98,
+"so what we handed in is still our best valid chip."
 ]
 ],
-"key": "dc5762dd3751"
+"key": "781535fc86a2"
 },
 {
 "id": "models",
