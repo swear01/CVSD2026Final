@@ -99,12 +99,11 @@ const RIVER = (() => {
 const river = (j, col, lw, k = 1, to = H) => line(RIV.path(j).slice(0, to - MID + (to < H ? 1 : 0)).map((c, i) => [RX(c), RR(MID + i)]), col, lw, { k });
 
 // One of us on the knees in front of the chip. x: the knees, d: 1 looks right, -1 looks left, b: 0 arms up .. 1 forehead on the floor.
-function bower(x, y, z, d, b, col, face) {
+function bower(x, y, z, d, b, col) {
   const at = (p, a, r) => [p[0] + r * Math.cos(a), p[1] - r * Math.sin(a)], hip = [-92, lerp(-74, -84, b)], back = lerp(1.5, .06, b), sh = at(hip, back, 142), head = at(sh, lerp(1.45, -.2, b), 100), arm = lerp(.86, -.38, b), el = at(sh, arm - lerp(.25, -.12, b), 100), hand = at(el, arm + lerp(.25, -.12, b), 100);
   g.save(); g.translate(x, y); g.scale(d * z, z); line([[-4, -22], [-140, -22]], '#46525e', 44); line([[-8, -30], hip], '#56636f', 56); line([hip, sh], col, 72);
   line([sh, el, hand], mix(col, '#ffffff', .28), 30); box(hand[0] - 17, hand[1] - 17, 34, 34, { f: '#f1c9a5', r: 17 });
-  g.translate(...head); g.rotate(lerp(-.08, 1.25, b)); if (face && face.width) { const h = 158, w = h * face.width / face.height; g.scale(d, 1); g.drawImage(face, -w / 2, -h / 2, w, h); }
-  else { box(-64, -72, 128, 144, { f: '#f1c9a5', r: 64 }); g.fillStyle = '#5d4334'; g.beginPath(); g.arc(0, -8, 70, Math.PI * .86, Math.PI * 1.98); g.quadraticCurveTo(24, -44, -10, -40); g.quadraticCurveTo(-44, -36, -62, 22); g.fill(); [4, 44].forEach(q => box(q - 5, -12, 10, 16, { f: '#2a211d', r: 5 })); line([[8, 36], [22, 42], [38, 36]], '#2a211d', 5); }
+  g.translate(...head); g.rotate(lerp(-.08, 1.25, b)); box(-64, -72, 128, 144, { f: '#f1c9a5', r: 64 }); g.fillStyle = '#5d4334'; g.beginPath(); g.arc(0, -8, 70, Math.PI * .86, Math.PI * 1.98); g.quadraticCurveTo(24, -44, -10, -40); g.quadraticCurveTo(-44, -36, -62, 22); g.fill(); [4, 44].forEach(q => box(q - 5, -12, 10, 16, { f: '#2a211d', r: 5 })); line([[8, 36], [22, 42], [38, 36]], '#2a211d', 5);
   g.restore();
 }
 function miracle(t, end) {                                               // the chip comes down in a light, and we bow three times
@@ -114,7 +113,7 @@ function miracle(t, end) {                                               // the 
   box(0, F, 1920, 196, { f: C.bg, r: 0 }); line([[180, F], [1740, F]], C.line, 6); box(X - 120, F - 84, 240, 84, { f: '#46525e', r: 4 }); box(X - 150, F - 100, 300, 24, { f: '#66727f', r: 4 });
   const w = 300, h = w * CHIP.height / CHIP.width, k = ease((t - .5) / 1); g.save(); g.globalAlpha *= k; g.translate(X, lerp(Y - 60, Y, k) + 8 * Math.sin(t * 2.4)); g.scale(lerp(.3, 1, k), lerp(.3, 1, k)); box(-w / 2 - 8, -h / 2 - 8, w + 16, h + 16, { f: C.lo, r: 6 }); g.drawImage(CHIP, -w / 2, -h / 2, w, h); g.restore();
   T('Everything is a miracle of', X, 215, { s: 64, w: 600, a: 'center', al: A(t, .2) }); T('Claude Opus 5.6', X, 375, { s: 170, w: 600, a: 'center', c: C.lo, al: A(t, .5, .6) });
-  const inn = 1 - A(t, .1, .7); [[490 - 500 * inn, 1, b1, C.up, 'Ssu-Wei Huang', FACE], [1430 + 500 * inn, -1, b2, C.ok, 'Wei-Lin Chen']].forEach(r => { bower(r[0], F, 1.22, r[1], r[2], r[3], r[5]); T(r[4], r[0] - r[1] * 60, F + 62, { s: 40, w: 600, a: 'center' }); });
+  const inn = 1 - A(t, .1, .7); [[490 - 500 * inn, 1, b1, C.up, 'Ssu-Wei Huang'], [1430 + 500 * inn, -1, b2, C.ok, 'Wei-Lin Chen']].forEach(r => { bower(r[0], F, 1.22, r[1], r[2], r[3]); T(r[4], r[0] - r[1] * 60, F + 62, { s: 40, w: 600, a: 'center' }); });
 }
 
 const S = {
@@ -296,7 +295,7 @@ const S = {
     [['Don’t compute what you can prove.', c.a], ['Every image passed. It was still wrong.', c.b], ['When the AI stops, ask again.', c.c]].forEach((r, i) => T(r[0], 960, 330 + i * 190, { s: 92, w: 600, a: 'center', al: A(t, r[1], .4) * (1 - th), f: 1760 })); T('Thank you', 960, 590, { s: 220, w: 600, a: 'center', al: th }); T('Questions?', 960, 720, { s: 76, w: 600, a: 'center', c: C.lo, al: th });
   },
 };
-const CHIP = new Image(); CHIP.src = window.CHIP_SRC || 'chip.png'; const FACE = new Image(); FACE.src = window.FACE_SRC || 'face.webp';
+const CHIP = new Image(); CHIP.src = window.CHIP_SRC || 'chip.png';
 
 function drawTalk(ctx, SC, i, t, caps, spoken = true) {
   g = ctx; voice = spoken; const s = SC[i]; g.globalAlpha = 1; g.fillStyle = C.bg; g.fillRect(0, 0, 1920, 1080); if (i && i < SC.length - 1) T(s.title, 96, 96, { s: 50, w: 600 });
