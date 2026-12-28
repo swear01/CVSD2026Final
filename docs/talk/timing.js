@@ -247,12 +247,12 @@ window.TIMING = [
 {
 "id": "tie",
 "title": "The hard part: seven bits solve every tie",
-"dur": 37.823,
+"dur": 38.09,
 "cues": {
 "tie": 0.0,
-"geom": 12.317,
-"key": 20.736,
-"cmp": 26.007
+"geom": 12.325,
+"key": 20.758,
+"cmp": 26.022
 },
 "caps": [
 [
@@ -262,96 +262,96 @@ window.TIMING = [
 ],
 [
 1.87,
-4.11,
+4.12,
 "You know the golden answer breaks a tie from the top down."
 ],
 [
-4.24,
-5.41,
+4.25,
+5.42,
 "But G comes from the bottom."
 ],
 [
-5.54,
-7.76,
+5.55,
+7.77,
 "It hasn't seen the top yet, so how can it know who wins?"
 ],
 [
-7.89,
-9.18,
+7.9,
+9.19,
 "And you can't just hope for the best."
 ],
 [
-9.31,
+9.32,
 11.84,
 "In the public images, almost every seam has a tie somewhere."
 ],
 [
 12.32,
-13.3,
+13.31,
 "What saved us is this."
 ],
 [
-13.43,
+13.44,
 15.06,
 "These are the real best paths of one image."
 ],
 [
 15.19,
-16.73,
+16.75,
 "Think of small rivers running down a hill."
 ],
 [
-16.86,
-17.71,
+16.88,
+17.73,
 "They never cross."
 ],
 [
-17.84,
-20.26,
+17.86,
+20.28,
 "And once two of them join, they stay together all the way down."
 ],
 [
-20.74,
-23.01,
+20.76,
+23.02,
 "So for two neighbours, we only need to remember two things."
 ],
 [
-23.14,
-24.94,
+23.15,
+24.96,
 "Which row they join in, and which side wins."
 ],
 [
-25.07,
-25.88,
+25.09,
+25.89,
 "That's seven bits."
 ],
 [
-26.01,
-26.89,
+26.02,
+26.9,
 "And now the nice part."
 ],
 [
-27.02,
-28.63,
-"Pick any two columns, even far apart."
+27.03,
+28.89,
+"It works for any two columns, even far apart."
 ],
 [
-28.76,
-31.65,
+29.02,
+31.91,
 "Look at all the neighbours between them, and find the pair that joins last."
 ],
 [
-31.78,
-34.82,
+32.04,
+35.09,
 "That's exactly where our two rivers meet, and its winner is the golden winner."
 ],
 [
-34.95,
-36.64,
+35.22,
+36.91,
 "And we never had to follow a path to find out."
 ]
 ],
-"key": "db5a6d237273"
+"key": "7fd7b7eaa679"
 },
 {
 "id": "window",
@@ -1082,26 +1082,26 @@ window.TIMING = [
 {
 "id": "after",
 "title": "After the deadline: two clocks",
-"dur": 44.676,
+"dur": 44.395,
 "cues": {
 "why": 0.0,
-"two": 11.547,
-"count": 18.707,
-"high": 21.084,
-"low": 22.926,
-"both": 25.546,
-"safe": 28.357,
-"gain": 34.454,
-"ring": 37.709
+"two": 11.548,
+"count": 17.455,
+"high": 19.828,
+"low": 21.658,
+"both": 24.278,
+"safe": 27.083,
+"gain": 33.185,
+"ring": 37.426
 },
 "caps": [
 [
 0.0,
-0.74,
+0.75,
 "Or so we thought."
 ],
 [
-0.87,
+0.88,
 2.38,
 "After the deadline, we just kept going."
 ],
@@ -1137,175 +1137,176 @@ window.TIMING = [
 ],
 [
 14.8,
-17.54,
-"That's too fast for the SRAMs, so the core needs a slower clock,"
+17.33,
+"That's too fast for the SRAMs, so the core needs a slower one."
 ],
 [
-17.54,
-18.58,
-"and we make it on the chip."
-],
-[
-18.71,
-20.95,
+17.46,
+19.7,
 "A small counter goes one, two, three, again and again."
 ],
 [
-21.08,
-22.8,
+19.83,
+21.53,
 "On one, we let the high half of the tick through."
 ],
 [
-22.93,
-24.27,
+21.66,
+23.0,
 "On two, we let the low half through."
 ],
 [
-24.4,
-25.42,
+23.13,
+24.15,
 "And on three, nothing."
 ],
 [
-25.55,
-28.23,
+24.28,
+26.95,
 "Put them together, and you get two even steps for every three ticks."
 ],
 [
-28.36,
-31.57,
+27.08,
+30.3,
 "Each step is 1.65 nanoseconds, and that's enough for the SRAMs."
 ],
 [
-31.7,
-33.97,
-"All it takes is a counter, two clock gates, and an OR."
+30.43,
+32.71,
+"That clock is just a counter, two gates, and an OR."
 ],
 [
-34.45,
-37.23,
-"Now the pins run fast, and the core is almost as fast as before."
+33.19,
+34.28,
+"Now the pins run fast."
 ],
 [
-37.71,
-40.46,
+34.41,
+36.95,
+"And with the next tricks, the core is almost as fast as before."
+],
+[
+37.43,
+40.18,
 "We also moved the SRAMs into a ring, with the logic in the middle."
 ],
 [
-40.59,
-43.5,
+40.31,
+43.21,
 "It's the same circuit, but more than two thirds of the slow paths were gone."
 ]
 ],
-"key": "0ee2840b0cf4"
+"key": "573139846e9e"
 },
 {
 "id": "tricks",
 "title": "After the deadline: three more tricks",
-"dur": 33.146,
+"dur": 32.867,
 "cues": {
 "back": 0.0,
-"five": 6.434,
-"bits": 8.781,
-"eleven": 12.76,
-"slow": 13.914,
-"same": 18.258,
-"early": 20.723,
-"guess": 24.848,
-"hit": 28.097
+"five": 6.15,
+"bits": 8.496,
+"eleven": 12.476,
+"slow": 13.629,
+"same": 17.971,
+"early": 20.436,
+"guess": 24.636,
+"hit": 27.865
 },
 "caps": [
 [
 0.0,
-1.81,
-"Then we went back to ideas that had failed before."
+1.52,
+"Then we went back to some failed ideas."
 ],
 [
-1.94,
-4.37,
+1.65,
+4.08,
 "Remember the shorter gaps between rows, that broke our clock?"
 ],
 [
-4.5,
-6.3,
+4.21,
+6.02,
 "The core clock is a bit slower now, so they fit."
 ],
 [
-6.43,
-8.3,
+6.15,
+8.02,
 "A new row starts every five cycles, not six."
 ],
 [
-8.78,
-10.09,
-"The 11 bit costs are back, too."
+8.5,
+9.8,
+"The 11-bit costs are back, too."
 ],
 [
-10.22,
-12.63,
+9.93,
+12.35,
 "Some costs need 14 bits, but most of them are small."
 ],
 [
-12.76,
-13.78,
+12.48,
+13.5,
 "So we only keep 11."
 ],
 [
-13.91,
-18.13,
+13.63,
+17.84,
 "And if the best path doesn't fit, we run that pass again in a slow mode, with all 14 bits."
 ],
 [
-18.26,
-20.24,
+17.97,
+19.96,
 "Same answer, and about six percent less logic."
 ],
 [
-20.72,
-21.66,
+20.44,
+21.38,
 "And this one is new."
 ],
 [
-21.79,
-24.72,
-"When we pick the best path, we also remember a runner up that never touches it."
+21.51,
+24.51,
+"When we pick the best path, we also remember a runner-up that never touches it."
 ],
 [
-24.85,
-26.84,
+24.64,
+26.63,
 "Then the next pass starts, and while it's still running,"
 ],
 [
-26.84,
-27.97,
-"we already trace the runner up."
+26.63,
+27.74,
+"we already trace the runner-up."
 ],
 [
-28.1,
-30.22,
-"If it wins, its path is ready, and we save the wait."
+27.87,
+29.94,
+"If it wins, its path is ready, and we skip the wait."
 ],
 [
-30.35,
-31.97,
+30.07,
+31.69,
 "If not, we trace the right one, like before."
 ]
 ],
-"key": "572eca5882ad"
+"key": "ae57c80ce032"
 },
 {
 "id": "more",
 "title": "After the deadline: the score",
-"dur": 29.6,
+"dur": 31.715,
 "cues": {
 "score": 0.0,
 "open": 3.814,
 "bug": 5.76,
 "gap": 10.248,
-"fix": 14.069,
-"ok": 16.189,
-"total": 19.491,
-"allowed": 22.986,
-"rules": 24.14
+"fix": 14.066,
+"ok": 16.18,
+"total": 19.483,
+"allowed": 22.978,
+"rules": 24.252,
+"best": 28.422
 },
 "caps": [
 [
@@ -1340,36 +1341,41 @@ window.TIMING = [
 ],
 [
 14.07,
-15.71,
+15.7,
 "So now, in that one case, the row waits."
 ],
 [
-16.19,
-19.36,
+16.18,
+19.35,
 "Now every one of the 301 is right, and so are four thousand more."
 ],
 [
-19.49,
-22.86,
+19.48,
+22.85,
 "On paper, that's 2.79, ten percent better than what we handed in."
 ],
 [
-22.99,
-24.01,
-"The two clocks are allowed."
+22.98,
+24.12,
+"This kind of clock is allowed."
 ],
 [
-24.14,
-26.28,
-"But all six versions break three other course rules,"
+24.25,
+26.18,
+"But all six versions break three course rules,"
 ],
 [
-26.28,
+26.18,
+28.29,
+"one of them because the outside clock is so fast."
+],
+[
 28.42,
-"so what we handed in is still our best valid chip."
+30.53,
+"So what we handed in is still our best valid chip."
 ]
 ],
-"key": "fd64aa2db26c"
+"key": "2a1838f8616b"
 },
 {
 "id": "models",

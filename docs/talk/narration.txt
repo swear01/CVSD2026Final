@@ -15,7 +15,7 @@
 # tie | The hard part: seven bits solve every tie
 {tie}Okay, but there's a problem, and it's ties. You know the golden answer breaks a tie from the top down. But G comes from the bottom. It hasn't seen the top yet, so how can it know who wins? And you can't just hope for the best. In the public images, almost every seam has a tie somewhere.
 {geom}What saved us is this. These are the real best paths of one image. Think of small rivers running down a hill. They never cross. And once two of them join, they stay together all the way down.
-{key}So for two neighbours, we only need to remember two things. Which row they join in, and which side wins. That's seven bits. {cmp}And now the nice part. Pick any two columns, even far apart. Look at all the neighbours between them, and find the pair that joins last. That's exactly where our two rivers meet, and its winner is the golden winner. And we never had to follow a path to find out.
+{key}So for two neighbours, we only need to remember two things. Which row they join in, and which side wins. That's seven bits. {cmp}And now the nice part. It works for any two columns, even far apart. Look at all the neighbours between them, and find the pair that joins last. That's exactly where our two rivers meet, and its winner is the golden winner. And we never had to follow a path to find out.
 
 # window | Idea 2: compute a window, check the border
 {slab}The second idea is about the width. We cut each row into slabs of up to 24 pixels, one for each lane, {win}and we only compute the slabs around the last seam.
@@ -56,19 +56,19 @@
 
 # after | After the deadline: two clocks
 {why}Or so we thought. After the deadline, we just kept going. So this part is not in our submission. The chip we handed in has one clock for everything. Moving the image in and out takes more than a third of the time, and all of it runs at the speed of the SRAMs.
-{two}So we tried two clocks. The outside ticks every 1.1 nanoseconds. That's too fast for the SRAMs, so the core needs a slower clock, and we make it on the chip. {count}A small counter goes one, two, three, again and again. {high}On one, we let the high half of the tick through. {low}On two, we let the low half through. And on three, nothing. {both}Put them together, and you get two even steps for every three ticks. {safe}Each step is 1.65 nanoseconds, and that's enough for the SRAMs. All it takes is a counter, two clock gates, and an OR.
-{gain}Now the pins run fast, and the core is almost as fast as before.
+{two}So we tried two clocks. The outside ticks every 1.1 nanoseconds. That's too fast for the SRAMs, so the core needs a slower one. {count}A small counter goes one, two, three, again and again. {high}On one, we let the high half of the tick through. {low}On two, we let the low half through. And on three, nothing. {both}Put them together, and you get two even steps for every three ticks. {safe}Each step is 1.65 nanoseconds, and that's enough for the SRAMs. That clock is just a counter, two gates, and an OR.
+{gain}Now the pins run fast. And with the next tricks, the core is almost as fast as before.
 {ring}We also moved the SRAMs into a ring, with the logic in the middle. It's the same circuit, but more than two thirds of the slow paths were gone.
 
 # tricks | After the deadline: three more tricks
-{back}Then we went back to ideas that had failed before. Remember the shorter gaps between rows, that broke our clock? The core clock is a bit slower now, so they fit. {five}A new row starts every five cycles, not six.
-{bits}The 11 bit costs are back, too. Some costs need 14 bits, but most of them are small. {eleven}So we only keep 11. {slow}And if the best path doesn't fit, we run that pass again in a slow mode, with all 14 bits. {same}Same answer, and about six percent less logic.
-{early}And this one is new. When we pick the best path, we also remember a runner up that never touches it. {guess}Then the next pass starts, and while it's still running, we already trace the runner up. {hit}If it wins, its path is ready, and we save the wait. If not, we trace the right one, like before.
+{back}Then we went back to some failed ideas. Remember the shorter gaps between rows, that broke our clock? The core clock is a bit slower now, so they fit. {five}A new row starts every five cycles, not six.
+{bits}The 11-bit costs are back, too. Some costs need 14 bits, but most of them are small. {eleven}So we only keep 11. {slow}And if the best path doesn't fit, we run that pass again in a slow mode, with all 14 bits. {same}Same answer, and about six percent less logic.
+{early}And this one is new. When we pick the best path, we also remember a runner-up that never touches it. {guess}Then the next pass starts, and while it's still running, we already trace the runner-up. {hit}If it wins, its path is ready, and we skip the wait. If not, we trace the right one, like before.
 
 # more | After the deadline: the score
 {score}In five more versions, our score went from 3.11 down to 2.74. {open}All six public images were correct.
 {bug}But it happened again. We built 301 special images, and one of them broke the last four versions. {gap}It was the shorter gap between rows. The next row came too early, and a queue ran over. {fix}So now, in that one case, the row waits.
-{ok}Now every one of the 301 is right, and so are four thousand more. {total}On paper, that's 2.79, ten percent better than what we handed in. {allowed}The two clocks are allowed. {rules}But all six versions break three other course rules, so what we handed in is still our best valid chip.
+{ok}Now every one of the 301 is right, and so are four thousand more. {total}On paper, that's 2.79, ten percent better than what we handed in. {allowed}This kind of clock is allowed. {rules}But all six versions break three course rules, one of them because the outside clock is so fast. {best}So what we handed in is still our best valid chip.
 
 # models | Teamwork: which AI did what?
 {team}So, who did all this? That's our teamwork slide. AI did all of the design work. And yes, we mean that literally, at least for the new chip. But the models were very different.
