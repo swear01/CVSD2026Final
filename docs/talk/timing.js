@@ -1160,15 +1160,17 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: old ideas, new score",
-"dur": 42.117,
+"dur": 45.5,
 "cues": {
 "back": 0.0,
-"bits": 8.425,
-"early": 13.176,
-"score": 21.625,
-"total": 27.081,
-"open": 32.515,
-"bug": 34.197
+"bits": 9.535,
+"early": 14.082,
+"score": 22.523,
+"total": 26.288,
+"open": 29.425,
+"bug": 31.106,
+"gap": 35.594,
+"ok": 39.963
 },
 "caps": [
 [
@@ -1178,101 +1180,111 @@ window.TIMING = [
 ],
 [
 1.94,
-4.36,
+4.37,
 "Remember the shorter gaps between rows, that broke our clock?"
 ],
 [
-4.49,
-6.3,
+4.5,
+6.31,
 "The core clock is a bit slower now, so they fit."
 ],
 [
-6.43,
+6.44,
 8.3,
 "A new row starts every five cycles, not six."
 ],
 [
 8.43,
-9.73,
+9.41,
+"Keep that one in mind."
+],
+[
+9.54,
+10.84,
 "The 11 bit costs are back, too."
 ],
 [
-9.86,
-12.7,
-"This time with the safe rule, and with about six percent less logic."
+10.97,
+13.6,
+"This time with the safe rule, and about six percent less logic."
 ],
 [
-13.18,
-14.12,
+14.08,
+15.02,
 "And this one is new."
 ],
 [
-14.25,
-17.6,
+15.15,
+18.5,
 "While the DP is still running, we already trace the path that we think will win next."
 ],
 [
-17.73,
-19.64,
+18.63,
+20.54,
 "If we're right, the next pass can start much earlier."
 ],
 [
-19.77,
-21.14,
+20.67,
+22.04,
 "If we're wrong, we just trace again."
 ],
 [
-21.62,
-23.02,
-"So here's the whole story in one line."
+22.52,
+26.16,
+"In five more versions, the number went from 3.11 down to 2.74."
 ],
 [
-23.15,
-26.95,
-"Five more versions after the deadline, from 3.11 down to 2.74."
+26.29,
+28.94,
+"On paper, that's almost twelve percent better than what we handed in."
 ],
 [
-27.08,
-30.0,
-"On paper, that's almost twelve percent better than what we handed in,"
-],
-[
-30.0,
-32.04,
-"and almost thirty percent better than version 6."
-],
-[
-32.52,
-34.07,
+29.42,
+30.98,
 "And all six public images are correct."
 ],
 [
-34.2,
-35.09,
+31.11,
+32.0,
 "But it happened again."
 ],
 [
-35.22,
-37.62,
-"We built a special image, and it broke one of our queues."
+32.13,
+35.46,
+"We built 301 special images, and one of them broke the last four versions."
 ],
 [
-37.75,
-38.68,
-"The answer was wrong."
+35.59,
+36.59,
+"It was that shorter gap."
 ],
 [
-38.81,
-39.94,
-"So this is not a finished chip."
+36.72,
+38.97,
+"The next row came so early that we kept too little space,"
 ],
 [
-40.07,
-40.94,
+38.97,
+39.83,
+"and a queue ran over."
+],
+[
+39.96,
+42.16,
+"The chip we handed in gets all 301 right."
+],
+[
+42.29,
+43.33,
+"The new one isn't finished."
+],
+[
+43.46,
+44.32,
 "We're fixing it now."
 ]
 ],
-"key": "193118722ced"
+"key": "279ea9e516c3"
 },
 {
 "id": "models",
