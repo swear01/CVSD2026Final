@@ -57,7 +57,13 @@
 # after | After the deadline: two clocks
 {why}Or so we thought. After the deadline, we just kept going. So this part is not in our submission. Look at where the time goes. More than a third of it is only moving the image in and out. The SRAMs set the clock, and the pins have to wait for them.
 {two}So now there are two clocks. The outside ticks about every 1.1 nanoseconds. And the core takes two steps for every three ticks, so the SRAMs still get enough time.
-{ring}We also moved the SRAMs into a ring, with the logic in the middle. {res}In simulation with the real layout, all six public images are correct, and the score is at least another ten percent better. But the long tests are still running, so we don't call it done yet.
+{ring}We also moved the SRAMs into a ring, with the logic in the middle, and more than two thirds of the slow paths were gone.
+
+# more | After the deadline: old ideas, new score
+{back}Then we went back to ideas that had failed before. Remember the shorter gaps between rows, that broke our clock? The core clock is a bit slower now, so they fit. A new row starts every five cycles, not six. {bits}The 11 bit costs are back, too. This time with the safe rule, and with about six percent less logic.
+{early}And this one is new. While the DP is still running, we already trace the path that we think will win next. If we're right, the next pass can start much earlier. If we're wrong, we just trace again.
+{score}So here's the whole story in one line. Five more versions after the deadline, from 3.11 down to 2.74. {total}That's almost twelve percent better than what we handed in, and almost thirty percent better than version 6.
+{open}In simulation with the real layout, all six public images are correct. The long tests are not finished, so we don't call it done yet. But we had to show you.
 
 # models | Teamwork: which AI did what?
 {team}So, who did all this? That's our teamwork slide. AI did all of the design work. And yes, we mean that sentence, at least for the new chip. But the models were very different.
