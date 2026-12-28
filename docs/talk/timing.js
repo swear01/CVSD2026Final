@@ -1160,17 +1160,18 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: old ideas, new score",
-"dur": 46.458,
+"dur": 46.69,
 "cues": {
 "back": 0.0,
-"bits": 9.535,
-"early": 14.081,
-"score": 22.529,
-"total": 26.294,
-"open": 29.437,
-"bug": 31.118,
-"gap": 35.607,
-"ok": 38.951
+"bits": 9.538,
+"early": 14.083,
+"score": 22.524,
+"open": 26.339,
+"bug": 28.285,
+"gap": 32.773,
+"fix": 36.122,
+"ok": 38.237,
+"total": 40.875
 },
 "caps": [
 [
@@ -1185,26 +1186,26 @@ window.TIMING = [
 ],
 [
 4.5,
-6.3,
+6.31,
 "The core clock is a bit slower now, so they fit."
 ],
 [
-6.43,
+6.44,
 8.3,
 "A new row starts every five cycles, not six."
 ],
 [
 8.43,
-9.4,
+9.41,
 "Keep that one in mind."
 ],
 [
-9.53,
-10.84,
+9.54,
+10.85,
 "The 11 bit costs are back, too."
 ],
 [
-10.97,
+10.98,
 13.6,
 "This time with the safe rule, and about six percent less logic."
 ],
@@ -1225,61 +1226,61 @@ window.TIMING = [
 ],
 [
 20.68,
-22.05,
+22.04,
 "If we're wrong, we just trace again."
 ],
 [
-22.53,
-26.16,
-"In five more versions, the number went from 3.11 down to 2.74."
+22.52,
+26.21,
+"In five more versions, our score went from 3.11 down to 2.74."
 ],
 [
-26.29,
-28.96,
-"On paper, that's almost twelve percent better than what we handed in."
+26.34,
+27.8,
+"All six public images were correct."
 ],
 [
-29.44,
-30.99,
-"And all six public images are correct."
-],
-[
-31.12,
-32.01,
+28.28,
+29.18,
 "But it happened again."
 ],
 [
-32.14,
-35.48,
+29.31,
+32.64,
 "We built 301 special images, and one of them broke the last four versions."
 ],
 [
-35.61,
-36.6,
+32.77,
+33.77,
 "It was that shorter gap."
 ],
 [
-36.73,
-38.82,
+33.9,
+35.99,
 "The next row came too early, and a queue ran over."
 ],
 [
-38.95,
-41.13,
-"The chip we handed in gets all 301 right."
+36.12,
+37.76,
+"So now, in that one case, the row waits."
 ],
 [
-41.26,
-43.91,
-"So does the first new one, and it's still almost four percent better."
+38.24,
+40.74,
+"We built four thousand more, and now every single one is right."
 ],
 [
-44.04,
-45.28,
-"The other four, we're fixing now."
+40.87,
+43.45,
+"The clock is a bit slower, so the score is 2.79."
+],
+[
+43.58,
+45.51,
+"That's ten percent better than what we handed in."
 ]
 ],
-"key": "693dd963faa9"
+"key": "9e421c235ea7"
 },
 {
 "id": "models",
