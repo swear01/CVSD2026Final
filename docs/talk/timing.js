@@ -247,12 +247,12 @@ window.TIMING = [
 {
 "id": "tie",
 "title": "The hard part: seven bits solve every tie",
-"dur": 38.216,
+"dur": 37.854,
 "cues": {
 "tie": 0.0,
-"geom": 12.349,
-"key": 20.809,
-"cmp": 26.406
+"geom": 12.332,
+"key": 20.757,
+"cmp": 26.036
 },
 "caps": [
 [
@@ -267,105 +267,105 @@ window.TIMING = [
 ],
 [
 4.25,
-5.44,
+5.42,
 "But G comes from the bottom."
 ],
 [
-5.57,
-7.79,
+5.55,
+7.77,
 "It hasn't seen the top yet, so how can it know who wins?"
 ],
 [
-7.92,
-9.21,
+7.9,
+9.19,
 "And you can't just hope for the best."
 ],
 [
-9.34,
-11.87,
+9.32,
+11.85,
 "In the public images, almost every seam has a tie somewhere."
 ],
 [
-12.35,
-13.33,
+12.33,
+13.31,
 "What saved us is this."
 ],
 [
-13.46,
-15.09,
+13.44,
+15.07,
 "These are the real best paths of one image."
 ],
 [
-15.22,
-16.77,
+15.2,
+16.76,
 "Think of small rivers running down a hill."
 ],
 [
-16.9,
-17.75,
+16.89,
+17.73,
 "They never cross."
 ],
 [
-17.88,
-20.33,
+17.86,
+20.28,
 "And once two of them join, they stay together all the way down."
 ],
 [
-20.81,
-23.08,
+20.76,
+23.03,
 "So for two neighbours, we only need to remember two things."
 ],
 [
-23.21,
-25.32,
-"In which row do they join, and which side wins there."
+23.16,
+24.97,
+"Which row they join in, and which side wins."
 ],
 [
-25.45,
-26.28,
+25.1,
+25.91,
 "That's seven bits."
 ],
 [
-26.41,
-27.29,
+26.04,
+26.92,
 "And now the nice part."
 ],
 [
-27.42,
-29.02,
+27.05,
+28.65,
 "Take any two columns, even far apart."
 ],
 [
-29.15,
-32.04,
+28.78,
+31.68,
 "Look at all the neighbours between them, and find the pair that joins last."
 ],
 [
-32.17,
-35.22,
+31.81,
+34.86,
 "That's exactly where our two rivers meet, and its winner is the golden winner."
 ],
 [
-35.35,
-37.04,
+34.99,
+36.67,
 "And we never had to follow a path to find out."
 ]
 ],
-"key": "7acab22941f8"
+"key": "f7bed390edeb"
 },
 {
 "id": "window",
 "title": "Idea 2: compute a window, check the border",
-"dur": 57.994,
+"dur": 57.584,
 "cues": {
 "slab": 0.0,
-"win": 5.152,
+"win": 5.151,
 "full": 7.413,
-"why": 13.561,
-"check": 17.927,
-"fail": 29.889,
-"pred": 36.222,
-"wrong": 46.591
+"why": 13.562,
+"check": 17.963,
+"fail": 29.877,
+"pred": 36.209,
+"wrong": 46.573
 },
 "caps": [
 [
@@ -405,111 +405,111 @@ window.TIMING = [
 ],
 [
 13.56,
-16.01,
+16.04,
 "So think of the window as a room with one door on each side."
 ],
 [
-16.14,
-17.8,
+16.17,
+17.83,
 "Nothing gets out unless it goes through a door."
 ],
 [
-17.93,
-19.54,
+17.96,
+19.57,
 "That means we only have to watch the doors."
 ],
 [
-19.67,
-22.34,
-"We keep the old border in SRAM, the cost, the direction,"
+19.7,
+22.01,
+"We keep the old border in SRAM, with the costs,"
 ],
 [
-22.34,
-24.72,
-"and for G also the tie key, and we compare it row by row."
+22.01,
+24.71,
+"the directions, and the tie keys for G, and we check it row by row."
 ],
 [
-24.85,
-27.3,
+24.84,
+27.29,
 "If nothing changed at the border, nothing changed outside."
 ],
 [
-27.43,
-29.41,
+27.42,
+29.4,
 "That's true for any image, so it's a real proof."
 ],
 [
-29.89,
-31.02,
+29.88,
+31.0,
 "And if one row is different?"
 ],
 [
-31.15,
-32.92,
+31.13,
+32.91,
 "Here's a real case, after seam 29."
 ],
 [
-33.05,
-36.09,
+33.04,
+36.08,
 "Something got out on the right, so we run that half again with a bigger window."
 ],
 [
-36.22,
-38.03,
+36.21,
+38.01,
 "That's expensive, so we try to see it coming."
 ],
 [
-38.16,
-39.03,
+38.14,
+39.01,
 "Remember the rivers?"
 ],
 [
-39.16,
-41.78,
+39.14,
+41.77,
 "If all the paths from the seam to the border have already joined,"
 ],
 [
-41.78,
-42.58,
+41.77,
+42.56,
 "that's like a fuse."
 ],
 [
-42.71,
-44.34,
+42.69,
+44.32,
 "The change will probably run right along it."
 ],
 [
-44.47,
-46.46,
+44.45,
+46.44,
 "So we open the window wider before we even start."
 ],
 [
-46.59,
-47.64,
+46.57,
+47.62,
 "Sometimes we guess wrong."
 ],
 [
-47.77,
-48.44,
+47.75,
+48.42,
 "That's fine."
 ],
 [
-48.57,
-51.07,
+48.55,
+51.06,
 "It costs a bit of time, but the check still protects the answer."
 ],
 [
-51.2,
-53.1,
-"Here are the real windows of both scored images."
+51.19,
+53.75,
+"Here are the real windows of the two public images that get scored."
 ],
 [
-53.23,
-56.81,
-"We updated the costs 62 times, and only twice we had to run a half again."
+53.88,
+56.4,
+"Out of 62 updates, only two had to run a half again."
 ]
 ],
-"key": "355aee11c7cf"
+"key": "d0b5509dcc1f"
 },
 {
 "id": "hole",
@@ -787,14 +787,14 @@ window.TIMING = [
 {
 "id": "choose",
 "title": "We didn't tune for the public images",
-"dur": 38.908,
+"dur": 38.975,
 "cues": {
 "fair": 0.0,
-"ex": 10.246,
-"photo": 17.439,
-"avg": 21.635,
-"dead": 24.525,
-"left": 32.021
+"ex": 10.767,
+"photo": 17.463,
+"avg": 21.657,
+"dead": 24.546,
+"left": 32.089
 },
 "caps": [
 [
@@ -804,111 +804,111 @@ window.TIMING = [
 ],
 [
 2.16,
-2.97,
+2.96,
 "We had one rule."
 ],
 [
-3.1,
-4.58,
-"Don't tune for the two public images."
+3.09,
+5.1,
+"Don't tune for the two public images that get scored."
 ],
 [
-4.71,
-5.84,
+5.23,
+6.36,
 "You know how tempting that is."
 ],
 [
-5.97,
-8.26,
+6.49,
+8.78,
 "So we picked our window settings on 75 photos,"
 ],
 [
-8.26,
-9.77,
+8.78,
+10.29,
 "and checked them on 74 others."
 ],
 [
-10.25,
-11.32,
+10.77,
+11.84,
 "Here's where that rule hurt."
 ],
 [
-11.45,
-14.42,
-"One setting was faster on the public images, and those count for the score."
+11.97,
+14.44,
+"One setting was faster on those two, and they count for the score."
 ],
 [
-14.55,
-16.24,
+14.57,
+16.26,
 "But it was slower on both groups of photos."
 ],
 [
-16.37,
-17.31,
+16.39,
+17.33,
 "So we threw it away."
 ],
 [
-17.44,
-18.28,
+17.46,
+18.3,
 "And it paid off."
 ],
 [
-18.41,
-20.06,
+18.43,
+20.08,
 "The gain isn't only there for two pictures."
 ],
 [
-20.19,
-21.5,
+20.21,
+21.53,
 "Every single photo got faster."
 ],
 [
-21.63,
-24.05,
+21.66,
+24.07,
 "On average, they need 37 percent fewer cycles."
 ],
 [
-24.53,
-25.81,
+24.55,
+25.86,
 "A lot of other ideas died, too."
 ],
 [
-25.94,
-27.44,
+25.99,
+27.5,
 "Two seams at once made the chip too big."
 ],
 [
-27.57,
-29.11,
+27.63,
+29.17,
 "Shorter gaps between rows broke the clock."
 ],
 [
-29.24,
-31.54,
+29.3,
+31.61,
 "And with fewer SRAMs, the score got worse in our model."
 ],
 [
-32.02,
-33.52,
+32.09,
+33.59,
 "Could a smarter window still save a lot?"
 ],
 [
-33.65,
-34.31,
+33.72,
+34.38,
 "We checked."
 ],
 [
-34.44,
-36.79,
+34.51,
+36.86,
 "Even if we always guessed right, we'd save less than two percent."
 ],
 [
-36.92,
-37.73,
+36.99,
+37.79,
 "So we stopped there."
 ]
 ],
-"key": "0d2e47e64139"
+"key": "0d11c0ddd433"
 },
 {
 "id": "verify",
@@ -1160,17 +1160,17 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: old ideas, new score",
-"dur": 45.5,
+"dur": 46.458,
 "cues": {
 "back": 0.0,
 "bits": 9.535,
-"early": 14.082,
-"score": 22.523,
-"total": 26.288,
-"open": 29.425,
-"bug": 31.106,
-"gap": 35.594,
-"ok": 39.963
+"early": 14.081,
+"score": 22.529,
+"total": 26.294,
+"open": 29.437,
+"bug": 31.118,
+"gap": 35.607,
+"ok": 38.951
 },
 "caps": [
 [
@@ -1185,21 +1185,21 @@ window.TIMING = [
 ],
 [
 4.5,
-6.31,
+6.3,
 "The core clock is a bit slower now, so they fit."
 ],
 [
-6.44,
+6.43,
 8.3,
 "A new row starts every five cycles, not six."
 ],
 [
 8.43,
-9.41,
+9.4,
 "Keep that one in mind."
 ],
 [
-9.54,
+9.53,
 10.84,
 "The 11 bit costs are back, too."
 ],
@@ -1220,83 +1220,78 @@ window.TIMING = [
 ],
 [
 18.63,
-20.54,
+20.55,
 "If we're right, the next pass can start much earlier."
 ],
 [
-20.67,
-22.04,
+20.68,
+22.05,
 "If we're wrong, we just trace again."
 ],
 [
-22.52,
+22.53,
 26.16,
 "In five more versions, the number went from 3.11 down to 2.74."
 ],
 [
 26.29,
-28.94,
+28.96,
 "On paper, that's almost twelve percent better than what we handed in."
 ],
 [
-29.42,
-30.98,
+29.44,
+30.99,
 "And all six public images are correct."
 ],
 [
-31.11,
-32.0,
+31.12,
+32.01,
 "But it happened again."
 ],
 [
-32.13,
-35.46,
+32.14,
+35.48,
 "We built 301 special images, and one of them broke the last four versions."
 ],
 [
-35.59,
-36.59,
+35.61,
+36.6,
 "It was that shorter gap."
 ],
 [
-36.72,
-38.97,
-"The next row came so early that we kept too little space,"
+36.73,
+38.82,
+"The next row came too early, and a queue ran over."
 ],
 [
-38.97,
-39.83,
-"and a queue ran over."
-],
-[
-39.96,
-42.16,
+38.95,
+41.13,
 "The chip we handed in gets all 301 right."
 ],
 [
-42.29,
-43.33,
-"The new one isn't finished."
+41.26,
+43.91,
+"So does the first new one, and it's still almost four percent better."
 ],
 [
-43.46,
-44.32,
-"We're fixing it now."
+44.04,
+45.28,
+"The other four, we're fixing now."
 ]
 ],
-"key": "279ea9e516c3"
+"key": "693dd963faa9"
 },
 {
 "id": "models",
 "title": "Teamwork: which AI did what?",
-"dur": 59.23,
+"dur": 59.398,
 "cues": {
 "team": 0.0,
-"o55": 7.601,
-"opus": 14.587,
-"astra": 26.352,
-"lead": 39.546,
-"gdp": 52.42
+"o55": 7.74,
+"opus": 14.726,
+"astra": 26.493,
+"lead": 39.688,
+"gdp": 52.587
 },
 "caps": [
 [
@@ -1311,126 +1306,126 @@ window.TIMING = [
 ],
 [
 2.21,
-3.55,
+3.56,
 "AI did all of the design work."
 ],
 [
-3.68,
-5.69,
-"And yes, we mean that sentence, at least for the new chip."
+3.69,
+5.83,
+"And yes, we mean that literally, at least for the new chip."
 ],
 [
-5.82,
-7.12,
+5.96,
+7.26,
 "But the models were very different."
 ],
 [
-7.6,
-11.12,
+7.74,
+11.26,
 "Back in November, Opus 5.5 already tried to run the DP from the bottom."
 ],
 [
-11.25,
-14.11,
+11.39,
+14.25,
 "It ran into the ties, not a single path was right, and it gave up."
 ],
 [
-14.59,
-18.81,
+14.73,
+18.95,
 "Then, on December 22, we heard that another team was going for 55 thousand cycles."
 ],
 [
-18.94,
-21.0,
+19.08,
+21.14,
 "Opus 5.6 was one day old at that point."
 ],
 [
-21.13,
-23.62,
+21.27,
+23.76,
 "We asked it, and 11 minutes later we had this architecture,"
 ],
 [
-23.62,
-25.87,
+23.76,
+26.01,
 "with a model that was right on every image we tried."
 ],
 [
-26.35,
-29.15,
+26.49,
+29.29,
 "GPT 6.3 Astra worked on the same question by itself,"
 ],
 [
-29.15,
-30.65,
+29.29,
+30.79,
 "and it found the same idea."
 ],
 [
-30.78,
-33.14,
+30.92,
+33.28,
 "It even noticed some memory conflicts that Opus had missed."
 ],
 [
-33.27,
-36.26,
+33.41,
+36.4,
 "But to be fair, we had asked it to stay close to 29 SRAMs."
 ],
 [
-36.39,
-39.07,
+36.53,
+39.21,
 "So a lot of data went into registers, and the chip looked too big."
 ],
 [
-39.55,
-40.99,
+39.69,
+41.14,
 "Then Opus 5.6 took over."
 ],
 [
-41.12,
-44.07,
+41.27,
+44.22,
 "It went for 32 SRAMs, it wrote the main part of the RTL,"
 ],
 [
-44.07,
-45.58,
+44.22,
+45.73,
 "and the next morning we had a chip."
 ],
 [
-45.71,
-48.0,
+45.86,
+48.17,
 "Astra wrote some of the other parts, and it caught a real bug."
 ],
 [
-48.13,
-49.45,
+48.3,
+49.62,
 "So both of them had the idea."
 ],
 [
-49.58,
-52.29,
+49.75,
+52.46,
 "Opus 5.6 is the one that turned it into a finished chip."
 ],
 [
-52.42,
-53.81,
+52.59,
+53.98,
 "That wasn't a fair test, of course."
 ],
 [
-53.94,
-55.73,
+54.11,
+55.89,
 "But there's a public benchmark for chip design,"
 ],
 [
-55.73,
-56.84,
+55.89,
+57.01,
 "and it shows the same order."
 ],
 [
-56.97,
-58.05,
+57.14,
+58.22,
 "And the gap is not small."
 ]
 ],
-"key": "062ac8ab4083"
+"key": "30d2597a7cf9"
 },
 {
 "id": "ai",
