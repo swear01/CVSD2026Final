@@ -7,10 +7,10 @@ The narrated presentation. It is a web page, not a video: `talk.js` draws every 
 | Plan | How |
 |---|---|
 | 1. The page speaks | **Start** |
-| 2. We speak, the same animation runs | the same, with **Voice off** (M) and a lower speed, 0.95× = 9:38 (0.90× = 10:11 is over the limit) |
+| 2. We speak, the same animation runs | the same, with **Voice off** (M) and a lower speed, 0.95× = 9:39 (0.90× = 10:11 is over the limit) |
 | 3. Slides | `docs/slides/slides.pdf` |
 
-The speed goes from 0.50× to 2.00× with − and +, on the start page, in the bar at the bottom, or on the keyboard. It changes the voice and the pictures together, and the clock shows the new length. 1.00× is 9:09.
+The speed goes from 0.50× to 2.00× with − and +, on the start page, in the bar at the bottom, or on the keyboard. It changes the voice and the pictures together, and the clock shows the new length. 1.00× is 9:10.
 
 For plan 2, press P for the prompter, a second window: it shows the script, the current line and the time. Keep it on your own screen. If Chrome blocks it, allow pop-ups for the page and press P again. Fall behind: ↑ goes back one segment, Space waits. `?speed=0.8` sets the speed at the start, `?t=123` starts at that second of the narration.
 
