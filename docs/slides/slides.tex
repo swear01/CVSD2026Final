@@ -314,21 +314,21 @@
 
 % ----------------------------------------------------------------
 \begin{frame}{After the deadline: five more versions, not submitted}
-  \begingroup\small\begin{tabular}{@{}lrrrl@{}}
+  \begingroup\small\setlength{\tabcolsep}{5pt}\begin{tabular}{@{}lrrrll@{}}
     \toprule
-    & Clock, ns & Cycles & A \texttimes{} T & What changed \\ \midrule
-    \color{mute}submitted & \color{mute}1.54 & \color{mute}57,691 & \color{mute}3.11 & \\
-    v28.1 & 1.16 & 73,945 & 2.99 & Two clocks, SRAM ring, 11-bit costs, early trace \\
-    v28.2 & 1.12 & 73,009 & 2.85 & A row every 5 cycles, fewer border reads \\
-    v28.3 & 1.10 & 73,009 & 2.80 & New layout, clock tuned per register \\
-    v28.4 & 1.08 & 73,009 & 2.75 & Slow paths repaired in the finished layout \\
-    \textcolor{lo}{v28.5} & 1.08 & 72,832 & \textcolor{lo}{2.74} & One register stage less, \textcolor{lo}{\textbf{known bug}} \\ \bottomrule
+    & Clock, ns & Cycles & A \texttimes{} T & Special images & What changed \\ \midrule
+    submitted & 1.54 & 57,691 & \textbf{3.11} & \textcolor{ok}{301 of 301} & \\
+    v28.1 & 1.16 & 73,945 & 2.99 & in test & Two clocks, ring, 11 bits, early trace \\
+    \textcolor{lo}{v28.2} & 1.12 & 73,009 & \textcolor{lo}{2.85} & \textcolor{lo}{known bug} & A row every 5 cycles \\
+    \textcolor{lo}{v28.3} & 1.10 & 73,009 & \textcolor{lo}{2.80} & \textcolor{lo}{known bug} & New layout \\
+    \textcolor{lo}{v28.4} & 1.08 & 73,009 & \textcolor{lo}{2.75} & \textcolor{lo}{known bug} & Slow paths repaired \\
+    \textcolor{lo}{v28.5} & 1.08 & 72,832 & \textcolor{lo}{2.74} & \textcolor{lo}{known bug} & One register stage less \\ \bottomrule
   \end{tabular}\par\endgroup
   \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both scored images. The new cycles are outside ticks, 3 for 2 core steps.}
   \vspace{3mm}
-  \keyfact{\textcolor{ok}{$-$1.2\,\% cycles}}{a row every 5 cycles, not 6}\hfill\keyfact{\textcolor{ok}{$-$6\,\% logic}}{11-bit costs with the safe rule}\hfill\keyfact{\textcolor{ok}{$-$1.9\,\% cycles}}{the likely next path is traced during the DP}\par
+  \keyfact{\textcolor{lo}{$-$1.2\,\% cycles}}{a row every 5 cycles, not 6: brought the bug}\hfill\keyfact{\textcolor{ok}{$-$6\,\% logic}}{11-bit costs with the safe rule}\hfill\keyfact{\textcolor{ok}{$-$1.9\,\% cycles}}{the likely next path is traced during the DP}\par
   \vspace{4mm}
-  {\small \textcolor{lo}{\textbf{A special image breaks v28.5:} one queue overflows and the output is wrong. Fix in progress, v28.2 to v28.4 are being checked.} Six public images are correct.\par}
+  {\small \textcolor{lo}{\textbf{Known bug, v28.2 to v28.5:} the next row comes so early that too little space is kept, and a queue overflows. 1 of 301 special images is wrong. Fix in progress.}\par}
   \note{\script{more}}
 \end{frame}
 

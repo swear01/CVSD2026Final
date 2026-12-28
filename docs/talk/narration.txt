@@ -60,10 +60,10 @@
 {ring}We also moved the SRAMs into a ring, with the logic in the middle, and more than two thirds of the slow paths were gone.
 
 # more | After the deadline: old ideas, new score
-{back}Then we went back to ideas that had failed before. Remember the shorter gaps between rows, that broke our clock? The core clock is a bit slower now, so they fit. A new row starts every five cycles, not six. {bits}The 11 bit costs are back, too. This time with the safe rule, and with about six percent less logic.
+{back}Then we went back to ideas that had failed before. Remember the shorter gaps between rows, that broke our clock? The core clock is a bit slower now, so they fit. A new row starts every five cycles, not six. Keep that one in mind. {bits}The 11 bit costs are back, too. This time with the safe rule, and about six percent less logic.
 {early}And this one is new. While the DP is still running, we already trace the path that we think will win next. If we're right, the next pass can start much earlier. If we're wrong, we just trace again.
-{score}So here's the whole story in one line. Five more versions after the deadline, from 3.11 down to 2.74. {total}On paper, that's almost twelve percent better than what we handed in, and almost thirty percent better than version 6.
-{open}And all six public images are correct. {bug}But it happened again. We built a special image, and it broke one of our queues. The answer was wrong. So this is not a finished chip. We're fixing it now.
+{score}In five more versions, the number went from 3.11 down to 2.74. {total}On paper, that's almost twelve percent better than what we handed in.
+{open}And all six public images are correct. {bug}But it happened again. We built 301 special images, and one of them broke the last four versions. {gap}It was that shorter gap. The next row came so early that we kept too little space, and a queue ran over. {ok}The chip we handed in gets all 301 right. The new one isn't finished. We're fixing it now.
 
 # models | Teamwork: which AI did what?
 {team}So, who did all this? That's our teamwork slide. AI did all of the design work. And yes, we mean that sentence, at least for the new chip. But the models were very different.
