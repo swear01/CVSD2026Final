@@ -1160,14 +1160,15 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: old ideas, new score",
-"dur": 43.803,
+"dur": 42.117,
 "cues": {
 "back": 0.0,
-"bits": 8.43,
-"early": 13.182,
-"score": 21.624,
-"total": 27.078,
-"open": 31.847
+"bits": 8.425,
+"early": 13.176,
+"score": 21.625,
+"total": 27.081,
+"open": 32.515,
+"bug": 34.197
 },
 "caps": [
 [
@@ -1177,11 +1178,11 @@ window.TIMING = [
 ],
 [
 1.94,
-4.37,
+4.36,
 "Remember the shorter gaps between rows, that broke our clock?"
 ],
 [
-4.5,
+4.49,
 6.3,
 "The core clock is a bit slower now, so they fit."
 ],
@@ -1192,11 +1193,11 @@ window.TIMING = [
 ],
 [
 8.43,
-9.74,
+9.73,
 "The 11 bit costs are back, too."
 ],
 [
-9.87,
+9.86,
 12.7,
 "This time with the safe rule, and with about six percent less logic."
 ],
@@ -1222,56 +1223,56 @@ window.TIMING = [
 ],
 [
 21.62,
-23.01,
+23.02,
 "So here's the whole story in one line."
 ],
 [
-23.14,
+23.15,
 26.95,
 "Five more versions after the deadline, from 3.11 down to 2.74."
 ],
 [
 27.08,
-29.44,
-"That's almost twelve percent better than what we handed in,"
+30.0,
+"On paper, that's almost twelve percent better than what we handed in,"
 ],
 [
-29.44,
-31.37,
+30.0,
+32.04,
 "and almost thirty percent better than version 6."
 ],
 [
-31.85,
-34.79,
-"In simulation with the real layout, all six public images are correct."
+32.52,
+34.07,
+"And all six public images are correct."
 ],
 [
-34.92,
-35.81,
+34.2,
+35.09,
 "But it happened again."
 ],
 [
-35.94,
-37.74,
-"A stress test found a queue that can overflow."
+35.22,
+37.62,
+"We built a special image, and it broke one of our queues."
 ],
 [
-37.87,
-40.42,
-"This score is from before the fix, and we're still checking the fix,"
+37.75,
+38.68,
+"The answer was wrong."
 ],
 [
-40.42,
-41.58,
-"so we don't call it done yet."
+38.81,
+39.94,
+"So this is not a finished chip."
 ],
 [
-41.71,
-42.62,
-"But we had to show you."
+40.07,
+40.94,
+"We're fixing it now."
 ]
 ],
-"key": "9a0da7a998fd"
+"key": "193118722ced"
 },
 {
 "id": "models",
