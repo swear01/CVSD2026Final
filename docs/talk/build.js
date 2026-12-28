@@ -6,7 +6,7 @@ const data = (f, type) => `data:${type};base64,${fs.readFileSync(f).toString('ba
 const audio = Object.fromEntries(fs.readdirSync('audio').map(f => [f.replace('.mp3', ''), data('audio/' + f, 'audio/mpeg')]));
 let html = fs.readFileSync('index.html', 'utf8').replace(/url\((fonts\/[^)]+)\)/g, (_, f) => `url(${data(f, 'font/woff2')})`);
 html = html.replace(/<script src="([^"]+)"><\/script>/g, (_, f) => { const js = fs.readFileSync(f, 'utf8'); if (js.includes('</script')) throw Error(f); return `<script>${js}</script>`; });
-html = html.replace('<script>', () => `<script>window.AUDIO = ${JSON.stringify(audio)}; window.CHIP_SRC = ${JSON.stringify(data('chip.png', 'image/png'))}; window.FACE_SRC = ${JSON.stringify(data('face.webp', 'image/webp'))};</script><script>`);
+html = html.replace('<script>', () => `<script>window.AUDIO = ${JSON.stringify(audio)}; window.CHIP_SRC = ${JSON.stringify(data('chip.png', 'image/png'))};</script><script>`);
 if (/src="|url\((?!data:)/.test(html.replace(/<script>[\s\S]*?<\/script>/g, ''))) throw Error('a file is not included');
 fs.writeFileSync(path.join(out, 'cvsd-talk.html'), html);
 fs.writeFileSync(path.join(out, 'site/index.html'), html.replace('<title>', '<meta name="robots" content="noindex"><title>'));
