@@ -4,7 +4,7 @@ The narrated presentation. It is a web page, not a video: `talk.js` draws every 
 
 **On the web:** https://swear01.github.io/cvsd-final-sce/ (public). Offline: open `index.html` here in Chrome.
 
-The AI voice gives the whole talk. It takes 9:44 at 1.00×; the limit is 10 minutes.
+The AI voice gives the whole talk. It takes 9:47 at 1.00×; the limit is 10 minutes.
 
 | Plan | How |
 |---|---|
@@ -44,7 +44,7 @@ The keys also work in the prompter window.
 - Pictures: `talk.js`, one function per scene. The grid, the four sizes of text and the meaning of each colour are at its top: start every picture, word and number on a column (`col(1)` to `col(12)`). Numbers for the charts: `data.js`.
 - Measured data: `real.js`, written by `real.py` (its head lists the inputs, which are not in Git). It holds every image read of version 6 and of the submitted chip on IMG00 (RTL simulation), the windows of both public scored images, the gain on the test photos, and the places of the SRAMs and of the slow endpoints. The photos come from BSDS500 (free for non-commercial research and teaching) and Kodak.
 - Tokens and cost in the scene `ai`: counted from the Claude Code and Codex session logs of this project, Nov. 17 to Dec. 23 (Taipei), every request once (`message.id` + `requestId`, `response_id`). Claude: 14.9 billion tokens, 68 million of them output, $5,958. Codex: 23.5 billion, 43 million output, $9,593. List prices of Dec. 29, 2026 from the price pages of Anthropic and OpenAI, with cache reads, cache writes and the higher price for prompts over 272,000 tokens. The automatic reviewer of Codex has no list price and is not in the cost; Gemini, Grok, Cursor and Pi (5 of 810 hours) are not counted.
-- The scenes `after`, `tricks` and `more` show work that was not submitted; the submitted chip has one clock. v28.2 to v28.5 give wrong output on a special legal image, so the talk shows their scores only as the way there. v28.6 has the fix. But v28.1 to v28.6 all break three course rules (list in `data.js`), so their scores are shown as experiments, never as valid results, and not on the last page. The talk and the slides do not list the rules; do not write that these versions meet them. The scores come from the notes of Releases v28.1 to v28.6 (Dec. 28), the effect of single changes from the team's working notes (`AFTER` in `data.js`, the scene `tricks` in `talk.js`, and the three slides).
+- The scenes `after`, `tricks` and `more` show work that was not submitted; the submitted chip has one clock and 3.11. v28.2 to v28.5 give wrong output on a special legal image, so the talk shows their scores only as the way there. v28.1 to v28.6 break three course rules (list in `data.js`); the talk does not say so, and never write that they meet the rules. The score at the end is v28.7: after layout, and an audit by a separate AI session found no broken rule. Say it like that, never that the course staff approved it. It is an experiment and does not stand on the last page. Sources: the notes of Releases v28.1 to v28.7, and the team's working notes for the effect of single changes (`AFTER` in `data.js`, the scene `tricks` in `talk.js`, and the three slides).
 - `node test.js` checks the live algorithm against the course's golden images, the "1 in 9" figure, the measured windows, and that the two halves with the 7-bit tie keys give the golden seam.
 - Speed and pauses of the voice: top of `say.py`.
 - When a number changes, change `docs/slides/slides.tex` too.

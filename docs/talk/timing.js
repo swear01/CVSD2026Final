@@ -1268,15 +1268,16 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: the score",
-"dur": 24.57,
+"dur": 27.667,
 "cues": {
 "score": 0.0,
 "bug": 4.165,
-"gap": 9.397,
-"fix": 11.615,
-"ok": 13.729,
-"total": 17.028,
-"best": 20.522
+"gap": 9.382,
+"fix": 11.602,
+"ok": 13.716,
+"total": 17.017,
+"audit": 20.659,
+"best": 23.618
 },
 "caps": [
 [
@@ -1291,41 +1292,51 @@ window.TIMING = [
 ],
 [
 5.76,
-9.27,
+9.25,
 "But we built 301 special images, and one of them broke the last four versions."
 ],
 [
-9.4,
-11.48,
+9.38,
+11.47,
 "The next row came too early, and a queue ran over."
 ],
 [
-11.61,
-13.25,
+11.6,
+13.24,
 "So now, in that one case, the row waits."
 ],
 [
-13.73,
-16.9,
+13.72,
+16.89,
 "Now every one of the 301 is right, and so are four thousand more."
 ],
 [
-17.03,
-20.39,
-"On paper, that's 2.79, ten percent better than what we handed in."
+17.02,
+20.53,
+"After layout, that's 2.79, ten percent better than what we handed in."
 ],
 [
-20.52,
-21.43,
+20.66,
+22.52,
+"Another AI checked it against the course rules,"
+],
+[
+22.52,
+23.49,
+"and found nothing wrong."
+],
+[
+23.62,
+24.53,
 "But it's an experiment."
 ],
 [
-21.56,
-23.39,
+24.66,
+26.49,
 "The score we handed in is 3.11."
 ]
 ],
-"key": "f8da1d61434e"
+"key": "dc314894fd4f"
 },
 {
 "id": "models",

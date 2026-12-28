@@ -323,7 +323,7 @@
       \pt{Why}{The submitted chip has one clock, and the SRAMs set it. In and out take 38\,\% of the cycles.}
       \pt{Gain}{In and out: 33.9 to 24.2\,\textmu s. The rest, with the tricks on the next slide: 54.9 to 55.9.}
       \pt{SRAMs in a ring}{Same netlist, paths too slow at 1.06\,ns: 33 instead of 111.}
-      \src{Both public scored images, v28.6.}
+      \src{Both public scored images, v28.7.}
     \end{column}
   \end{columns}
   \note{\script{after}}
@@ -351,7 +351,7 @@
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{After the deadline: six experiments, not submitted}
+\begin{frame}{After the deadline: experiments, not submitted}
   \begingroup\footnotesize\setlength{\tabcolsep}{5pt}\begin{tabular}{@{}lrrrll@{}}
     \toprule
     & Clock, ns & Cycles & A \texttimes{} T & Special images & What changed \\ \midrule
@@ -361,12 +361,13 @@
     \textcolor{lo}{v28.3} & 1.10 & 73,009 & \textcolor{lo}{2.80} & \textcolor{lo}{known bug} & New layout \\
     \textcolor{lo}{v28.4} & 1.08 & 73,009 & \textcolor{lo}{2.75} & \textcolor{lo}{known bug} & Slow paths repaired \\
     \textcolor{lo}{v28.5} & 1.08 & 72,832 & \textcolor{lo}{2.74} & \textcolor{lo}{known bug} & One register stage less \\
-    \textbf{v28.6} & 1.10 & 72,832 & 2.79 & \textcolor{ok}{4,301 of 4,301} & Bug fixed, new layout \\ \bottomrule
+    v28.6 & 1.10 & 72,832 & 2.79 & \textcolor{ok}{4,301 of 4,301} & Bug fixed, new layout \\
+    \textbf{v28.7} & 1.10 & 72,834 & \textbf{2.79} & \textcolor{ok}{4,301 of 4,301} & New reset outputs, new layout \\ \bottomrule
   \end{tabular}\par\endgroup
   \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. New cycles: outside ticks. Special images: RTL simulation.}
   \vspace{3mm}
   {\small \textcolor{lo}{\textbf{Known bug, v28.2 to v28.5:} the next row comes too early and a queue overflows; 1 of 301 special images is wrong.}\par\vspace{2mm}
-  \textbf{v28.6 is 10\,\% lower on paper:} after layout, not signed off. The score we handed in is 3.11.\par}
+  \textbf{v28.7 is 10\,\% lower:} after layout, 13 of 13 images are right without timing violations. Our own audit, by a separate AI session, found no broken course rule. No GDS, not submitted: the score we handed in is 3.11.\par}
   \note{\script{more}}
 \end{frame}
 
