@@ -333,7 +333,7 @@ const S = {
     T('version 6', X(0) - 20, Y(P[0]) - 34, { s: 44, w: 600, c: C.mute }); T('submitted', X(n) + 14, Y(P[n]) + 66, { s: 44, w: 600, a: 'right', c: C.mute, al: seg(k, n - .5, n) });
     T(at.toFixed(2), 1840, 330, { s: 210, w: 600, a: 'right', c: k > n ? C.ok : C.fg }); T('area × time', 1840, 392, { s: 42, a: 'right', c: C.mute });
     const t1 = seg(t, c.total, c.open, .1, .18), t2 = seg(t, c.total, c.open, .58, .66), op = A(t, c.open, .3); T('−12%', 1840, 580, { s: 150, w: 600, a: 'right', c: C.ok, al: t1 }); T('−29% against version 6', 1840, 660, { s: 48, w: 600, a: 'right', al: t2 });
-    T('6 of 6 images correct', 1840, 790, { s: 50, w: 600, a: 'right', al: op * seg(t, c.open, c.end, .15, .22) }); T('long tests not finished', 1840, 866, { s: 50, w: 600, a: 'right', c: C.bad, al: seg(t, c.open, c.end, .48, .54) }); g.restore();
+    T('6 of 6 images correct', 1840, 790, { s: 50, w: 600, a: 'right', al: op * seg(t, c.open, c.end, .15, .22) }); T('stress test: a queue can overflow', 1840, 866, { s: 50, w: 600, a: 'right', c: C.bad, al: seg(t, c.open, c.end, .36, .41) }); T('score from before the fix', 1840, 932, { s: 50, w: 600, a: 'right', c: C.bad, al: seg(t, c.open, c.end, .54, .59) }); g.restore();
   },
 
   models(t, c) {
