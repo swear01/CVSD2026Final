@@ -63,6 +63,16 @@ function rivers(img, G) {
   const path = j => { const p = [j]; for (let i = MID; i < H - 1; i++) p.push(j = child[i][j]); return p; }, meet = (a, b) => { const p = path(a), q = path(b), i = p.findIndex((x, n) => x === q[n]); return i < 0 ? H : MID + i; };
   return { child, rank, path, meet, merge: Array.from({ length: w - 1 }, (_, j) => meet(j, j + 1)), left: Array.from({ length: w - 1 }, (_, j) => rank[j] < rank[j + 1]) };
 }
+// The best path that never touches the best one (x: a step of carveAll): the guess that is traced while the next pass still runs.
+function runnerUp(x) {
+  const w = x.w, J = join(x.img, x.M, x.G), r = rivers(x.img, x.G), q = x.M[MID - 1], u = x.img[MID - 1]; let best = -1, path = null;
+  for (let j = 0; j < w; j++) {
+    const [L, R] = nb(x.img[MID], j); let b = q[j], d = 0, c; if (j > 0 && (c = q[j - 1] + Math.abs(u[j] - L)) < b) { b = c; d = -1; } if (j < w - 1 && (c = q[j + 1] + Math.abs(u[j] - R)) < b) d = 1;
+    const p = [...Array(MID), ...r.path(j)]; for (let i = MID - 1, y = j + d; i >= 0; i--) { p[i] = y; y += x.P[i][y]; }
+    if (p.every((v, i) => v !== x.s[i]) && (best < 0 || J[j] < J[best] || J[j] === J[best] && r.rank[j] < r.rank[best])) { best = j; path = p; }
+  }
+  return path;
+}
 // All seams of one image. Step k holds the image before seam k is removed, its costs, the seam,
 // and which costs differ from the old costs after the hole was closed: chg for the full top-down DP, chgG for the lower half of G.
 function carveAll(pix, seams) {
@@ -80,4 +90,4 @@ function carveAll(pix, seams) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { H, W0, MID, dp, dpUp, join, trace, remove, rivers, carveAll };
+if (typeof module !== 'undefined') module.exports = { H, W0, MID, dp, dpUp, join, trace, remove, rivers, runnerUp, carveAll };

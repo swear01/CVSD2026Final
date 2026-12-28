@@ -294,22 +294,44 @@
 \begin{frame}{After the deadline: two clocks (experiment, not submitted)}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.55\textwidth}
-      \textbf{Time for both public scored images}\par{\scriptsize\color{mute}\textmu s, moving the image in and out against the rest\par}\vspace{2mm}
-      \begin{tikzpicture}[x=.7mm,y=1mm]
-        \foreach \y/\n/\a/\b/\t in {14/submitted/33.9/54.9/88.8,0/two clocks (experiment)/24.2/55.9/80.1} {
-          \fill[ok!70] (0,\y) rectangle (\a,\y+8); \fill[up!70] (\a,\y) rectangle (\a+\b,\y+8);
-          \node[font=\small] at (\a/2,\y+4) {\a}; \node[font=\small] at (\a+\b/2,\y+4) {\b};
-          \node[anchor=west,font=\small\bfseries] at (\a+\b+1,\y+4) {\t}; \node[anchor=south west,font=\scriptsize] at (0,\y+8) {\n};}
-        \node[anchor=west,font=\scriptsize,ok] at (0,-4) {in and out}; \node[anchor=west,font=\scriptsize,up] at (34,-4) {compute};
+      \textbf{Two core steps for every three outside ticks}\par\vspace{2mm}
+      \begin{tikzpicture}[x=8.2mm,y=1mm]
+        \foreach \i in {0,...,5} {\draw[ok,line width=1pt] (\i,44) -- (\i,50) -- (\i+.5,50) -- (\i+.5,44) -- (\i+1,44); \pgfmathtruncatemacro{\n}{mod(\i,3)+1} \node[font=\scriptsize] at (\i+.5,39) {\n};}
+        \foreach \i in {0,3} {\fill[up!50] (\i,28) rectangle (\i+.5,34); \fill[lo!60] (\i+1.5,17) rectangle (\i+2,23); \fill[up] (\i,5) rectangle (\i+.5,11); \fill[up] (\i+1.5,5) rectangle (\i+2,11);
+          \draw[<->] (\i,2.5) -- (\i+1.5,2.5) node[midway,below,font=\scriptsize] {1.65\,ns}; \draw[<->] (\i+1.5,2.5) -- (\i+3,2.5) node[midway,below,font=\scriptsize] {1.65\,ns};}
+        \foreach \y in {28,17,5} {\draw[mute] (0,\y) -- (6,\y);}
+        \foreach \y/\t in {47/outside 1.10\,ns,39/counter,31/1: high half,20/2: low half,8/OR: core} {\node[anchor=east,font=\scriptsize] at (-.1,\y) {\t};}
       \end{tikzpicture}
     \end{column}
     \begin{column}{.42\textwidth}
-      \pt{Two clocks}{Outside 1.10\,ns. The core takes 2 steps for every 3 ticks: 1.65\,ns, enough for the SRAMs.}
-      \pt{SRAMs in a ring}{6 \texttimes{} 6 places, the logic in the middle. Same netlist, paths too slow at 1.06\,ns: 33 instead of 111.}
-      \src{Times of v28.6, an experiment that breaks three course rules (next slide).}
+      \pt{Why}{The submitted chip has one clock, and the SRAMs set it. In and out take 38\,\% of the cycles.}
+      \pt{Gain}{In and out: 33.9 to 24.2\,\textmu s. The rest, with the tricks on the next slide: 54.9 to 55.9.}
+      \pt{SRAMs in a ring}{Same netlist, paths too slow at 1.06\,ns: 33 instead of 111.}
+      \src{Both public scored images, v28.6. This kind of clock is allowed, but v28.6 breaks three course rules.}
     \end{column}
   \end{columns}
   \note{\script{after}}
+\end{frame}
+
+% ----------------------------------------------------------------
+\begin{frame}{After the deadline: three more tricks (not submitted)}
+  \vspace{2mm}
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{.31\textwidth}
+      {\LARGE\bfseries\textcolor{ok}{$-$1.2\,\% cycles}\par}\vspace{3mm}
+      \pt{A row every 5 cycles}{It broke the clock before the deadline. The core clock is slower now, so it fits. It also brought the queue bug of v28.2 to v28.5.}
+    \end{column}
+    \begin{column}{.31\textwidth}
+      {\LARGE\bfseries\textcolor{ok}{$-$6\,\% logic}\par}\vspace{3mm}
+      \pt{11-bit costs instead of 14}{Most costs are small. If the best path does not fit, that pass runs again in a slow mode with all 14 bits. Same answer. 240 natural images take 2.1\,\% more cycles.}
+    \end{column}
+    \begin{column}{.31\textwidth}
+      {\LARGE\bfseries\textcolor{ok}{$-$1.9\,\% cycles}\par}\vspace{3mm}
+      \pt{Early trace}{Keep a runner-up, a good path that does not touch the winner. Trace it while the next pass still runs. If it wins, its path is ready. If not, trace again.}
+    \end{column}
+  \end{columns}
+  \vfill\src{Cycles: RTL simulation; the green numbers are for both public scored images. Logic: standard cells after synthesis. Each number is the effect of one change.}
+  \note{\script{tricks}}
 \end{frame}
 
 % ----------------------------------------------------------------
@@ -326,11 +348,9 @@
     \textbf{v28.6} & 1.10 & 72,832 & 2.79 & \textcolor{ok}{4,301 of 4,301} & Bug fixed, new layout \\ \bottomrule
   \end{tabular}\par\endgroup
   \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. New cycles: outside ticks. Special images: RTL simulation.}
-  \vspace{1mm}
-  \keyfact{\textcolor{lo}{$-$1.2\,\% cycles}}{a row every 5 cycles, not 6}\hfill\keyfact{\textcolor{ok}{$-$6\,\% logic}}{11-bit costs, safe rule}\hfill\keyfact{\textcolor{ok}{$-$1.9\,\% cycles}}{early trace of the path}\par
-  \vspace{1mm}
-  {\scriptsize \textcolor{lo}{\textbf{Known bug, v28.2 to v28.5:} the next row comes too early and a queue overflows; 1 of 301 special images is wrong.}\par
-  \textcolor{lo}{\textbf{v28.1 to v28.6 do not meet three course rules:}} (1) two outputs go to 0 too late in reset; (2) the hold fix was made in a second synthesis session; (3) syn.tcl is changed outside the allowed part. \textbf{The submitted chip has none of these problems: 3.11 is still our best valid result.} v28.6 is 10\,\% lower on paper.\par}
+  \vspace{3mm}
+  {\small \textcolor{lo}{\textbf{Known bug, v28.2 to v28.5:} the next row comes too early and a queue overflows; 1 of 301 special images is wrong.}\par\vspace{2mm}
+  \textcolor{lo}{\textbf{v28.1 to v28.6 do not meet three course rules:}} (1) two outputs go to 0 too late in reset, because the outside clock is so fast; (2) the hold fix was made in a second synthesis session; (3) syn.tcl is changed outside the allowed part. \textbf{The submitted chip has none of these problems: 3.11 is still our best valid result.} v28.6 is 10\,\% lower on paper.\par}
   \note{\script{more}}
 \end{frame}
 
