@@ -291,12 +291,12 @@
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{After the deadline: two clocks (not in our submission)}
+\begin{frame}{After the deadline: two clocks (experiment, not submitted)}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.55\textwidth}
       \textbf{Time for both public scored images}\par{\scriptsize\color{mute}\textmu s, moving the image in and out against the rest\par}\vspace{2mm}
       \begin{tikzpicture}[x=.7mm,y=1mm]
-        \foreach \y/\n/\a/\b/\t in {14/submitted/33.9/54.9/88.8,0/two clocks/24.2/55.9/80.1} {
+        \foreach \y/\n/\a/\b/\t in {14/submitted/33.9/54.9/88.8,0/two clocks (experiment)/24.2/55.9/80.1} {
           \fill[ok!70] (0,\y) rectangle (\a,\y+8); \fill[up!70] (\a,\y) rectangle (\a+\b,\y+8);
           \node[font=\small] at (\a/2,\y+4) {\a}; \node[font=\small] at (\a+\b/2,\y+4) {\b};
           \node[anchor=west,font=\small\bfseries] at (\a+\b+1,\y+4) {\t}; \node[anchor=south west,font=\scriptsize] at (0,\y+8) {\n};}
@@ -306,15 +306,15 @@
     \begin{column}{.42\textwidth}
       \pt{Two clocks}{Outside 1.10\,ns. The core takes 2 steps for every 3 ticks: 1.65\,ns, enough for the SRAMs.}
       \pt{SRAMs in a ring}{6 \texttimes{} 6 places, the logic in the middle. Same netlist, paths too slow at 1.06\,ns: 33 instead of 111.}
-      \src{Times of v28.6, the newest version (next slide).}
+      \src{Times of v28.6, an experiment that breaks three course rules (next slide).}
     \end{column}
   \end{columns}
   \note{\script{after}}
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{After the deadline: six more versions, not submitted}
-  \begingroup\small\setlength{\tabcolsep}{5pt}\begin{tabular}{@{}lrrrll@{}}
+\begin{frame}{After the deadline: six experiments, not submitted}
+  \begingroup\footnotesize\setlength{\tabcolsep}{5pt}\begin{tabular}{@{}lrrrll@{}}
     \toprule
     & Clock, ns & Cycles & A \texttimes{} T & Special images & What changed \\ \midrule
     submitted & 1.54 & 57,691 & \textbf{3.11} & \textcolor{ok}{301 of 301} & \\
@@ -323,14 +323,14 @@
     \textcolor{lo}{v28.3} & 1.10 & 73,009 & \textcolor{lo}{2.80} & \textcolor{lo}{known bug} & New layout \\
     \textcolor{lo}{v28.4} & 1.08 & 73,009 & \textcolor{lo}{2.75} & \textcolor{lo}{known bug} & Slow paths repaired \\
     \textcolor{lo}{v28.5} & 1.08 & 72,832 & \textcolor{lo}{2.74} & \textcolor{lo}{known bug} & One register stage less \\
-    \textbf{v28.6} & 1.10 & 72,832 & \textcolor{ok}{\textbf{2.79}} & \textcolor{ok}{4,301 of 4,301} & Bug fixed, new layout \\ \bottomrule
+    \textbf{v28.6} & 1.10 & 72,832 & 2.79 & \textcolor{ok}{4,301 of 4,301} & Bug fixed; \textcolor{lo}{breaks 3 course rules} \\ \bottomrule
   \end{tabular}\par\endgroup
-  \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. New cycles: outside ticks. Special images: RTL simulation; v28.1 has not had the full test.}
+  \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. New cycles: outside ticks. Special images: RTL simulation. v28.1 to v28.5 not checked against these rules.}
   \vspace{1mm}
   \keyfact{\textcolor{lo}{$-$1.2\,\% cycles}}{a row every 5 cycles, not 6}\hfill\keyfact{\textcolor{ok}{$-$6\,\% logic}}{11-bit costs, safe rule}\hfill\keyfact{\textcolor{ok}{$-$1.9\,\% cycles}}{early trace of the path}\par
   \vspace{1mm}
   {\scriptsize \textcolor{lo}{\textbf{Known bug, v28.2 to v28.5:} the next row comes too early and a queue overflows; 1 of 301 special images is wrong.}\par
-  \textcolor{ok}{\textbf{v28.6, 10\,\% below the submitted chip:}} in that case the row waits. Simulated after layout at 1.10\,ns. Not done: DRC and LVS with ICV, GDS, PrimeTime, power, ADFP. Almost no setup reserve.\par}
+  \textcolor{lo}{\textbf{v28.6 breaks three course rules, so its score is not valid:}} (1) two outputs go to 0 too late in reset; (2) the hold fix was made in a second synthesis session; (3) syn.tcl is changed outside the allowed part. After a repair, the score is unknown. The submitted chip does not have these problems.\par}
   \note{\script{more}}
 \end{frame}
 

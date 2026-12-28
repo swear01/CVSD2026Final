@@ -1160,18 +1160,19 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: old ideas, new score",
-"dur": 46.69,
+"dur": 46.0,
 "cues": {
 "back": 0.0,
-"bits": 9.538,
-"early": 14.083,
-"score": 22.524,
-"open": 26.339,
-"bug": 28.285,
-"gap": 32.773,
-"fix": 36.122,
-"ok": 38.237,
-"total": 40.875
+"bits": 8.433,
+"early": 12.978,
+"score": 20.48,
+"open": 24.295,
+"bug": 26.241,
+"gap": 30.73,
+"fix": 34.078,
+"ok": 36.192,
+"total": 38.52,
+"rules": 42.264
 },
 "caps": [
 [
@@ -1196,91 +1197,81 @@ window.TIMING = [
 ],
 [
 8.43,
-9.41,
-"Keep that one in mind."
-],
-[
-9.54,
-10.85,
+9.74,
 "The 11 bit costs are back, too."
 ],
 [
-10.98,
-13.6,
+9.87,
+12.5,
 "This time with the safe rule, and about six percent less logic."
 ],
 [
-14.08,
-15.02,
-"And this one is new."
+12.98,
+16.45,
+"And while the DP is still running, we already trace the path that we think will win next."
 ],
 [
-15.15,
+16.58,
 18.5,
-"While the DP is still running, we already trace the path that we think will win next."
-],
-[
-18.63,
-20.55,
 "If we're right, the next pass can start much earlier."
 ],
 [
-20.68,
-22.04,
+18.63,
+20.0,
 "If we're wrong, we just trace again."
 ],
 [
-22.52,
-26.21,
+20.48,
+24.16,
 "In five more versions, our score went from 3.11 down to 2.74."
 ],
 [
-26.34,
-27.8,
+24.29,
+25.76,
 "All six public images were correct."
 ],
 [
-28.28,
-29.18,
+26.24,
+27.14,
 "But it happened again."
 ],
 [
-29.31,
-32.64,
+27.27,
+30.6,
 "We built 301 special images, and one of them broke the last four versions."
 ],
 [
-32.77,
-33.77,
+30.73,
+31.73,
 "It was that shorter gap."
 ],
 [
-33.9,
-35.99,
+31.86,
+33.95,
 "The next row came too early, and a queue ran over."
 ],
 [
-36.12,
-37.76,
+34.08,
+35.71,
 "So now, in that one case, the row waits."
 ],
 [
-38.24,
-40.74,
-"We built four thousand more, and now every single one is right."
+36.19,
+38.39,
+"Now that image is right, and so are four thousand more."
 ],
 [
-40.87,
-43.45,
-"The clock is a bit slower, so the score is 2.79."
+38.52,
+42.13,
+"On paper, the score is 2.79, ten percent better than what we handed in."
 ],
 [
-43.58,
-45.51,
-"That's ten percent better than what we handed in."
+42.26,
+44.82,
+"But it still breaks three course rules, so it's only an experiment."
 ]
 ],
-"key": "9e421c235ea7"
+"key": "dc5762dd3751"
 },
 {
 "id": "models",
