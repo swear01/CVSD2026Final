@@ -18,6 +18,8 @@ for (const [n, ks] of [['00', [8, 15, 32]], ['01', [11, 25, 32]]]) {
   console.log(`IMG${n}: golden images equal for ${ks} seams; ${(f * 100).toFixed(1)} % of the costs change after a seam`);
 }
 console.log(`mean ${(mean * 100).toFixed(1)} % = 1 in ${(1 / mean).toFixed(1)}`);
+// Scene `tricks`: the runner-up of pass 9 of IMG01, a path that does not touch the best one, is the best path of the next pass.
+const E = HISTS[1][9]; assert.deepEqual(S.runnerUp(E), [...HISTS[1][10].s].map((v, i) => v + (v >= E.s[i])));
 // The measured data: no cost changed outside the windows that the submitted chip computed, except in the one that it then repeated (its second repeat, in IMG01, was not needed for the costs).
 require('./real.js'); const R = window.REAL;
 [0, 1].forEach(n => {

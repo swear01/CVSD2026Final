@@ -247,12 +247,12 @@ window.TIMING = [
 {
 "id": "tie",
 "title": "The hard part: seven bits solve every tie",
-"dur": 37.854,
+"dur": 37.823,
 "cues": {
 "tie": 0.0,
-"geom": 12.332,
-"key": 20.757,
-"cmp": 26.036
+"geom": 12.317,
+"key": 20.736,
+"cmp": 26.007
 },
 "caps": [
 [
@@ -262,96 +262,96 @@ window.TIMING = [
 ],
 [
 1.87,
-4.12,
+4.11,
 "You know the golden answer breaks a tie from the top down."
 ],
 [
-4.25,
-5.42,
+4.24,
+5.41,
 "But G comes from the bottom."
 ],
 [
-5.55,
-7.77,
+5.54,
+7.76,
 "It hasn't seen the top yet, so how can it know who wins?"
 ],
 [
-7.9,
-9.19,
+7.89,
+9.18,
 "And you can't just hope for the best."
 ],
 [
-9.32,
-11.85,
+9.31,
+11.84,
 "In the public images, almost every seam has a tie somewhere."
 ],
 [
-12.33,
-13.31,
+12.32,
+13.3,
 "What saved us is this."
 ],
 [
-13.44,
-15.07,
+13.43,
+15.06,
 "These are the real best paths of one image."
 ],
 [
-15.2,
-16.76,
+15.19,
+16.73,
 "Think of small rivers running down a hill."
 ],
 [
-16.89,
-17.73,
+16.86,
+17.71,
 "They never cross."
 ],
 [
-17.86,
-20.28,
+17.84,
+20.26,
 "And once two of them join, they stay together all the way down."
 ],
 [
-20.76,
-23.03,
+20.74,
+23.01,
 "So for two neighbours, we only need to remember two things."
 ],
 [
-23.16,
-24.97,
+23.14,
+24.94,
 "Which row they join in, and which side wins."
 ],
 [
-25.1,
-25.91,
+25.07,
+25.88,
 "That's seven bits."
 ],
 [
-26.04,
-26.92,
+26.01,
+26.89,
 "And now the nice part."
 ],
 [
-27.05,
-28.65,
-"Take any two columns, even far apart."
+27.02,
+28.63,
+"Pick any two columns, even far apart."
 ],
 [
-28.78,
-31.68,
+28.76,
+31.65,
 "Look at all the neighbours between them, and find the pair that joins last."
 ],
 [
-31.81,
-34.86,
+31.78,
+34.82,
 "That's exactly where our two rivers meet, and its winner is the golden winner."
 ],
 [
-34.99,
-36.67,
+34.95,
+36.64,
 "And we never had to follow a path to find out."
 ]
 ],
-"key": "f7bed390edeb"
+"key": "db5a6d237273"
 },
 {
 "id": "window",
@@ -787,14 +787,14 @@ window.TIMING = [
 {
 "id": "choose",
 "title": "We didn't tune for the public images",
-"dur": 38.975,
+"dur": 39.066,
 "cues": {
 "fair": 0.0,
-"ex": 10.767,
-"photo": 17.463,
-"avg": 21.657,
-"dead": 24.546,
-"left": 32.089
+"ex": 10.854,
+"photo": 17.551,
+"avg": 21.738,
+"dead": 24.629,
+"left": 32.185
 },
 "caps": [
 [
@@ -804,111 +804,106 @@ window.TIMING = [
 ],
 [
 2.16,
-2.96,
-"We had one rule."
+5.19,
+"We had one rule: never tune for the two public images that get scored."
 ],
 [
-3.09,
-5.1,
-"Don't tune for the two public images that get scored."
-],
-[
-5.23,
-6.36,
+5.32,
+6.45,
 "You know how tempting that is."
 ],
 [
-6.49,
-8.78,
+6.58,
+8.86,
 "So we picked our window settings on 75 photos,"
 ],
 [
-8.78,
-10.29,
+8.86,
+10.37,
 "and checked them on 74 others."
 ],
 [
-10.77,
-11.84,
+10.85,
+11.93,
 "Here's where that rule hurt."
 ],
 [
-11.97,
-14.44,
+12.06,
+14.53,
 "One setting was faster on those two, and they count for the score."
 ],
 [
-14.57,
-16.26,
+14.66,
+16.35,
 "But it was slower on both groups of photos."
 ],
 [
-16.39,
-17.33,
+16.48,
+17.42,
 "So we threw it away."
 ],
 [
-17.46,
-18.3,
+17.55,
+18.38,
 "And it paid off."
 ],
 [
-18.43,
-20.08,
+18.51,
+20.16,
 "The gain isn't only there for two pictures."
 ],
 [
-20.21,
-21.53,
+20.29,
+21.61,
 "Every single photo got faster."
 ],
 [
-21.66,
-24.07,
+21.74,
+24.15,
 "On average, they need 37 percent fewer cycles."
 ],
 [
-24.55,
-25.86,
+24.63,
+25.95,
 "A lot of other ideas died, too."
 ],
 [
-25.99,
-27.5,
+26.08,
+27.59,
 "Two seams at once made the chip too big."
 ],
 [
-27.63,
-29.17,
+27.72,
+29.26,
 "Shorter gaps between rows broke the clock."
 ],
 [
-29.3,
-31.61,
+29.39,
+31.7,
 "And with fewer SRAMs, the score got worse in our model."
 ],
 [
-32.09,
-33.59,
+32.18,
+33.68,
 "Could a smarter window still save a lot?"
 ],
 [
-33.72,
-34.38,
+33.81,
+34.48,
 "We checked."
 ],
 [
-34.51,
-36.86,
+34.61,
+36.95,
 "Even if we always guessed right, we'd save less than two percent."
 ],
 [
-36.99,
-37.79,
+37.08,
+37.89,
 "So we stopped there."
 ]
 ],
-"key": "0d11c0ddd433"
+"key": "df3328c88176"
 },
 {
 "id": "verify",
@@ -1017,13 +1012,13 @@ window.TIMING = [
 {
 "id": "grind",
 "title": "The last 0.02 nanoseconds",
-"dur": 23.649,
+"dur": 23.008,
 "cues": {
 "curve": 0.0,
-"stop": 11.559,
-"push": 14.678,
-"zero": 16.351,
-"floor": 18.84
+"stop": 11.563,
+"push": 14.685,
+"zero": 16.357,
+"floor": 18.203
 },
 "caps": [
 [
@@ -1058,40 +1053,46 @@ window.TIMING = [
 ],
 [
 11.56,
-14.2,
+14.21,
 "Then it got stuck at 42, and it told us, that's it for today."
 ],
 [
-14.68,
-16.22,
+14.69,
+16.23,
 "We came back later and said, keep going."
 ],
 [
-16.35,
-18.71,
-"And less than an hour and a half after that, they were all gone."
+16.36,
+18.07,
+"Within an hour and a half, they were all gone."
 ],
 [
-18.84,
-20.79,
+18.2,
+20.15,
 "Now we're almost at the limit of the SRAM itself."
 ],
 [
-20.92,
-22.47,
+20.28,
+21.83,
 "With this clock, there's nothing left to take."
 ]
 ],
-"key": "05bbfcc1e54a"
+"key": "b9e1222689fe"
 },
 {
 "id": "after",
 "title": "After the deadline: two clocks",
-"dur": 24.006,
+"dur": 44.676,
 "cues": {
 "why": 0.0,
-"two": 10.168,
-"ring": 17.788
+"two": 11.547,
+"count": 18.707,
+"high": 21.084,
+"low": 22.926,
+"both": 25.546,
+"safe": 28.357,
+"gain": 34.454,
+"ring": 37.709
 },
 "caps": [
 [
@@ -1111,63 +1112,106 @@ window.TIMING = [
 ],
 [
 4.28,
-7.02,
-"More than a third of the time is only moving the image in and out."
+6.39,
+"The chip we handed in has one clock for everything."
 ],
 [
-7.15,
-9.69,
-"The SRAMs set the clock, and the pins have to wait for them."
+6.52,
+8.92,
+"Moving the image in and out takes more than a third of the time,"
 ],
 [
-10.17,
-11.27,
-"So now there are two clocks."
+8.92,
+11.07,
+"and all of it runs at the speed of the SRAMs."
 ],
 [
-11.4,
-13.72,
-"The outside ticks about every 1.1 nanoseconds."
+11.55,
+12.53,
+"So we tried two clocks."
 ],
 [
-13.85,
-15.65,
-"And the core takes two steps for every three ticks,"
+12.66,
+14.67,
+"The outside ticks every 1.1 nanoseconds."
 ],
 [
-15.65,
-17.31,
-"so the SRAMs still get enough time."
+14.8,
+17.54,
+"That's too fast for the SRAMs, so the core needs a slower clock,"
 ],
 [
-17.79,
-20.78,
-"We also moved the SRAMs into a ring, with the logic in the middle,"
+17.54,
+18.58,
+"and we make it on the chip."
 ],
 [
-20.78,
-22.83,
-"and more than two thirds of the slow paths were gone."
+18.71,
+20.95,
+"A small counter goes one, two, three, again and again."
+],
+[
+21.08,
+22.8,
+"On one, we let the high half of the tick through."
+],
+[
+22.93,
+24.27,
+"On two, we let the low half through."
+],
+[
+24.4,
+25.42,
+"And on three, nothing."
+],
+[
+25.55,
+28.23,
+"Put them together, and you get two even steps for every three ticks."
+],
+[
+28.36,
+31.57,
+"Each step is 1.65 nanoseconds, and that's enough for the SRAMs."
+],
+[
+31.7,
+33.97,
+"All it takes is a counter, two clock gates, and an OR."
+],
+[
+34.45,
+37.23,
+"Now the pins run fast, and the core is almost as fast as before."
+],
+[
+37.71,
+40.46,
+"We also moved the SRAMs into a ring, with the logic in the middle."
+],
+[
+40.59,
+43.5,
+"It's the same circuit, but more than two thirds of the slow paths were gone."
 ]
 ],
-"key": "9390fe6cd1e5"
+"key": "0ee2840b0cf4"
 },
 {
-"id": "more",
-"title": "After the deadline: old ideas, new score",
-"dur": 47.159,
+"id": "tricks",
+"title": "After the deadline: three more tricks",
+"dur": 33.146,
 "cues": {
 "back": 0.0,
-"bits": 8.433,
-"early": 12.979,
-"score": 20.266,
-"open": 24.081,
-"bug": 26.027,
-"gap": 30.515,
-"fix": 33.863,
-"ok": 35.977,
-"total": 38.455,
-"rules": 41.95
+"five": 6.434,
+"bits": 8.781,
+"eleven": 12.76,
+"slow": 13.914,
+"same": 18.258,
+"early": 20.723,
+"guess": 24.848,
+"hit": 28.097
 },
 "caps": [
 [
@@ -1182,96 +1226,150 @@ window.TIMING = [
 ],
 [
 4.5,
-6.31,
+6.3,
 "The core clock is a bit slower now, so they fit."
 ],
 [
-6.44,
+6.43,
 8.3,
 "A new row starts every five cycles, not six."
 ],
 [
-8.43,
-9.74,
+8.78,
+10.09,
 "The 11 bit costs are back, too."
 ],
 [
-9.87,
-12.5,
-"This time with the safe rule, and about six percent less logic."
+10.22,
+12.63,
+"Some costs need 14 bits, but most of them are small."
 ],
 [
-12.98,
-16.45,
-"And while the DP is still running, we already trace the path that we think will win next."
+12.76,
+13.78,
+"So we only keep 11."
 ],
 [
-16.58,
-18.5,
-"If we're right, the next pass can start much earlier."
+13.91,
+18.13,
+"And if the best path doesn't fit, we run that pass again in a slow mode, with all 14 bits."
 ],
 [
-18.63,
-19.79,
-"If not, we just trace again."
+18.26,
+20.24,
+"Same answer, and about six percent less logic."
 ],
 [
-20.27,
-23.95,
+20.72,
+21.66,
+"And this one is new."
+],
+[
+21.79,
+24.72,
+"When we pick the best path, we also remember a runner up that never touches it."
+],
+[
+24.85,
+26.84,
+"Then the next pass starts, and while it's still running,"
+],
+[
+26.84,
+27.97,
+"we already trace the runner up."
+],
+[
+28.1,
+30.22,
+"If it wins, its path is ready, and we save the wait."
+],
+[
+30.35,
+31.97,
+"If not, we trace the right one, like before."
+]
+],
+"key": "572eca5882ad"
+},
+{
+"id": "more",
+"title": "After the deadline: the score",
+"dur": 29.6,
+"cues": {
+"score": 0.0,
+"open": 3.814,
+"bug": 5.76,
+"gap": 10.248,
+"fix": 14.069,
+"ok": 16.189,
+"total": 19.491,
+"allowed": 22.986,
+"rules": 24.14
+},
+"caps": [
+[
+0.0,
+3.68,
 "In five more versions, our score went from 3.11 down to 2.74."
 ],
 [
-24.08,
-25.55,
+3.81,
+5.28,
 "All six public images were correct."
 ],
 [
-26.03,
-26.92,
+5.76,
+6.65,
 "But it happened again."
 ],
 [
-27.05,
-30.38,
+6.78,
+10.12,
 "We built 301 special images, and one of them broke the last four versions."
 ],
 [
-30.51,
-31.51,
-"It was that shorter gap."
+10.25,
+11.72,
+"It was the shorter gap between rows."
 ],
 [
-31.64,
-33.73,
+11.85,
+13.94,
 "The next row came too early, and a queue ran over."
 ],
 [
-33.86,
-35.5,
+14.07,
+15.71,
 "So now, in that one case, the row waits."
 ],
 [
-35.98,
-38.32,
-"Now all 301 are right, and four thousand more."
+16.19,
+19.36,
+"Now every one of the 301 is right, and so are four thousand more."
 ],
 [
-38.45,
-41.82,
+19.49,
+22.86,
 "On paper, that's 2.79, ten percent better than what we handed in."
 ],
 [
-41.95,
-43.84,
-"But all six versions break three course rules,"
+22.99,
+24.01,
+"The two clocks are allowed."
 ],
 [
-43.84,
-45.98,
+24.14,
+26.28,
+"But all six versions break three other course rules,"
+],
+[
+26.28,
+28.42,
 "so what we handed in is still our best valid chip."
 ]
 ],
-"key": "781535fc86a2"
+"key": "fd64aa2db26c"
 },
 {
 "id": "models",
