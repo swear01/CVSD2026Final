@@ -318,13 +318,13 @@
     \toprule
     & Clock, ns & Cycles & A \texttimes{} T & Special images & What changed \\ \midrule
     submitted & 1.54 & 57,691 & \textbf{3.11} & \textcolor{ok}{301 of 301} & \\
-    v28.1 & 1.16 & 73,945 & 2.99 & in test & Two clocks, ring, 11 bits, early trace \\
+    v28.1 & 1.16 & 73,945 & 2.99 & \textcolor{ok}{301 of 301} & Two clocks, ring, 11 bits, early trace \\
     \textcolor{lo}{v28.2} & 1.12 & 73,009 & \textcolor{lo}{2.85} & \textcolor{lo}{known bug} & A row every 5 cycles \\
     \textcolor{lo}{v28.3} & 1.10 & 73,009 & \textcolor{lo}{2.80} & \textcolor{lo}{known bug} & New layout \\
     \textcolor{lo}{v28.4} & 1.08 & 73,009 & \textcolor{lo}{2.75} & \textcolor{lo}{known bug} & Slow paths repaired \\
     \textcolor{lo}{v28.5} & 1.08 & 72,832 & \textcolor{lo}{2.74} & \textcolor{lo}{known bug} & One register stage less \\ \bottomrule
   \end{tabular}\par\endgroup
-  \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both scored images. The new cycles are outside ticks, 3 for 2 core steps.}
+  \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both scored images. The new cycles are outside ticks, 3 for 2 core steps. Full stress test of v28.1 not finished.}
   \vspace{3mm}
   \keyfact{\textcolor{lo}{$-$1.2\,\% cycles}}{a row every 5 cycles, not 6: brought the bug}\hfill\keyfact{\textcolor{ok}{$-$6\,\% logic}}{11-bit costs with the safe rule}\hfill\keyfact{\textcolor{ok}{$-$1.9\,\% cycles}}{the likely next path is traced during the DP}\par
   \vspace{4mm}
