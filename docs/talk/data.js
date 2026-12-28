@@ -40,5 +40,5 @@ window.STEPS = [['v7', 'New architecture', '−5.9%'], ['v8', 'Inverters before 
 ['v12', 'Earlier control, tighter SRAMs', '−0.6%'], ['v13', 'One cycle less per seam', '−0.1%'], ['v14', 'Two rows of cells less', '−0.5%'], ['v15', 'Better windows, predictor', '−1.0%'], ['v16', '1.54 ns', '−1.3%']];
 // Failing setup endpoints at 1.54 ns, best routed layout so far (Dec. 23, 18:00 to 22:00; the work stopped at 42 and went on at 20:23). Source: wiki, What-Failed, and the session log of that evening.
 window.ENDS = [113, 66, 50, 42, 40, 31, 26, 24, 15, 14, 13, 12, 6, 3, 0];
-// Our best design after the deadline, not submitted: outside clock period, cycles PAT2 + PAT5, A x T / 1e11. State of Dec. 28; the slides show the same numbers.
+// A design from after the deadline, not submitted (layout x204h): outside clock period, cycles PAT2 + PAT5, A x T / 1e11. State of Dec. 28; the slides show the same numbers.
 window.AFTER = { ns: 1.08, cycles: 73009, at: 2.750 };
