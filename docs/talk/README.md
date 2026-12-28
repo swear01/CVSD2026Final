@@ -4,7 +4,7 @@ The narrated presentation. It is a web page, not a video: `talk.js` draws every 
 
 **On the web:** https://swear01.github.io/cvsd-final-sce/ (public). Offline: open `index.html` here in Chrome.
 
-The AI voice gives the whole talk. It takes 9:19 at 1.00×; the limit is 10 minutes.
+The AI voice gives the whole talk. It takes 9:11 at 1.00×; the limit is 10 minutes.
 
 | Plan | How |
 |---|---|
@@ -16,7 +16,7 @@ The AI voice gives the whole talk. It takes 9:19 at 1.00×; the limit is 10 minu
 
 **No sound:** move the mouse and read the voice button in the bar at the bottom. If it does not say `Voice on`, click it. Then check that the Chrome tab and the computer are not muted. Still silent: press Space twice.
 
-The speed goes from 0.50× to 2.00× with − and +; it changes the voice and the pictures together. A click on the number goes back to 1.00×; 0.95× takes 9:49, 0.90× is over 10 minutes. `?t=123` starts at that second of the narration, after Start.
+The speed goes from 0.50× to 2.00× with − and +; it changes the voice and the pictures together. A click on the number goes back to 1.00×; 0.95× takes 9:40, 0.90× is over 10 minutes. `?t=123` starts at that second of the narration, after Start.
 
 If the voice fails for good: turn it off (M), press P for the prompter, a second window with the script, the current line and the time, and read from it. Space waits, ↑ goes back one segment, − is slower. If Chrome blocks the window, allow pop-ups for the page and press P again.
 
