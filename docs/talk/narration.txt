@@ -27,7 +27,7 @@
 {fail}And if one row is different? Here's a real case, after seam 29. {500}Something got out on the right, so we run that half again with a bigger window. {pred}That's expensive, so we try to see it coming. Remember the rivers? If all the paths from the seam to the border have already joined, that's like a fuse. The change will probably run right along it. So we open the window wider before we even start. {wrong}Sometimes we guess wrong. That's fine. It costs a bit of time, but the check still protects the answer. Here are the real windows of the two public images that get scored. Out of 62 updates, only two had to run a half again.
 
 # hole | Idea 3: close the hole near the seam
-{usual}The third idea is about the hole. You know how it goes. You delete one pixel, and everything on the right has to move over. Look at all that orange. Somebody has to write all of that back.
+{usual}The third idea is about the hole. You know how it goes. You delete one pixel, and everything on the right has to move over. Look at all that red. Somebody has to write all of that back.
 {ours}We don't do that. We pick one slab close to the seam and let it get one pixel shorter. Now only this little strip has to move. {600}{read}And it moves while the DP is reading it anyway, so most of the time, we don't need an extra pass. If a pixel didn't change, we don't write it back at all.
 {mirror}This gave us a new problem, though. The top and the bottom half often want to write into the same SRAM at the same time, and only one of them can. So we store the bottom half flipped, like in a mirror. Now they usually want different SRAMs, and both can write.
 

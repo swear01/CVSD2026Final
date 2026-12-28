@@ -574,12 +574,12 @@ window.TIMING = [
 {
 "id": "hole",
 "title": "Idea 3: close the hole near the seam",
-"dur": 33.102,
+"dur": 33.0,
 "cues": {
 "usual": 0.0,
-"ours": 8.306,
-"read": 14.333,
-"mirror": 21.329
+"ours": 8.202,
+"read": 14.23,
+"mirror": 21.225
 },
 "caps": [
 [
@@ -599,71 +599,71 @@ window.TIMING = [
 ],
 [
 5.27,
-6.27,
-"Look at all that orange."
+6.17,
+"Look at all that red."
 ],
 [
-6.4,
-7.83,
+6.3,
+7.72,
 "Somebody has to write all of that back."
 ],
 [
-8.31,
-9.03,
+8.2,
+8.93,
 "We don't do that."
 ],
 [
-9.16,
-11.96,
+9.06,
+11.85,
 "We pick one slab close to the seam and let it get one pixel shorter."
 ],
 [
-12.09,
-13.6,
+11.98,
+13.5,
 "Now only this little strip has to move."
 ],
 [
-14.33,
-16.41,
+14.23,
+16.3,
 "And it moves while the DP is reading it anyway,"
 ],
 [
-16.41,
-18.55,
+16.3,
+18.45,
 "so most of the time, we don't need an extra pass."
 ],
 [
-18.68,
-20.85,
+18.58,
+20.74,
 "If a pixel didn't change, we don't write it back at all."
 ],
 [
-21.33,
-22.61,
+21.22,
+22.51,
 "This gave us a new problem, though."
 ],
 [
-22.74,
-25.94,
+22.64,
+25.84,
 "The top and the bottom half often want to write into the same SRAM at the"
 ],
 [
-25.94,
-27.34,
+25.84,
+27.24,
 "same time, and only one of them can."
 ],
 [
-27.47,
-29.51,
+27.37,
+29.41,
 "So we store the bottom half flipped, like in a mirror."
 ],
 [
-29.64,
-31.92,
+29.54,
+31.82,
 "Now they usually want different SRAMs, and both can write."
 ]
 ],
-"key": "c6faff5ca2c1"
+"key": "87b6f20554c3"
 },
 {
 "id": "mem",
