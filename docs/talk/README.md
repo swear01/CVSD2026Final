@@ -37,7 +37,7 @@ The keys also work in the prompter window.
 - Text: edit `narration.txt`, then run `say.py`. It speaks only the changed scenes, on this machine (Kokoro-82M, Apache-2.0), and writes `audio/` and `timing.js`. `{name}` in the text is a cue; `talk.js` uses it as `c.name`. Then run `make` in `docs/slides/`, because the script in `notes.pdf` comes from the same file.
 - Pictures: `talk.js`, one function per scene. Numbers for the charts: `data.js`.
 - Measured data: `real.js`, written by `real.py` (its head lists the inputs, which are not in Git). It holds every image read of version 6 and of the submitted chip on IMG00 (RTL simulation), the windows of both scored images, the gain on the test photos, and the places of the SRAMs and of the slow endpoints. The photos come from BSDS500 (free for non-commercial research and teaching) and Kodak.
-- The scene `after` shows work that was not submitted. Its numbers are from Dec. 28.
+- The scene `after` shows work that was not submitted. Its numbers are the state of Dec. 28, 15:00 (`AFTER` in `data.js`, and the slide).
 - `node test.js` checks the live algorithm against the course's golden images, the "1 in 9" figure, the measured windows, and that the two halves with the 7-bit tie keys give the golden seam.
 - Speed and pauses of the voice: top of `say.py`.
 - When a number changes, change `docs/slides/slides.tex` too.

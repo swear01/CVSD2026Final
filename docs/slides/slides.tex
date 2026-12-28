@@ -296,7 +296,7 @@
     \begin{column}{.55\textwidth}
       \textbf{Time for both scored images}\par{\scriptsize\color{mute}\textmu s, moving the image in and out against the rest\par}\vspace{2mm}
       \begin{tikzpicture}[x=.7mm,y=1mm]
-        \foreach \y/\n/\a/\b/\t in {14/submitted/33.9/54.9/88.8,0/two clocks/24.2/56.1/80.3} {
+        \foreach \y/\n/\a/\b/\t in {14/submitted/33.9/54.9/88.8,0/two clocks/23.8/55.1/78.8} {
           \fill[ok!70] (0,\y) rectangle (\a,\y+8); \fill[up!70] (\a,\y) rectangle (\a+\b,\y+8);
           \node[font=\small] at (\a/2,\y+4) {\a}; \node[font=\small] at (\a+\b/2,\y+4) {\b};
           \node[anchor=west,font=\small\bfseries] at (\a+\b+1,\y+4) {\t}; \node[anchor=south west,font=\scriptsize] at (0,\y+8) {\n};}
@@ -304,9 +304,9 @@
       \end{tikzpicture}
     \end{column}
     \begin{column}{.42\textwidth}
-      \pt{Two clocks}{Outside 1.10\,ns. The core takes 2 steps for every 3 ticks: 1.65\,ns, enough for the SRAMs.}
+      \pt{Two clocks}{Outside 1.08\,ns. The core takes 2 steps for every 3 ticks: 1.62\,ns, enough for the SRAMs.}
       \pt{SRAMs in a ring}{6 \texttimes{} 6 places, the logic in the middle.}
-      \pt{Result so far}{2.80 instead of 3.11, 10\,\% better. Six public images correct in the layout simulation. Long tests still running.}
+      \pt{Result so far}{2.75 instead of 3.11, 12\,\% better. Six public images correct in the layout simulation. Long tests still running.}
     \end{column}
   \end{columns}
   \note{\script{after}}

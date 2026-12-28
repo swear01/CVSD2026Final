@@ -36,16 +36,16 @@ olds = [next(c for c, s, _, p in st if p == k and s in (2, 1)) for k in range(1,
 R['race'] = dict(new=pack(r0), newSeams=[s[0] for s in s0], newEnd=28124, newReads=len(r0), old=pack(old), oldSeams=olds, oldEnd=42894, oldReads=len(old))
 R['passes'] = [[s[1:] for s in s0], [s[1:] for s in s1]]; R['again'] = [a0, a1]
 
-cells = json.load(open(D / 'v16.json')); W, H = 2301.84, 1521.51; mac = {}
-for l in open(D / 'x204_mac.txt'): n, _, x, y = l.split(); mac[n] = [round(float(x)), round(float(y))]
-R['die'] = [[W, H], [1726.38, 2020.48]]; R['sram'] = [[k[:3], round(v[1]), round(v[2]), *mac[k]] for k, v in cells.items() if v[0].startswith('sram')]
+cells = json.load(open(D / 'v16.json')); W, H = 2301.84, 1521.51; mac = {}; U = lambda v: round(v / W * 1000)       # places in 1/1000 of the die width
+for l in open(D / 'x204_mac.txt'): n, _, x, y = l.split(); mac[n] = [U(float(x)), U(float(y))]
+R['die'] = [[1000, U(H)], [U(1726.38), U(2020.48)]]; R['size'] = [118, 98]; R['sram'] = [[k[:3], U(v[1]), U(v[2]), *mac[k]] for k, v in cells.items() if v[0].startswith('sram')]
 bx, by = 144, 95; cnt = collections.defaultdict(collections.Counter)      # logic density with 16 um bins, one character per bin: group * 8 + density
 for k, v in cells.items():
     if v[0].startswith(('sram', 'FILL')): continue
     g = {'u_dp': 0, 'u_bt': 1}.get(k.split('/')[0], 2); cnt[min(by - 1, int(v[2] / H * by)), min(bx - 1, int(v[1] / W * bx))][g] += 1
 top = sorted(sum(c.values()) for c in cnt.values())[int(len(cnt) * .9)]
 R['logic'] = [bx, by, ''.join(chr(48 + (cnt[y, x].most_common(1)[0][0] * 8 + min(7, 1 + sum(cnt[y, x].values()) * 6 // top))) if cnt[y, x] else '.' for y in range(by) for x in range(bx))]
-R['ends'] = [[p[:2] for p in sorted(e, key=lambda p: p[2])] for e in json.load(open(D / 'ends.json'))]
+R['ends'] = [[[U(p[0]), U(p[1])] for p in sorted(e, key=lambda p: p[2])] for e in json.load(open(D / 'ends.json'))]
 
 cyc = lambda f: {l.split()[0]: int(re.search(r'cycles=\s*(\d+)', l)[1]) + 1 for l in open(D / f)}    # this bench counts one cycle less than the course's
 o, n = cyc('old.txt'), cyc('new.txt'); assert len(o) == len(n) == 149

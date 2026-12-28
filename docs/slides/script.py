@@ -9,4 +9,6 @@ with open('script.tex', 'w') as f:
     for block in re.split(r'^# ', open('../talk/narration.txt').read(), flags=re.M)[1:]:
         head, body = block.split('\n', 1); sid = head.split('|')[0].strip()
         text = re.sub(r'\{\w+\}', '', body.strip()).replace('%', '\\%').replace('\n', '\\par\\smallskip\n')
+        size = 7 if len(text) > 1100 else None      # a note page holds about 1100 characters in the normal size
+        if size: text = f'\\fontsize{{{size}}}{{{size * 1.2:.1f}}}\\selectfont ' + text
         f.write(f'\\expandafter\\def\\csname at@{sid}\\endcsname{{{start[sid]}}}\n\\expandafter\\def\\csname script@{sid}\\endcsname{{{text}}}\n')
