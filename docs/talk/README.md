@@ -2,7 +2,7 @@
 
 The narrated presentation. It is a web page, not a video: `talk.js` draws every frame from the clock, and `sce.js` runs the real seam carving on the course images.
 
-**On the web:** https://swear01.github.io/cvsd-final-sce/. Offline: open `index.html` here in Chrome.
+**On the web:** https://swear01.github.io/cvsd-final-sce/ (public). Offline: open `index.html` here in Chrome.
 
 | Plan | How |
 |---|---|
@@ -27,7 +27,7 @@ The keys also work in the prompter window.
 
 ## Publish
 
-`node build.js /var/tmp/talk` writes `cvsd-talk.html`, the whole talk in one file, and `site/`, the same page for the web. `site/` is the content of the branch `gh-pages`. A Pages site of a personal account is public even when the repository is private, so never push the files unencrypted.
+`node build.js /var/tmp/talk` writes `cvsd-talk.html`, the whole talk in one file, and `site/`, the same page for the web. `site/` is the content of the branch `gh-pages`. The site is public, although this repository is private.
 
 ## Change it
 
