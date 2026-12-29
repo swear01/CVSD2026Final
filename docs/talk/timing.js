@@ -524,12 +524,14 @@ window.TIMING = [
 {
 "id": "hole",
 "title": "Idea 3: close the hole near the seam",
-"dur": 31.979,
+"dur": 35.164,
 "cues": {
 "usual": 0.0,
-"ours": 7.182,
-"read": 13.208,
-"mirror": 20.203
+"ours": 7.181,
+"read": 13.209,
+"mirror": 20.201,
+"groups": 26.318,
+"spread": 30.026
 },
 "caps": [
 [
@@ -584,31 +586,36 @@ window.TIMING = [
 ],
 [
 20.2,
-21.49,
+21.48,
 "This gave us a new problem, though."
 ],
 [
-21.62,
-24.82,
+21.61,
+24.8,
 "The top and the bottom half often want to write into the same SRAM at the"
 ],
 [
-24.82,
-26.22,
+24.8,
+26.19,
 "same time, and only one of them can."
 ],
 [
-26.35,
-28.39,
-"So we store the bottom half flipped, like in a mirror."
+26.32,
+29.9,
+"So we put the SRAMs into four groups of six, and their order changes from row to row."
 ],
 [
-28.52,
-30.8,
-"Now they usually want different SRAMs, and both can write."
+30.03,
+32.8,
+"That spreads the writes out, so the write queue fills up less often,"
+],
+[
+32.8,
+33.98,
+"and the next row waits less."
 ]
 ],
-"key": "50129b803cd4"
+"key": "d777dedc41aa"
 },
 {
 "id": "mem",
@@ -661,15 +668,15 @@ window.TIMING = [
 {
 "id": "gain",
 "title": "The redesign gave 6%, nine small steps gave 14%",
-"dur": 46.231,
+"dur": 46.262,
 "cues": {
 "race": 0.0,
-"left": 6.539,
-"win": 11.644,
-"chip": 16.501,
-"small": 27.613,
-"final": 35.358,
-"later": 40.67
+"left": 6.537,
+"win": 11.64,
+"chip": 16.498,
+"small": 27.621,
+"final": 35.403,
+"later": 40.715
 },
 "caps": [
 [
@@ -719,46 +726,46 @@ window.TIMING = [
 ],
 [
 20.27,
-22.78,
+22.79,
 "A third of the cycles were gone, so the box gets a lot lower."
 ],
 [
-22.91,
-25.07,
+22.92,
+25.08,
 "But the chip also got bigger, and the clock got slower."
 ],
 [
-25.2,
-27.13,
+25.21,
+27.14,
 "After all that work, we were six percent better."
 ],
 [
-27.61,
-29.98,
+27.62,
+30.03,
 "The rest came from nine small steps in the next 17 hours."
 ],
 [
-30.11,
-33.52,
+30.16,
+33.57,
 "For the biggest one, we put two inverters in front of every SRAM clock pin,"
 ],
 [
-33.52,
-35.23,
+33.57,
+35.27,
 "and that alone gave us almost five percent."
 ],
 [
-35.36,
-37.94,
+35.4,
+37.99,
 "Together they gave us more than twice as much as the big redesign."
 ],
 [
-40.67,
-43.45,
-"And after the deadline, we kept going, down to 2.65."
+40.72,
+43.48,
+"And after the deadline, we kept going, down to 2.61."
 ]
 ],
-"key": "af5af7eaf984"
+"key": "14bb698338fd"
 },
 {
 "id": "choose",
@@ -1151,16 +1158,16 @@ window.TIMING = [
 {
 "id": "more",
 "title": "The score, before and after the deadline",
-"dur": 18.783,
+"dur": 18.748,
 "cues": {
 "score": 0.0,
 "five": 3.032,
-"bigger": 6.176,
-"wide": 7.629,
-"room": 8.622,
-"write": 11.137,
-"less": 12.622,
-"drop": 14.862
+"bigger": 6.171,
+"wide": 7.624,
+"room": 8.616,
+"write": 11.132,
+"less": 12.617,
+"drop": 14.762
 },
 "caps": [
 [
@@ -1170,36 +1177,36 @@ window.TIMING = [
 ],
 [
 3.03,
-5.7,
+5.69,
 "A row every five cycles, and a faster clock, made the second."
 ],
 [
-6.18,
+6.17,
 8.49,
 "Then we did something that looks wrong: we made the chip bigger."
 ],
 [
 8.62,
-11.01,
+11.0,
 "The slow paths got more room, so the clock got faster."
 ],
 [
-11.14,
+11.13,
 12.49,
 "A new write-back saves cycles, too."
 ],
 [
 12.62,
-14.73,
-"Two percent more area, seven percent less time."
+14.63,
+"Two percent more area, eight percent less time."
 ],
 [
-14.86,
-17.6,
-"The score multiplies them, so it goes down to 2.65."
+14.76,
+17.57,
+"The score multiplies them, so it goes down to 2.61."
 ]
 ],
-"key": "f9630fbe597f"
+"key": "3c0ee072be96"
 },
 {
 "id": "models",

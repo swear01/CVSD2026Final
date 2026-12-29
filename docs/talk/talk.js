@@ -124,6 +124,23 @@ function miracle(t, end) {                                               // the 
   const inn = 1 - A(t, .1, .7); [[490 - 500 * inn, 1, b1, C.up, 'Ssu-Wei Huang'], [1430 + 500 * inn, -1, b2, C.ok, 'Wei-Lin Chen']].forEach(r => { bower(r[0], F, 1.22, r[1], r[2], r[3]); T(r[4], r[0] - r[1] * 60, F + 62, { s: 40, w: 600, a: 'center' }); });
 }
 
+// Everything that is said about the last version comes from LAST in data.js
+const LAST = window.LAST, LESS = (() => { const V = window.VERSIONS, p = x => (x < 0 ? '−' : '+') + Math.abs(x * 100).toFixed(0) + '%', q = window.AFTER.boxes; return { vsV16: p(LAST.score / V.at(-1)[1] - 1), vsV6: p(LAST.score / V[0][1] - 1), area: p(q[2][0] / q[1][0] - 1) + ' area', time: p(q[2][1] / q[1][1] - 1) + ' time' }; })();
+// Which SRAM holds the pixel of lane l in row r, slab s (`pmk` in top.v, since v28.8): 4 groups of 6, and the row changes their order. The chip we handed in (v16) flips the lower half instead.
+const slot = (r, s, low, l) => 6 * ((l / 6 | 0) ^ s & 3 ^ r & 3 ^ (low ? 2 : 0)) + l % 6;
+// Two halves write lanes 0 to 11 of slab 0. First every row has the same order: both want SRAMs 0 to 11. Then the order changes by row: for equal row bits, they never meet.
+function groups(t, c) {
+  const X = i => 96 + i * 72, GC = ['#4fb3a5', '#8d7bd6', '#cf6f9f', '#a8987a'], BASE = '#2c3a47', YS = 480, half = [0, 1].map(low => ({ low, c: low ? C.lo : C.up, y: r => (low ? 706 : 190) + r * 52 })), on = A(t, c.groups, .5), old = 1 - A(t, c.groups - .4, .3);
+  lab('upper half', 96, 170, { c: C.up, w: 600 }); lab('lower half', 96, 950, { c: C.lo, w: 600 }); lab('24 SRAMs', X(12), 460, { c: C.fg, w: 600, al: 1 - A(t, c.spread - .4, .3) }); lab('after the deadline', R - 14, 170, { c: LATE, w: 600, a: 'right', al: on });
+  const N = 1.25, n = Math.floor((t - c.spread) / N), p = (t - c.spread) / N - n, fly = ease(p / .62), out = 1 - ease((p - .84) / .16), lit = Array(24).fill(0), row = n & 3;
+  if (n >= 0) for (const h of half) for (let l = 0; l < 12; l++) lit[slot(row, 0, h.low, l)] = seg(p, 0, 1, .56, .64) * out;
+  for (let i = 0; i < 24; i++) box(X(i), YS, 60, 96, { f: mix(BASE, GC[i / 6 | 0], on * lerp(.42, 1, lit[i])), r: 0 });
+  for (const h of half) for (let q = 0; q < 4; q++) { const k = A(t, c.groups + .5 + (q + 4 * h.low) * .2, .4); for (let l = 0; l < 24; l++) box(X(l), h.y(q), 60, 44, { f: k > 0 ? mix('#22303a', GC[slot(q, 0, h.low, l) / 6 | 0], .8 * k) : '#22303a', r: 0 }); }
+  const cells = (h, r, f, y, al, x = X) => { for (let l = 0; l < 12; l++) box(x(l), y, 60, 44, { f: f(l), s: h.c, lw: 5, r: 0, al }); };
+  if (old > 0) { const go = ease(seg(t, c.mirror, c.groups, .06, .24)); cells(half[0], 0, () => C.up, lerp(190, YS + 26, go), old); cells(half[1], 0, () => C.lo, lerp(706, YS + 104, go), old); lab('has to wait', X(12), YS + 140, { c: C.bad, w: 600, al: old * seg(t, c.mirror, c.groups, .26, .32) }); }
+  if (n >= 0) for (const h of half) cells(h, row, l => GC[slot(row, 0, h.low, l) / 6 | 0], lerp(h.y(row), YS + 26, fly), out * clamp(p * 9), l => X(lerp(l, slot(row, 0, h.low, l), fly)));
+}
+
 const SECOND = runnerUp(HIST[1][9]);                                          // the best path of pass 9 of IMG01 that does not touch the seam
 
 // ---- measured data (real.js)
@@ -276,12 +293,7 @@ const S = {
       const fly = ease((t - c.read + .1) / 1.2);                               // the first row comes out of the picture and spreads over the 24 lanes
       for (let q = Math.max(0, Math.floor((t - c.read) * 1.6) - 3), e = q + 5; q < e; q++) { const p = (t - c.read) * .55 - q * .34 + .1; if (p < 0 || p > 1) continue; const r = R0 + ((q + 4) * 3) % 50, s = clamp(h.s[r] - 88, 4, 19) | 0, m = ease((p - .25) / .4), fy = q ? 1 : fly, y = lerp(Y + (r - R0) * u, lerp(300, 712, p), fy), w = lerp(u - 2, 52, fy), at = x => lerp(X + (hole - 24 + (x - 100) / u2) * u, x, fy); for (let j = 0; j < 25; j++) { if (j === s) { cell(255, at(96 + j * u2 + 4), y, w, null, 1 - ease(p / .3)); continue; } const xx = 96 + (j - (j > s ? m : 0)) * u2 + 4; if (j === 24 && m < .5) continue; cell(h.img[r][88 + j] ?? 128, at(xx), y, w, j > s ? C.ok + '60' : null); } } g.restore();
     }
-    const mi = A(t, c.mirror, .4);
-    if (mi > 0) {
-      g.save(); g.globalAlpha = mi; const e = c.end, fl = ease(seg(t, c.mirror, e, .5, .68)), bank = i => 96 + i * u2, hit = seg(t, c.mirror, e, .22, .3) * (1 - fl), go = ease(seg(t, c.mirror, e, .05, .25)), low = lerp(6, 17, fl); for (let i = 0; i < 24; i++) box(bank(i), 490, 60, 110, { f: i === 6 ? (hit > 0 ? mix(C.up, C.bad, hit) : C.up) : i === 17 && fl > .97 ? C.lo : '#2c3a47', r: 0 });
-      const row = (y, col, m) => { for (let i = 0; i < 24; i++) box(bank(lerp(i, 23 - i, m)), y, 60, 60, { f: mix('#1b242d', col, .25 + .7 * i / 23), r: 0 }); }; row(190, C.up, 0); row(850, C.lo, fl);
-      line([[bank(6) + 30, 266], [bank(6) + 30, 470]], C.up, 12, { k: go, head: 28 }); line([[bank(low) + 30, 834], [bank(low) + 30, 620]], C.lo, 12, { k: go, head: 28 }); if (hit > 0) cross(bank(6) + 30, 545, 34, '#fff', hit); lab('upper half', 96, 170, { w: 600, c: C.up }); lab('SRAMs', 96, 470, { c: C.fg, w: 600 }); lab('lower half', 96, 832, { w: 600, c: C.lo }); lab('flipped', 96 + 220, 832, { al: fl }); const ok = seg(t, c.mirror, e, .7, .76); check(bank(6) + 30, 545, 24, C.bg, ok, 1); check(bank(17) + 30, 545, 24, C.bg, ok, 1); g.restore();
-    }
+    const mi = A(t, c.mirror, .4); if (mi > 0) { g.save(); g.globalAlpha = mi; groups(t, c); g.restore(); }
   },
 
   mem(t, c) {
@@ -308,8 +320,8 @@ const S = {
     const B = [[V[n][4], time(V[n]), V[n][3]], ...window.AFTER.boxes], k = [0, 1, 2].reduce((a, j) => a + ease((t - c.later - .1 - j * .8) / .65), 0), b0 = Math.min(2, Math.floor(k)), bx = [0, 1].map(j => lerp(B[b0][j], B[b0 + 1][j], k - b0)), bw = bx[0] * 275, bh = bx[1] * 5, dn = A(t, c.later + 2.3, .4), hio = io(lerp(B[b0][2], B[b0 + 1][2], k - b0));
     V.slice(2, i + 1).forEach(v => box(X, Y - dim(v)[1], ...dim(v), { s: C.fg, lw: 2, r: 0, al: .28 * g2 })); window.AFTER.boxes.slice(0, 2).forEach((b, j) => line([[X, Y - b[1] * 5], [X + b[0] * 275, Y - b[1] * 5], [X + b[0] * 275, Y]], LATE, 2, { dash: [14, 10], al: .5 * clamp((k - j - 1) * 4) * (1 - A(t, c.later + 2.2, .3)) }));   // the way from version to version
     if (nx > 0) { box(X, Y - HH, W, HH, { s: C.ok, lw: 5, r: 0, al: nx }); const bo = nx * clamp(k * 6); box(X, Y - bh, bw, bh, { f: LATE, r: 0, al: .16 * bo }); inside(bw, bh, hio, LATE, nx); line([[X, Y], [X, Y - bh], [X + bw, Y - bh], [X + bw, Y], [X, Y]], LATE, 7, { dash: [26, 16], al: bo }); lab('after the deadline', C9, 490, { c: LATE, w: 600, al: nx, f: 560 }); lab('3.11', X + 20, Y - HH + 50, { c: C.ok, w: 600, al: dn });
-      lab('clock: ' + B[Math.min(3, Math.round(k))][2].toFixed(2) + ' ns', C9, 560, { c: C.fg, al: nx }); big('−15%', C9, 780, { c: LATE, al: dn }); lab('against what we handed in', C9, 850, { al: dn, f: 560 }); }
-    { const h1 = nx > 0 ? hio : io(cy), hh = nx > 0 ? bh : HH, x7 = ease(clamp(ch * 2 - 1)), names = [V[n][0], 'v28.1', 'v28.7', 'v28.8'], D = nx > 0 ? [[names[b0], B[b0][0], 1 - (k - b0)], [names[b0 + 1], B[b0 + 1][0], k - b0]] : t < c.small ? [[V[0][0], V[0][4], 1 - x7], [V[1][0], V[1][4], x7]] : [[V[i][0], V[i][4], 1 - f], [V[i + 1][0], V[i + 1][4], f]];
+      lab('clock: ' + B[Math.min(3, Math.round(k))][2].toFixed(2) + ' ns', C9, 560, { c: C.fg, al: nx }); big(LESS.vsV16, C9, 780, { c: LATE, al: dn }); lab('against what we handed in', C9, 850, { al: dn, f: 560 }); }
+    { const h1 = nx > 0 ? hio : io(cy), hh = nx > 0 ? bh : HH, x7 = ease(clamp(ch * 2 - 1)), names = [V[n][0], 'v28.1', 'v28.7', 'last'], D = nx > 0 ? [[names[b0], B[b0][0], 1 - (k - b0)], [names[b0 + 1], B[b0 + 1][0], k - b0]] : t < c.small ? [[V[0][0], V[0][4], 1 - x7], [V[1][0], V[1][4], x7]] : [[V[i][0], V[i][4], 1 - f], [V[i + 1][0], V[i + 1][4], f]];
       D.forEach(([v, m2, al]) => die(v, m2, h1, hh, al * l1)); lab('carving', X + 20, Y - (h1 + hh) / 2 + 14, { c: C.fg, w: 600, al: l1 }); lab('image in/out', X + 20, Y - h1 / 2 + 14, { c: C.fg, w: 600, al: l1 }); }
     const na = t < c.small ? Math.max(1 - ch * 9, ch * 9 - 8, 0) : 1; big((nx > 0 ? bx[0] * bx[1] / 100 : at).toFixed(2), C9, 330, { al: na }); lab('area × time', C9, 400, { al: na }); say('−6%', C9, 540, { al: seg(t, c.chip, c.small, .75, .8) * old }); lab('redesign', C9 + 150, 540, { al: seg(t, c.chip, c.small, .75, .8) * old }); if (t > at0(0) && t < last) { const s = window.STEPS[i], a = clamp((t - at0(i - 1)) / .25); say(s[2], C9, 700, { c: C.ok, al: a }); lab(s[1], C9, 760, { c: C.fg, f: 560, al: a }); } big('−19%', C9, 780, { c: C.ok, al: fi * old }); lab('against version 6', C9, 850, { al: fi * old }); g.restore();
   },
@@ -426,7 +438,7 @@ const S = {
     big(at.toFixed(2), C9, 330); lab('area × time', C9, 400); lab((k3 > .5 || kc > .5 ? ALL[N][3] : ALL[Math.min(N - 1, Math.round(k))][3]).toFixed(2) + ' ns', R, 400, { c: C.fg, w: 600, a: 'right' });
     const sx = 136, sy = 2.55, X0 = 1310, Y0 = 860, w = a * sx, hh = h * sy; box(X0, Y0 - hh, w, hh, { f: k > n ? '#4d4630' : '#46525e', r: 0 }); box(X0, Y0 - ALL[0][2] * sy, ALL[0][1] * sx, ALL[0][2] * sy, { s: C.mute, lw: 3, r: 0 }); box(X0, Y0 - tm[0] * sy, ALL[N - 1][1] * sx, tm[0] * sy, { s: C.fg, lw: 3, r: 0, al: A(t, c.wide, .4) });      // white: the version before the last one
     line([[X0, Y0 + 14], [R, Y0 + 14]], C.mute, 4, { head: 14 }); lab('area', R, Y0 + 62, { a: 'right' }); line([[X0 - 14, Y0], [X0 - 14, 440]], C.mute, 4, { head: 14 }); g.save(); g.translate(X0 - 32, 650); g.rotate(-Math.PI / 2); lab('time', 0, 0, { a: 'center' }); g.restore();
-    const ls = A(t, c.less, .4); say('+2% area', X0 + 24, Y0 - 114, { al: ls }); say('−7% time', X0 + 24, Y0 - 30, { c: C.ok, al: ls });
+    const ls = A(t, c.less, .4); say(LESS.area, X0 + 24, Y0 - 114, { al: ls }); say(LESS.time, X0 + 24, Y0 - 30, { c: C.ok, al: ls });
     const why = (s, i, from, to) => say(s, col(4), 230 + i * 88, { al: A(t, from, .4) * (1 - A(t, to - .3, .3)) });      // only the big steps, in big letters
     why('Meet in the middle', 0, c.score + .1, lerp(c.score, c.five, .5)); why('3:2 clock', 0, lerp(c.score, c.five, .5), c.five); why('SRAM ring', 1, lerp(c.score, c.five, .62), c.five);      // the first one is v7
     why('5 cycles a row', 0, c.five + .2, c.bigger); why('Faster clock', 1, c.five + 1.5, c.bigger);
@@ -459,17 +471,17 @@ const S = {
       g.save(); g.translate(col(5), Y - 20); box(-12, 0, 24, 110, { f: '#8c9aa8', r: 0 }); g.rotate(-k * 1.35); for (let q = 0; q < 6; q++) box(q * 40, -12, 40, 24, { f: q % 2 ? '#fff' : k > .5 ? C.ok : C.bad, r: 0 }); g.restore();
       lab('AI', 96, 200, { al: a }); say('“26 hours are not enough.”', 96, 290, { al: a * (1 - .5 * b) }); lab('We', 96, 420, { al: b }); say('“Try it.”', 96, 510, { c: C.ok, al: b }); g.restore(); }
     const w2 = A(t, c.wish, .4); if (w2 > 0) { g.save(); g.globalAlpha *= w2;   // the road is the score, to scale
-      const X = s => 96 + (3.45 - s) * 2040, half = lerp(c.got, c.end, .4), x = lerp(-80, X(3.33), ease(seg(t, c.ask, c.got, .1, .9))) + (X(3.11) - X(3.33)) * ease(seg(t, c.got, half, 0, .7)) + (X(2.6487) - X(3.11)) * ease(seg(t, half, c.end, .05, .6)), q = 1 - A(t, c.got - .2, .3);
+      const X = s => 96 + (3.45 - s) * 2040, half = lerp(c.got, c.end, .4), x = lerp(-80, X(3.33), ease(seg(t, c.ask, c.got, .1, .9))) + (X(3.11) - X(3.33)) * ease(seg(t, c.got, half, 0, .7)) + (X(LAST.score) - X(3.11)) * ease(seg(t, half, c.end, .05, .6)), q = 1 - A(t, c.got - .2, .3);
       lab('A classmate’s tip', 96, 200, { al: q }); say('Don’t say how.', 96, 290, { c: C.mute, al: q * A(t, lerp(c.wish, c.ask, .3), .4) }); say('Say the score.', 96, 376, { al: q * A(t, lerp(c.wish, c.ask, .65), .4) });
       [3.35, 3, 2.8].forEach((s, i) => { const al = A(t, lerp(c.ask, c.got, [.42, .62, .8][i]), .4), f = x >= X(s) ? C.ok : C.mute; box(X(s) - 4, 690, 8, 230, { f, r: 0, al }); say(s.toFixed(i ? 1 : 2), X(s), 660, { c: f, a: 'center', al }); });
-      const d = A(t, c.got, .4), e = A(t, half, .4); big('3.11', 96, 330, { al: d }); lab('handed in', 96, 400, { al: d }); big('2.65', col(7), 330, { c: LATE, al: e }); lab('after the deadline', col(7), 400, { al: e }); car(x); g.restore(); }
+      const d = A(t, c.got, .4), e = A(t, half, .4); big('3.11', 96, 330, { al: d }); lab('handed in', 96, 400, { al: d }); big(LAST.score.toFixed(2), col(7), 330, { c: LATE, al: e }); lab('after the deadline', col(7), 400, { al: e }); car(x); g.restore(); }
     g.restore();
   },
 
   end(t, c) {
     const z = 7.5, [k, f] = loop(t, 32, .3), w = HIST[1][k].w - ease((f - .55) / .45), qr = A(t, lerp(c.c, c.bye, .55), .4); g.save(); g.globalAlpha = 1 - qr; g.beginPath(); g.rect(C9, 0, 1920, 960); g.clip(); carve(1, k, f, 1920 - w * z, 0, z); g.restore();
     [['Prove it didn’t change.', 'Don’t compute it again.', c.a], ['When the AI stops,', 'ask again.', c.c]].forEach((r, i) => [0, 1].forEach(j => say(r[j], 96, 172 + i * 216 + j * 82, { c: j ? C.fg : C.mute, al: A(t, r[2] + j * .5, .5) }))); const al = A(t, c.bye, .5);
-    line([[96, 540], [1240, 540]], C.line, 3, { al }); [['3.86 → 2.65', ['area × time, −31%', 'after the deadline'], 1, C.ok], ['−37%', ['cycles', '149 photos'], 4, C.ok], ['$15,500', ['AI usage at API prices', 'up to the deadline'], 6, C.fg]].forEach(([v, l, q, cl]) => { say(v, col(q), 632, { c: cl, al }); l.forEach((x, i) => lab(x, col(q), 690 + i * 50, { al })); }); lab('Team 055: Ssu-Wei Huang, Wei-Lin Chen', 96, 826, { c: C.fg, al });
+    line([[96, 540], [1240, 540]], C.line, 3, { al }); [['3.86 → ' + LAST.score.toFixed(2), ['area × time, ' + LESS.vsV6, 'after the deadline'], 6, C.ok], ['−37%', ['cycles', '149 photos'], 1, C.ok], ['$15,500', ['AI usage at API prices', 'up to the deadline'], 3, C.fg]].forEach(([v, l, q, cl]) => { say(v, col(q), 632, { c: cl, al }); l.forEach((x, i) => lab(x, col(q), 690 + i * 50, { al })); }); lab('Team 055: Ssu-Wei Huang, Wei-Lin Chen', 96, 826, { c: C.fg, al });
     if (qr > 0) { qrCode(C9, 120, qr, ease(seg(t, lerp(c.c, c.bye, .6), c.bye + 1, 0, 1))); lab('Watch it again', C9, 770, { c: C.fg, w: 600, al: qr }); lab('swear01.github.io/cvsd-final-sce', C9, 826, { al: qr, f: 560 }); }
   },
 };

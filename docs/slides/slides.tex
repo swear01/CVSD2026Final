@@ -33,6 +33,7 @@
 }
 
 \makeatletter\input{script.tex}\makeatother
+\input{last.tex}
 \begin{document}
 
 % ---------------------------------------------------------------- title
@@ -164,7 +165,7 @@
   \par\vspace{5mm}
   \keyfact{One read}{usually, pixels move while the DP reads them}\hfill
   \keyfact{Fewer writes}{most of the image stays where it is}\hfill
-  \keyfact{Mirror}{the halves can often write\\ in the same cycle}
+  \keyfact{Four groups}{after the deadline: their\\ order changes by row}
   \note{\script{hole}}
 \end{frame}
 
@@ -313,16 +314,16 @@
       \begin{tikzpicture}[x=8.2mm,y=1mm]
         \foreach \i in {0,...,5} {\draw[ok,line width=1pt] (\i,44) -- (\i,50) -- (\i+.5,50) -- (\i+.5,44) -- (\i+1,44); \pgfmathtruncatemacro{\n}{mod(\i,3)+1} \node[font=\scriptsize] at (\i+.5,39) {\n};}
         \foreach \i in {0,3} {\fill[up!50] (\i,28) rectangle (\i+.5,34); \fill[lo!60] (\i+1.5,17) rectangle (\i+2,23); \fill[up] (\i,5) rectangle (\i+.5,11); \fill[up] (\i+1.5,5) rectangle (\i+2,11);
-          \draw[<->] (\i,2.5) -- (\i+1.5,2.5) node[midway,below,font=\scriptsize] {1.56\,ns}; \draw[<->] (\i+1.5,2.5) -- (\i+3,2.5) node[midway,below,font=\scriptsize] {1.56\,ns};}
+          \draw[<->] (\i,2.5) -- (\i+1.5,2.5) node[midway,below,font=\scriptsize] {\lastCore\,ns}; \draw[<->] (\i+1.5,2.5) -- (\i+3,2.5) node[midway,below,font=\scriptsize] {\lastCore\,ns};}
         \foreach \y in {28,17,5} {\draw[mute] (0,\y) -- (6,\y);}
-        \foreach \y/\t in {47/outside 1.04\,ns,39/counter,31/1: high half,20/2: low half,8/OR: core} {\node[anchor=east,font=\scriptsize] at (-.1,\y) {\t};}
+        \foreach \y/\t in {47/outside \lastNs\,ns,39/counter,31/1: high half,20/2: low half,8/OR: core} {\node[anchor=east,font=\scriptsize] at (-.1,\y) {\t};}
       \end{tikzpicture}
     \end{column}
     \begin{column}{.42\textwidth}
       \pt{Why}{The submitted chip has one clock, and the SRAMs set it. In and out take 38\,\% of the cycles.}
-      \pt{Gain}{In and out: 33.9 to 22.9\,\textmu s. The rest, with all later steps: 54.9 to 51.4.}
+      \pt{Gain}{In and out: 33.9 to \lastIo\,\textmu s. The rest, with all later steps: 54.9 to \lastRest.}
       \pt{SRAMs in a ring}{Same netlist, paths too slow at 1.06\,ns: 33 instead of 111.}
-      \src{Both public scored images, 1.04\,ns. The SRAMs need 1.536\,ns.}
+      \src{Both public scored images, \lastNs\,ns. The SRAMs need 1.536\,ns.}
     \end{column}
   \end{columns}
   \note{\script{after}}
@@ -357,10 +358,10 @@
     1.54 & 57,691 & 88.8 & 3.502 & 3.11 & The chip we handed in \\
     1.16 & 73,945 & 85.8 & 3.488 & 2.99 & 3:2 clock, ring, 11 bits, early trace \\
     1.10 & 72,834 & 80.1 & 3.488 & 2.79 & A row every 5 cycles, faster clock \\
-    \textbf{1.04} & 71,448 & 74.3 & 3.565 & \textbf{2.65} & Bigger chip, faster clock, fewer cycles \\ \bottomrule
+    \textbf{\lastNs} & \lastCycles & \lastTime & \lastArea & \textbf{\lastScore} & Bigger chip, faster clock, fewer cycles \\ \bottomrule
   \end{tabular}\normalsize
   \par\vspace{6mm}
-  \textbf{Two percent more area, seven percent less time.} The slow paths got more room.
+  \textbf{\lastMore\ percent more area, \lastLess\ percent less time.} The slow paths got more room.
   \vfill\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. Cycles after the deadline are ticks of the outside clock; the 1.16\,ns line is from RTL, the last two are after layout.}
   \note{\script{more}}
 \end{frame}
@@ -411,7 +412,7 @@
       \pt{AI}{Algorithm, RTL, layout, tests, report, slides.}
       \pt{The two of us}{Ssu-Wei Huang ran the AI sessions, Wei-Lin Chen brought the ideas.}
       \pt{Twice, AI gave up and we did not}{``26 hours are not enough.'' Try it: v7.\\ ``1.54\,ns is over for today.'' Keep going: v16.}
-      \pt{Three wishes}{A classmate's tip: do not say how, say the score. We asked for 3.35, 3.0, 2.8. Handed in: 3.11; after the deadline: 2.65.}
+      \pt{Three wishes}{A classmate's tip: do not say how, say the score. We asked for 3.35, 3.0, 2.8. Handed in: 3.11; after the deadline: \lastScore.}
     \end{column}
   \end{columns}
   \note{\script{ai}}
