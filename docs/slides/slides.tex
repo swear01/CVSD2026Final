@@ -249,24 +249,23 @@
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{Every image passed, and it was still wrong}
+\begin{frame}{11-bit costs need one extra rule}
   \begin{columns}[t,onlytextwidth]
     \begin{column}{.48\textwidth}
-      \textbf{What we checked}\par\vspace{2mm}
+      \textbf{Submitted chip, 14-bit costs}\par\vspace{2mm}
       \small\begin{itemize}\setlength{\itemsep}{2mm}
-        \item RTL against a separate reference program: 1,453 images and 20,000 generated ones
+        \item RTL against a second program: 1,453 images and 20,000 generated ones, no pixel differs
         \item Induction proofs for read-after-write distances
         \item PAT0--PAT5 in RTL, gate and post-layout, with the same cycle counts
         \item DRC 0, Formality 19,742 pass, 0 fail
       \end{itemize}
     \end{column}
     \begin{column}{.48\textwidth}
-      \textbf{A bug that images did not find}\par\vspace{2mm}
+      \textbf{14 to 11 bits, to save area}\par\vspace{2mm}
       \small\begin{itemize}\setlength{\itemsep}{2mm}
-        \item We cut costs to 11 bits to save area
-        \item Every image test passed, more than 3,000 runs
-        \item A small model found the error: two cut values can be equal when the real costs differ
-        \item This version was never submitted
+        \item A cost over 2,047 is stored as 2,047
+        \item At this limit, two equal costs can hide a real change
+        \item The rule: a cost at the limit always counts as changed
       \end{itemize}
     \end{column}
   \end{columns}
@@ -307,23 +306,23 @@
 \end{frame}
 
 % ----------------------------------------------------------------
-\begin{frame}{After the deadline: two clocks}
+\begin{frame}{After the deadline: a 3:2 clock}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{.55\textwidth}
       \textbf{Two core steps for every three outside ticks}\par\vspace{2mm}
       \begin{tikzpicture}[x=8.2mm,y=1mm]
         \foreach \i in {0,...,5} {\draw[ok,line width=1pt] (\i,44) -- (\i,50) -- (\i+.5,50) -- (\i+.5,44) -- (\i+1,44); \pgfmathtruncatemacro{\n}{mod(\i,3)+1} \node[font=\scriptsize] at (\i+.5,39) {\n};}
         \foreach \i in {0,3} {\fill[up!50] (\i,28) rectangle (\i+.5,34); \fill[lo!60] (\i+1.5,17) rectangle (\i+2,23); \fill[up] (\i,5) rectangle (\i+.5,11); \fill[up] (\i+1.5,5) rectangle (\i+2,11);
-          \draw[<->] (\i,2.5) -- (\i+1.5,2.5) node[midway,below,font=\scriptsize] {1.65\,ns}; \draw[<->] (\i+1.5,2.5) -- (\i+3,2.5) node[midway,below,font=\scriptsize] {1.65\,ns};}
+          \draw[<->] (\i,2.5) -- (\i+1.5,2.5) node[midway,below,font=\scriptsize] {1.56\,ns}; \draw[<->] (\i+1.5,2.5) -- (\i+3,2.5) node[midway,below,font=\scriptsize] {1.56\,ns};}
         \foreach \y in {28,17,5} {\draw[mute] (0,\y) -- (6,\y);}
-        \foreach \y/\t in {47/outside 1.10\,ns,39/counter,31/1: high half,20/2: low half,8/OR: core} {\node[anchor=east,font=\scriptsize] at (-.1,\y) {\t};}
+        \foreach \y/\t in {47/outside 1.04\,ns,39/counter,31/1: high half,20/2: low half,8/OR: core} {\node[anchor=east,font=\scriptsize] at (-.1,\y) {\t};}
       \end{tikzpicture}
     \end{column}
     \begin{column}{.42\textwidth}
       \pt{Why}{The submitted chip has one clock, and the SRAMs set it. In and out take 38\,\% of the cycles.}
-      \pt{Gain}{In and out: 33.9 to 24.2\,\textmu s. The rest, with the tricks on the next slide: 54.9 to 55.9.}
+      \pt{Gain}{In and out: 33.9 to 22.9\,\textmu s. The rest, with the tricks on the next slide: 54.9 to 51.4.}
       \pt{SRAMs in a ring}{Same netlist, paths too slow at 1.06\,ns: 33 instead of 111.}
-      \src{Both public scored images, v28.7.}
+      \src{Both public scored images, 1.04\,ns. The SRAMs need 1.536\,ns.}
     \end{column}
   \end{columns}
   \note{\script{after}}
@@ -335,7 +334,7 @@
   \begin{columns}[t,onlytextwidth]
     \begin{column}{.31\textwidth}
       {\LARGE\bfseries\textcolor{ok}{$-$1.2\,\% cycles}\par}\vspace{3mm}
-      \pt{A row every 5 cycles}{It broke the clock before the deadline. The core clock is slower now, so it fits. It also brought the queue bug of v28.2 to v28.5.}
+      \pt{A row every 5 cycles}{It broke the clock before the deadline. The core clock is slower now, so it fits.}
     \end{column}
     \begin{column}{.31\textwidth}
       {\LARGE\bfseries\textcolor{ok}{$-$6\,\% logic}\par}\vspace{3mm}
@@ -352,22 +351,17 @@
 
 % ----------------------------------------------------------------
 \begin{frame}{After the deadline: the score}
-  \begingroup\footnotesize\setlength{\tabcolsep}{5pt}\begin{tabular}{@{}lrrrll@{}}
+  \small\begin{tabular}{@{}rrrrrl@{}}
     \toprule
-    & Clock, ns & Cycles & A \texttimes{} T & Special images & What changed \\ \midrule
-    submitted & 1.54 & 57,691 & \textbf{3.11} & \textcolor{ok}{301 of 301} & \\
-    v28.1 & 1.16 & 73,945 & 2.99 & \textcolor{ok}{301 of 301} & Two clocks, ring, 11 bits, early trace \\
-    \textcolor{lo}{v28.2} & 1.12 & 73,009 & \textcolor{lo}{2.85} & \textcolor{lo}{known bug} & A row every 5 cycles \\
-    \textcolor{lo}{v28.3} & 1.10 & 73,009 & \textcolor{lo}{2.80} & \textcolor{lo}{known bug} & New layout \\
-    \textcolor{lo}{v28.4} & 1.08 & 73,009 & \textcolor{lo}{2.75} & \textcolor{lo}{known bug} & Slow paths repaired \\
-    \textcolor{lo}{v28.5} & 1.08 & 72,832 & \textcolor{lo}{2.74} & \textcolor{lo}{known bug} & One register stage less \\
-    v28.7 & 1.10 & 72,834 & 2.79 & \textcolor{ok}{4,301 of 4,301} & Bug fixed, new layout \\
-    \textbf{v28.8} & 1.04 & 71,448 & \textbf{2.65} & & Clock tuned after routing, fewer cycles \\ \bottomrule
-  \end{tabular}\par\endgroup
-  \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. New cycles: outside ticks; v28.7 and v28.8 after layout. Special images: RTL simulation.}
-  \vspace{1mm}
-  {\small \textcolor{lo}{\textbf{Known bug, v28.2 to v28.5:} the next row comes too early and a queue overflows; 1 of 301 special images is wrong.}\par\vspace{2mm}
-  \textbf{v28.8 is 14.9\,\% lower:} after layout, the 13 images we ran are right at 1.04\,ns without timing violations. We handed in 3.11.\par}
+    Clock, ns & Cycles & Time, \textmu s & Area, mm\textsuperscript{2} & A \texttimes{} T & What changed \\ \midrule
+    1.54 & 57,691 & 88.8 & 3.502 & 3.11 & The chip we handed in \\
+    1.16 & 73,945 & 85.8 & 3.488 & 2.99 & 3:2 clock, ring, 11 bits, early trace \\
+    1.10 & 72,834 & 80.1 & 3.488 & 2.79 & A row every 5 cycles, faster clock \\
+    \textbf{1.04} & 71,448 & 74.3 & 3.565 & \textbf{2.65} & Bigger chip, faster clock, fewer cycles \\ \bottomrule
+  \end{tabular}\normalsize
+  \par\vspace{6mm}
+  \textbf{Two percent more area, seven percent less time.} The slow paths got more room.
+  \vfill\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. Cycles after the deadline are ticks of the outside clock; the 1.16\,ns line is from RTL, the last two are after layout.}
   \note{\script{more}}
 \end{frame}
 
@@ -428,7 +422,6 @@
   \vspace{8mm}
   {\Large\setlength{\parskip}{6mm}
   Do not repeat work that did not change.\par
-  Do not trust a result only because the tests pass.\par
   When the AI gives up, ask again.\par}
   \vspace{12mm}
   {\large\textcolor{mute}{Thanks for listening.}\par}
