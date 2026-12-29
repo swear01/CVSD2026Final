@@ -72,16 +72,17 @@
 {ok}Now every one of the 301 is right, and so are four thousand more. {total}After layout, that's 2.79, ten percent better than what we handed in. {audit}Another AI checked it against the course rules, and found no broken rule. {best}But it's an experiment. The score we handed in is 3.11.
 
 # models | Teamwork: which AI did what?
-{team}So, who did all this? That's our teamwork slide. AI did all of the design work. And yes, we mean that literally, at least for the new chip. But the models were very different.
+{team}So, who did all this? AI did all of the design work. And yes, we mean that literally, at least for the new chip. But the models were very different.
 {o55}Back in November, Opus 5.5 already tried to run the DP from the bottom. It ran into the ties, not a single path was right, and it gave up.
 {opus}Then, on December 22, we asked Opus 5.6. It was one day old at that point. 11 minutes later, we had this architecture, with a model that was right on all 394 images.
 {astra}GPT 6.3 Astra got the same question, and it found the same idea by itself. It even noticed some memory conflicts that Opus had missed. But to be fair, we had asked it to stay close to 29 SRAMs. So a lot of data went into registers, and the chip looked too big.
-{lead}Then Opus 5.6 took over. It went for 32 SRAMs, it wrote the main part of the RTL, and the next morning we had a chip. Astra wrote some of the other parts, and it caught a real bug. So both of them had the idea. Opus 5.6 turned it into a finished chip. {gdp}That wasn't a fair test, of course. But there's a public benchmark for chip design, and it shows the same order.
+{lead}Then Opus 5.6 took over. It went for 32 SRAMs, it wrote the main part of the RTL, and the next morning we had a chip. Astra wrote some of the other parts, and it caught a real bug. Opus 5.6 turned it into a finished chip. {gdp}That wasn't a fair test, of course. But there's a public benchmark for chip design, and it shows the same order.
 
 # ai | AI usage, and what the two of us did
-{hours}All in all, that's about 800 hours of AI work. One main agent gave out the tasks, and other agents checked the results. Look at the last day. {tokens}The models read 38 billion tokens, almost all of them from the cache, and they wrote 110 million. At API prices, that's about fifteen and a half thousand dollars.
-{human}So what did the two of us do? We took this problem to all the big AI models together. {roles}One of us ran the AI sessions. The other one brought the ideas. {no}And twice, when the AI wanted to stop, we didn't let it.
-{try}The first time was right at the start. Opus 5.6 had just found the new architecture, and then it told us not to build it. There wasn't enough time. We said, try it anyway. {again}The second time was at those last 42 paths. Both times, it worked.
+{hours}All in all, that's about 800 hours of AI work. One main agent gave out the tasks, and other agents checked the results. {tokens}The models read 38 billion tokens, almost all of them from the cache, and they wrote 110 million. At API prices, that's about fifteen and a half thousand dollars.
+{human}So what did the two of us do? We took this problem to all the big AI models together. {roles}One of us ran the AI sessions. The other one brought the ideas. {no}And when the AI wanted to stop, we didn't let it.
+{try}Opus 5.6 had just found the new architecture, and then it told us not to build it. There wasn't enough time. We said, try it anyway.
+{wish}And a classmate had a great tip. Don't tell Opus how to do it. Just tell it the score you want. {ask}So on the last day, we made three wishes. 3.35. 3.0. And 2.8. {got}We handed in 3.11. After the deadline, our experiment even went past the last wish.
 
 # end | What we learned
 {a}So, what do we take home? If you can prove that a number didn't change, don't compute it again. {b}If every test passes, you can still be wrong. {c}And if the AI tells you it's done, ask again. {bye}Thanks for listening.

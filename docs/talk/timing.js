@@ -1341,146 +1341,138 @@ window.TIMING = [
 {
 "id": "models",
 "title": "Teamwork: which AI did what?",
-"dur": 54.626,
+"dur": 52.005,
 "cues": {
 "team": 0.0,
-"o55": 7.737,
-"opus": 14.724,
-"astra": 23.976,
-"lead": 36.842,
-"gdp": 49.022
+"o55": 6.545,
+"opus": 13.531,
+"astra": 22.784,
+"lead": 35.664,
+"gdp": 46.402
 },
 "caps": [
 [
 0.0,
-0.88,
+0.89,
 "So, who did all this?"
 ],
 [
-1.01,
-2.08,
-"That's our teamwork slide."
-],
-[
-2.21,
-3.55,
+1.02,
+2.36,
 "AI did all of the design work."
 ],
 [
-3.68,
-5.83,
+2.49,
+4.63,
 "And yes, we mean that literally, at least for the new chip."
 ],
 [
-5.96,
-7.26,
+4.76,
+6.06,
 "But the models were very different."
 ],
 [
-7.74,
-11.25,
+6.54,
+10.06,
 "Back in November, Opus 5.5 already tried to run the DP from the bottom."
 ],
 [
-11.38,
-14.24,
+10.19,
+13.05,
 "It ran into the ties, not a single path was right, and it gave up."
 ],
 [
-14.72,
-17.33,
+13.53,
+16.14,
 "Then, on December 22, we asked Opus 5.6."
 ],
 [
-17.46,
-18.76,
+16.27,
+17.56,
 "It was one day old at that point."
 ],
 [
-18.89,
-23.5,
+17.69,
+22.3,
 "11 minutes later, we had this architecture, with a model that was right on all 394 images."
 ],
 [
-23.98,
-27.95,
+22.78,
+26.77,
 "GPT 6.3 Astra got the same question, and it found the same idea by itself."
 ],
 [
-28.08,
-30.44,
+26.9,
+29.26,
 "It even noticed some memory conflicts that Opus had missed."
 ],
 [
-30.57,
-33.56,
+29.39,
+32.38,
 "But to be fair, we had asked it to stay close to 29 SRAMs."
 ],
 [
-33.69,
-36.36,
+32.51,
+35.18,
 "So a lot of data went into registers, and the chip looked too big."
 ],
 [
-36.84,
-38.29,
+35.66,
+37.12,
 "Then Opus 5.6 took over."
 ],
 [
-38.42,
-41.37,
+37.25,
+40.2,
 "It went for 32 SRAMs, it wrote the main part of the RTL,"
 ],
 [
-41.37,
-42.88,
+40.2,
+41.71,
 "and the next morning we had a chip."
 ],
 [
-43.01,
-45.32,
+41.84,
+44.15,
 "Astra wrote some of the other parts, and it caught a real bug."
 ],
 [
-45.45,
-46.77,
-"So both of them had the idea."
-],
-[
-46.9,
-48.89,
+44.28,
+46.27,
 "Opus 5.6 turned it into a finished chip."
 ],
 [
-49.02,
-50.41,
+46.4,
+47.79,
 "That wasn't a fair test, of course."
 ],
 [
-50.54,
-52.33,
+47.92,
+49.71,
 "But there's a public benchmark for chip design,"
 ],
 [
-52.33,
-53.45,
+49.71,
+50.83,
 "and it shows the same order."
 ]
 ],
-"key": "d16a9f04cea9"
+"key": "4c9472125f17"
 },
 {
 "id": "ai",
 "title": "AI usage, and what the two of us did",
-"dur": 36.115,
+"dur": 42.958,
 "cues": {
 "hours": 0.0,
-"tokens": 6.418,
-"human": 15.06,
-"roles": 18.647,
-"no": 21.496,
-"try": 24.368,
-"again": 31.906
+"tokens": 5.409,
+"human": 14.058,
+"roles": 17.64,
+"no": 20.489,
+"try": 23.009,
+"wish": 29.453,
+"ask": 33.257,
+"got": 37.645
 },
 "caps": [
 [
@@ -1495,81 +1487,106 @@ window.TIMING = [
 ],
 [
 5.41,
-6.29,
-"Look at the last day."
-],
-[
-6.42,
-10.03,
+9.03,
 "The models read 38 billion tokens, almost all of them from the cache,"
 ],
 [
-10.03,
-11.47,
+9.03,
+10.47,
 "and they wrote 110 million."
 ],
 [
-11.6,
-14.58,
+10.6,
+13.58,
 "At API prices, that's about fifteen and a half thousand dollars."
 ],
 [
-15.06,
-16.26,
+14.06,
+15.25,
 "So what did the two of us do?"
 ],
 [
-16.39,
-18.52,
+15.38,
+17.51,
 "We took this problem to all the big AI models together."
 ],
 [
-18.65,
-20.03,
+17.64,
+19.02,
 "One of us ran the AI sessions."
 ],
 [
-20.16,
-21.37,
+19.15,
+20.36,
 "The other one brought the ideas."
 ],
 [
-21.5,
-23.89,
-"And twice, when the AI wanted to stop, we didn't let it."
+20.49,
+22.53,
+"And when the AI wanted to stop, we didn't let it."
 ],
 [
-24.37,
-25.68,
-"The first time was right at the start."
-],
-[
-25.81,
-29.54,
+23.01,
+26.74,
 "Opus 5.6 had just found the new architecture, and then it told us not to build it."
 ],
 [
-29.67,
-30.59,
+26.87,
+27.78,
 "There wasn't enough time."
 ],
 [
-30.72,
-31.78,
+27.91,
+28.97,
 "We said, try it anyway."
 ],
 [
-31.91,
-33.86,
-"The second time was at those last 42 paths."
+29.45,
+30.62,
+"And a classmate had a great tip."
 ],
 [
-33.99,
-34.93,
-"Both times, it worked."
+30.75,
+31.9,
+"Don't tell Opus how to do it."
+],
+[
+32.03,
+33.13,
+"Just tell it the score you want."
+],
+[
+33.26,
+34.96,
+"So on the last day, we made three wishes."
+],
+[
+35.09,
+36.01,
+"3.35."
+],
+[
+36.14,
+36.66,
+"3.0."
+],
+[
+36.79,
+37.52,
+"And 2.8."
+],
+[
+37.65,
+38.91,
+"We handed in 3.11."
+],
+[
+39.04,
+41.78,
+"After the deadline, our experiment even went past the last wish."
 ]
 ],
-"key": "c79bdc2d111c"
+"key": "472e6c331b2e"
 },
 {
 "id": "end",
