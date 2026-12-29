@@ -1268,16 +1268,16 @@ window.TIMING = [
 {
 "id": "more",
 "title": "After the deadline: the score",
-"dur": 27.887,
+"dur": 29.536,
 "cues": {
 "score": 0.0,
-"bug": 4.165,
-"gap": 9.398,
-"fix": 11.619,
-"ok": 13.733,
-"total": 17.036,
-"audit": 20.677,
-"best": 23.839
+"bug": 4.164,
+"gap": 9.395,
+"fix": 11.614,
+"ok": 13.728,
+"total": 15.533,
+"post": 21.761,
+"best": 25.494
 },
 "caps": [
 [
@@ -1292,51 +1292,56 @@ window.TIMING = [
 ],
 [
 5.76,
-9.27,
+9.26,
 "But we built 301 special images, and one of them broke the last four versions."
 ],
 [
 9.4,
-11.49,
+11.48,
 "The next row came too early, and a queue ran over."
 ],
 [
-11.62,
+11.61,
 13.25,
 "So now, in that one case, the row waits."
 ],
 [
 13.73,
-16.91,
-"Now every one of the 301 is right, and so are four thousand more."
+15.4,
+"The next version got all 301 right."
 ],
 [
-17.04,
-20.55,
-"After layout, that's 2.79, ten percent better than what we handed in."
+15.53,
+17.81,
+"The newest one runs at 1.04 nanoseconds."
 ],
 [
-20.68,
-22.63,
-"Another AI checked it against the course rules,"
+17.94,
+21.63,
+"After layout, that's 2.65, fifteen percent better than what we handed in."
 ],
 [
-22.63,
-23.71,
-"and found no broken rule."
+21.76,
+24.11,
+"All 13 images we ran on that layout were right,"
 ],
 [
-23.84,
-24.75,
+24.11,
+25.36,
+"with no timing violations."
+],
+[
+25.49,
+26.39,
 "But it's an experiment."
 ],
 [
-24.88,
-26.71,
+26.52,
+28.36,
 "The score we handed in is 3.11."
 ]
 ],
-"key": "b7beac851586"
+"key": "a2822adf341d"
 },
 {
 "id": "models",

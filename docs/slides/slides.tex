@@ -361,13 +361,13 @@
     \textcolor{lo}{v28.3} & 1.10 & 73,009 & \textcolor{lo}{2.80} & \textcolor{lo}{known bug} & New layout \\
     \textcolor{lo}{v28.4} & 1.08 & 73,009 & \textcolor{lo}{2.75} & \textcolor{lo}{known bug} & Slow paths repaired \\
     \textcolor{lo}{v28.5} & 1.08 & 72,832 & \textcolor{lo}{2.74} & \textcolor{lo}{known bug} & One register stage less \\
-    v28.6 & 1.10 & 72,832 & 2.79 & \textcolor{ok}{4,301 of 4,301} & Bug fixed, new layout \\
-    \textbf{v28.7} & 1.10 & 72,834 & \textbf{2.79} & \textcolor{ok}{4,301 of 4,301} & New reset outputs, new layout \\ \bottomrule
+    v28.7 & 1.10 & 72,834 & 2.79 & \textcolor{ok}{4,301 of 4,301} & Bug fixed, new layout \\
+    \textbf{v28.8} & 1.04 & 71,448 & \textbf{2.65} & & Clock tuned after routing, fewer cycles \\ \bottomrule
   \end{tabular}\par\endgroup
-  \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. New cycles: outside ticks; v28.7 after layout, 72,832 in RTL. Special images: RTL simulation.}
+  \vspace{1mm}\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. New cycles: outside ticks; v28.7 and v28.8 after layout. Special images: RTL simulation.}
   \vspace{1mm}
   {\small \textcolor{lo}{\textbf{Known bug, v28.2 to v28.5:} the next row comes too early and a queue overflows; 1 of 301 special images is wrong.}\par\vspace{2mm}
-  \textbf{v28.7 is 10\,\% lower:} after layout, 13 of 13 images are right without timing violations. An audit by a separate AI session found no broken rule. No GDS, not submitted: we handed in 3.11.\par}
+  \textbf{v28.8 is 14.9\,\% lower:} after layout, the 13 images we ran are right at 1.04\,ns without timing violations. No GDS, not submitted: we handed in 3.11.\par}
   \note{\script{more}}
 \end{frame}
 
@@ -417,7 +417,7 @@
       \pt{AI}{Algorithm, RTL, layout, tests, report, slides.}
       \pt{The two of us}{Ssu-Wei Huang ran the AI sessions, Wei-Lin Chen brought the ideas.}
       \pt{Twice, AI gave up and we did not}{``26 hours are not enough.'' Try it: v7.\\ ``1.54\,ns is over for today.'' Keep going: v16.}
-      \pt{Three wishes}{A classmate's tip: do not say how, say the score. We asked for 3.35, 3.0, 2.8. Submitted: 3.11; later experiment: 2.79.}
+      \pt{Three wishes}{A classmate's tip: do not say how, say the score. We asked for 3.35, 3.0, 2.8. Submitted: 3.11; later experiment: 2.65.}
     \end{column}
   \end{columns}
   \note{\script{ai}}
