@@ -29,7 +29,7 @@
 # hole | Idea 3: close the hole near the seam
 {usual}The third idea is about the hole. You delete one pixel, and everything on the right has to move over. Look at all that red. Somebody has to write all of that back.
 {ours}We don't do that. We pick one slab close to the seam and let it get one pixel shorter. Now only this little strip has to move. {600}{read}And it moves while the DP is reading it anyway, so most of the time, we don't need an extra pass. If a pixel didn't change, we don't write it back at all.
-{mirror}This gave us a new problem, though. The top and the bottom half often want to write into the same SRAM at the same time, and only one of them can. So we store the bottom half flipped, like in a mirror. Now they usually want different SRAMs, and both can write.
+{mirror}This gave us a new problem, though. The top and the bottom half often want to write into the same SRAM at the same time, and only one of them can. {groups}So we put the SRAMs into four groups of six, and every row uses the groups in a different order. {spread}That spreads the writes out, so the write queue fills up less often, and the next row waits less.
 
 # mem | 32 small SRAMs
 {img}All of this fits into 32 small SRAMs, and this is where they sit on our chip. Most of them hold the image. One read gives us a whole slab, one pixel for every lane.

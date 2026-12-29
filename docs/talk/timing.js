@@ -524,12 +524,14 @@ window.TIMING = [
 {
 "id": "hole",
 "title": "Idea 3: close the hole near the seam",
-"dur": 31.979,
+"dur": 35.726,
 "cues": {
 "usual": 0.0,
-"ours": 7.182,
-"read": 13.208,
-"mirror": 20.203
+"ours": 7.186,
+"read": 13.213,
+"mirror": 20.208,
+"groups": 26.323,
+"spread": 30.589
 },
 "caps": [
 [
@@ -549,66 +551,76 @@ window.TIMING = [
 ],
 [
 5.28,
-6.7,
+6.71,
 "Somebody has to write all of that back."
 ],
 [
-7.18,
+7.19,
 7.91,
 "We don't do that."
 ],
 [
 8.04,
-10.83,
+10.84,
 "We pick one slab close to the seam and let it get one pixel shorter."
 ],
 [
-10.96,
+10.97,
 12.48,
 "Now only this little strip has to move."
 ],
 [
 13.21,
-15.28,
+15.29,
 "And it moves while the DP is reading it anyway,"
 ],
 [
-15.28,
-17.42,
+15.29,
+17.43,
 "so most of the time, we don't need an extra pass."
 ],
 [
-17.55,
-19.72,
+17.56,
+19.73,
 "If a pixel didn't change, we don't write it back at all."
 ],
 [
-20.2,
+20.21,
 21.49,
 "This gave us a new problem, though."
 ],
 [
 21.62,
-24.82,
+24.8,
 "The top and the bottom half often want to write into the same SRAM at the"
 ],
 [
-24.82,
-26.22,
+24.8,
+26.19,
 "same time, and only one of them can."
 ],
 [
-26.35,
-28.39,
-"So we store the bottom half flipped, like in a mirror."
+26.32,
+29.64,
+"So we put the SRAMs into four groups of six, and every row uses the groups"
 ],
 [
-28.52,
-30.8,
-"Now they usually want different SRAMs, and both can write."
+29.64,
+30.46,
+"in a different order."
+],
+[
+30.59,
+33.36,
+"That spreads the writes out, so the write queue fills up less often,"
+],
+[
+33.36,
+34.55,
+"and the next row waits less."
 ]
 ],
-"key": "50129b803cd4"
+"key": "9be9a88b9d6c"
 },
 {
 "id": "mem",
@@ -1151,16 +1163,16 @@ window.TIMING = [
 {
 "id": "more",
 "title": "The score, before and after the deadline",
-"dur": 18.783,
+"dur": 18.785,
 "cues": {
 "score": 0.0,
 "five": 3.032,
-"bigger": 6.176,
-"wide": 7.629,
-"room": 8.622,
-"write": 11.137,
-"less": 12.622,
-"drop": 14.862
+"bigger": 6.171,
+"wide": 7.624,
+"room": 8.617,
+"write": 11.135,
+"less": 12.62,
+"drop": 14.865
 },
 "caps": [
 [
@@ -1170,21 +1182,21 @@ window.TIMING = [
 ],
 [
 3.03,
-5.7,
+5.69,
 "A row every five cycles, and a faster clock, made the second."
 ],
 [
-6.18,
+6.17,
 8.49,
 "Then we did something that looks wrong: we made the chip bigger."
 ],
 [
 8.62,
-11.01,
+11.0,
 "The slow paths got more room, so the clock got faster."
 ],
 [
-11.14,
+11.13,
 12.49,
 "A new write-back saves cycles, too."
 ],
@@ -1195,7 +1207,7 @@ window.TIMING = [
 ],
 [
 14.86,
-17.6,
+17.61,
 "The score multiplies them, so it goes down to 2.65."
 ]
 ],

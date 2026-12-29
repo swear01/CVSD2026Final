@@ -42,10 +42,12 @@ window.STEPS = [['v7', 'New architecture', '−5.9%'], ['v8', 'Inverters before 
 ['v12', 'Earlier control, tighter SRAMs', '−0.6%'], ['v13', 'One cycle less per seam', '−0.1%'], ['v14', 'Two rows of cells less', '−0.5%'], ['v15', 'Better windows, predictor', '−1.0%'], ['v16', '1.54 ns', '−1.3%']];
 // Failing setup endpoints at 1.54 ns, best routed layout so far (Dec. 23, 18:00 to 22:00; the work stopped at 42 and went on at 20:23). Source: wiki, What-Failed, and the session log of that evening.
 window.ENDS = [113, 66, 50, 42, 40, 31, 26, 24, 15, 14, 13, 12, 6, 3, 0];
-// The designs from after the deadline: v28.1, v28.7 and v28.8. Details and sources: README.md.
-// steps: [release, A x T / 1e11, cycles PAT2 + PAT5, outside clock period in ns]. The last one is the newest. paths: endpoints too slow at 1.06 ns after the clock tree, same netlist, old SRAM places against the ring.
-window.AFTER = { steps: [['v28.1', 2.992, 73945, 1.16], ['v28.7', 2.795, 72834, 1.10], ['v28.8', 2.649, 71448, 1.04]], paths: [111, 33],
-  // For the boxes at the end of the scene `gain`, same units as VERSIONS: [die mm^2, time PAT2 + PAT5 in us, outside clock in ns] of v28.1, v28.7 and v28.8.
-  boxes: [[3.4881, 85.776, 1.16], [3.4881, 80.117, 1.10], [3.5646, 74.306, 1.04]] };
+// The last version. last.py writes this line from last.json: do not edit it here.
+window.LAST = {"name": "v28.9", "cycles": 71448, "ns": 1.04, "area": 3.564560369, "score": 2.6487};
+// The designs from after the deadline: v28.1, v28.7 and the last one. Details and sources: README.md.
+// steps: [release, A x T / 1e11, cycles PAT2 + PAT5, outside clock period in ns]. paths: endpoints too slow at 1.06 ns after the clock tree, same netlist, old SRAM places against the ring.
+// boxes, for the end of the scene `gain`, same units as VERSIONS: [die mm^2, time PAT2 + PAT5 in us, outside clock in ns].
+window.AFTER = { steps: [['v28.1', 2.992, 73945, 1.16], ['v28.7', 2.795, 72834, 1.10], [LAST.name, LAST.score, LAST.cycles, LAST.ns]], paths: [111, 33],
+  boxes: [[3.4881, 85.776, 1.16], [3.4881, 80.117, 1.10], [LAST.area, LAST.cycles * LAST.ns / 1000, LAST.ns]] };
 // The QR code on the last page: https://swear01.github.io/cvsd-final-sce/ , version 4, error correction Q, one hex number per row, highest bit on the left (made with segno).
 window.QR = ['1fdcef77f','104919d41','174fddf5d','1742a155d','175294f5d','105fbd941','1fd55557f','000224800','0fe97d231','1e35c7e6d','0dcff40d4','193190d9f','0c64665bb','170ce1a6b','1df4ea8ea','03052bdcc','02648e1b1','0a3fe7aed','0e4a880b6','1239c1c7e','1df4b45b9','173cf8245','1463f451a','131548aee','15f38d7f9','0011c7915','1fd041f56','105618f1d','17519a1fb','175ea0a9d','1750dd7e0','1051ebc5c','1fc2e27aa'];
