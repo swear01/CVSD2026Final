@@ -5,7 +5,7 @@
 const $ = id => document.getElementById(id), SC = window.TIMING, cv = $('cv'), view = cv.getContext('2d'), query = new URLSearchParams(location.search);
 const total = SC.reduce((a, s) => a + s.dur, 0), before = SC.map((_, i) => SC.slice(0, i).reduce((a, s) => a + s.dur, 0)), LAST_SCENE = SC.length - 1;
 const saved = { get: k => { try { return localStorage.getItem('talk-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('talk-' + k, v); } catch { /* no storage: not remembered */ } } };
-let cur = 0, base = 0, at0 = 0, playing = false, spoken = true, caps = saved.get('captions') !== 'off', letters = saved.get('letters') !== 'off', speed = 1, volume = +saved.get('volume') || 1, prompt = null;
+let cur = 0, base = 0, at0 = 0, playing = false, spoken = true, caps = saved.get('captions') !== 'off', letters = saved.get('letters') !== 'off', speed = 1, volume = Math.min(Math.abs(+saved.get('volume')) || 1, 1), prompt = null;
 let running = false, silent = false, drag = null, asked = 0;        // running: the clock goes; silent: go on without the sound; drag: a finger or the mouse holds the bar
 const now = () => performance.now() / 1000, raw = () => base + (running ? (now() - at0) * speed : 0), time = () => Math.min(raw(), SC[cur].dur);
 const waiting = () => !$('start').hidden, atEnd = () => cur === LAST_SCENE && time() >= SC[cur].dur - .01;
