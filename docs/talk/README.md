@@ -12,15 +12,15 @@ The AI voice gives the whole talk. It takes 9:01 at 1.00×; the limit is 10 minu
 | 2. No network, or the page fails | the offline file `cvsd-talk.html` in Chrome: the same talk with the voice inside. It is not in Git: make it before the talk (see Publish) and keep a copy on the presenting computer |
 | 3. Slides | `docs/slides/slides.pdf`, with the script in `notes.pdf` |
 
-**Start with sound:** share the tab first (see Google Meet below). On the start page check that it says `1.00×` and `Voice on` under **Start**. Then click **Start** or press Space: the voice begins at once. Before that click there is no sound. To begin again, reload the page.
+**Start with sound:** share the tab first (see Google Meet below). On the start page check that it says `1.00×` and `Voice on` under **Start**. Then click **Start** or press Space: the voice begins at once. Before that click there is no sound. To begin again, press Home.
 
-**No sound:** move the mouse and look at the loudspeaker in the bar at the bottom. If it is crossed out, click it; if the slider next to it is low, raise it. Then check that the Chrome tab and the computer are not muted. Still silent: press Space twice.
+**No sound:** move the mouse and look at the loudspeaker in the bar at the bottom. If it is crossed out, click it; if the slider next to it is low, raise it. If the page itself says that the sound does not play, choose Try again. Then check that the Chrome tab and the computer are not muted. Still silent: press Space twice.
 
 The speed goes from 0.50× to 2.00×, with − and + or from the number in the bar; it changes the voice and the pictures together. 0.90× is about 10 minutes. `?t=123` starts at that second of the narration, after Start.
 
-If the voice fails for good: turn it off (M), press P for the prompter, a second window with the script, the current line and the time, and read from it. Space waits, ← goes back one segment, − is slower. If Chrome blocks the window, allow pop-ups for the page and press P again.
+If the voice fails for good: choose Go on without sound (or M), press P for the prompter, a second window with the script, the current line and the time, and read from it. Space waits, ← goes back one segment, − is slower. If Chrome blocks the window, allow pop-ups for the page and press P again.
 
-The controls are those of a usual web player. They come with the mouse or a tap, hide after 2.5 s, and stay while the talk is paused: play, 10 seconds back and forward, sound with volume, a bar to click or drag with a small picture of that moment, speed, captions, chapters, a link to this moment (web page only), the list of keys, full screen. A click on the picture pauses, a double click is full screen. On a phone a tap shows or hides the controls, and two taps at the left or right side jump 10 seconds. The page keeps the screen on while it plays, follows media keys, and remembers volume and captions.
+The controls are those of a usual web player, written for this page (`player.js`), because the players that exist control one media file and this talk is a drawing with one sound per scene. They come with the mouse, a tap or Tab, hide after 2.5 s, and stay while the talk is paused or a control has the focus: play, 10 seconds back and forward, sound with volume, a bar to click or drag with a small picture of that moment, speed, captions, chapters, a link to this moment (web page only), the list of keys, full screen. On small screens some of them move to the menu with three dots. All times are seconds of the narration, at every speed. A click on the picture pauses, a double click is full screen. On a phone a tap shows or hides the controls, and two taps at one side jump 10 seconds. The page keeps the screen on while it plays, follows media keys, and remembers volume and captions. If the sound stops from outside, for example by a phone call, the talk pauses.
 
 | Key | |
 |---|---|
@@ -33,7 +33,8 @@ The controls are those of a usual web player. They come with the mouse or a tap,
 | P | prompter |
 | C | captions on, off |
 | F | full screen |
-| ? | list of the keys |
+| Tab, Esc | go to the controls, leave them |
+| ? | list of the keys, with a switch to turn off the keys that are a letter, number or sign |
 
 The keys also work in the prompter window.
 
@@ -58,4 +59,4 @@ The keys also work in the prompter window.
 - The QR code on the last page (`QR` in `data.js`, `qrCode` in `talk.js`) opens the public page, not this private repository.
 - When a number changes, change `docs/slides/slides.tex` too.
 
-Fonts: Fira Sans (SIL Open Font License 1.1), subset.
+Fonts: Fira Sans (SIL Open Font License 1.1), subset. Icons of the player: [Material Icons](https://github.com/google/material-design-icons) by Google (Apache License 2.0), in `icons.js`.

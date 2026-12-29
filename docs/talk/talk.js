@@ -1,4 +1,4 @@
-// The scenes. drawTalk(g, scenes, i, t, captions) draws scene i at t seconds; nothing is stored between frames.
+// The scenes. drawTalk(g, scenes, i, t, options) draws scene i at t seconds; nothing is stored between frames.
 // Cue times (c.name) come from timing.js, which say.py makes from narration.txt.
 'use strict';
 const C = { bg: '#10151b', panel: '#1b242d', line: '#3a4652', fg: '#e8edf2', mute: '#a5b1bd', up: '#5fb0ee', lo: '#ff9a56', ok: '#74d492', bad: '#ff6f6f' };
@@ -495,9 +495,10 @@ function qrCode(x, y, al, k) {
 const LAYOUT = Object.fromEntries(Object.entries(window.LAYOUTS || {}).map(([k, v]) => { const c = document.createElement('canvas'), p = new Image(); c.width = 0; p.onload = () => { c.width = p.naturalWidth; c.height = p.naturalHeight; c.getContext('2d').drawImage(p, 0, 0); }; p.src = v; return [k, c]; }));      // layouts.js: pictures of the routed chips, one per version
 const CHIP = new Image(); CHIP.src = window.CHIP_SRC || 'chip.png';
 
-function drawTalk(ctx, SC, i, t, caps, spoken = true, lift = 0) {        // lift: how far the captions move up, to stay above the controls
+const caption = (s, t) => s.caps.filter(q => t >= q[0] - .1 && t < q[1] + .45).pop()?.[2] || '';
+function drawTalk(ctx, SC, i, t, { caps = false, spoken = true, lift = 0, still = false } = {}) {        // lift: how far the captions move up, to stay above the controls; still: a paused or small picture, without the fade between scenes
   g = ctx; voice = spoken; const s = SC[i]; g.globalAlpha = 1; g.fillStyle = C.bg; g.fillRect(0, 0, 1920, 1080); if (i && i < SC.length - 1) T(s.title, 96, 96, { s: 50, w: 600 });
   g.save(); S[s.id](t, { ...s.cues, end: s.dur }); g.restore();
-  const last = i === SC.length - 1, dark = Math.max(i ? 1 - A(t, 0, .22) : 0, last ? 0 : A(t, s.dur - .22, .22)); if (dark > 0) { g.globalAlpha = dark; g.fillStyle = C.bg; g.fillRect(0, 0, 1920, 1080); g.globalAlpha = 1; }
-  const cap = caps && s.caps.filter(q => t >= q[0] - .1 && t < q[1] + .45).pop(); if (cap) { if (lift) { g.font = '400 36px Fira'; g.globalAlpha = .92; g.fillStyle = C.bg; g.fillRect(76, 980 - lift, g.measureText(cap[2]).width + 40, 64); g.globalAlpha = 1; } T(cap[2], 96, 1026 - lift, { s: 36 }); }
+  const last = i === SC.length - 1, dark = still ? 0 : Math.max(i ? 1 - A(t, 0, .22) : 0, last ? 0 : A(t, s.dur - .22, .22)); if (dark > 0) { g.globalAlpha = dark; g.fillStyle = C.bg; g.fillRect(0, 0, 1920, 1080); g.globalAlpha = 1; }
+  const cap = caps && caption(s, t); if (cap) { if (lift) { g.font = '400 36px Fira'; g.globalAlpha = .92; g.fillStyle = C.bg; g.fillRect(76, 980 - lift, g.measureText(cap).width + 40, 64); g.globalAlpha = 1; } T(cap, 96, 1026 - lift, { s: 36 }); }
 }
