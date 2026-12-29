@@ -4,6 +4,7 @@
                                            "REPLAY ..." after a failed border check
              old_IMG00.log                 the same for version 6: "R cycle row slab state pass"; old_S.log: its states, "S cycle state row pass"
              photos/*.raw, old.txt, new.txt   the 149 test photos (188 x 128, grey) and the cycles of both chips on each
+             tune.l, valid.l       the training set (75) and the test set (74): the split fixed on Dec. 23, 04:18, before this design
              hard/f*.raw           generated test images with many ties
              v16.json, x204_mac.txt, ends.json   places of the cells and the SRAMs, and of the endpoints that were too slow (positions only)"""
 import base64, collections, io, json, pathlib, random, re, sys
@@ -53,7 +54,8 @@ R['gain'] = dict(mean=round(1 - sum(n.values()) / sum(o.values()), 4), least=rou
 names = sorted(k for k in o if not k.startswith('p7w')); random.Random(5).shuffle(names); assert len(names) == 128     # the Wikimedia photos are not shown: they need a credit each
 Z = (94, 64); sheet = Image.new('L', (16 * Z[0], 8 * Z[1]))
 for i, k in enumerate(names): sheet.paste(Image.frombytes('L', (188, 128), (D / 'photos' / (k + '.raw')).read_bytes()).resize(Z, Image.LANCZOS), (i % 16 * Z[0], i // 16 * Z[1]))
-b = io.BytesIO(); sheet.save(b, 'WEBP', quality=62, method=6); R['photo'] = [round(100 * (1 - n[k] / o[k])) for k in names]
+b = io.BytesIO(); sheet.save(b, 'WEBP', quality=62, method=6); S = {s: [pathlib.PurePath(l.strip()).stem for l in open(D / f'{f}.l')] for s, f in (('train', 'tune'), ('test', 'valid'))}; assert sorted(S['train'] + S['test']) == sorted(o) and len(S['train']) == 75
+R['sets'] = {s: [[names.index(k) if k in names else -1, round(100 * (1 - n[k] / o[k]), 1)] for k in v] for s, v in S.items()}      # each photo: its place in PHOTOS (-1: not shown), the cycles saved in %
 hard = '1272 4463 8163 7407 66190 11279 14723 8367 431 9583 3000 7055 6115 69420 7727 345 8975 5059 10824 14863 1535 9955 13775 3971'.split(); h = Image.new('L', (6 * 188, 4 * 128))
 for i, k in enumerate(hard): h.paste(Image.frombytes('L', (188, 128), (D / 'hard' / f'f{k}.raw').read_bytes()), (i % 6 * 188, i // 6 * 128))
 b2 = io.BytesIO(); h.save(b2, 'WEBP', quality=30, method=6)
