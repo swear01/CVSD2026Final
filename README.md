@@ -2,7 +2,7 @@
 
 Hardware seam-carving engine for an 188x128 8-bit image (remove `i_seam_num` = 8..32 vertical seams with forward energy, stream the result out).
 Flow: RTL -> Design Compiler synthesis -> Innovus place-and-route -> gate-level and post-layout simulation. TSMC 0.13 um; 32 `sram_1024x8_t13` macros (24 image, 5 pointer, 3 border).
-Spec: `docs/materials/115-1_final.pdf`. Architecture: `docs/report/v16` (report of this version). `flow/v7/SPEC.md` was written for v27.1 and explains the basic idea and the data formats of that version.
+Architecture: `docs/report/v16` (report of this version). `flow/v7/SPEC.md` was written for v27.1 and explains the basic idea and the data formats of that version.
 
 ## Team
 
@@ -29,9 +29,9 @@ Older versions: `docs/acceptance/` and the GitHub Releases.
 
 | Path | Contents |
 |---|---|
-| `00_TB` .. `05_POST`, `reports/`, `sram_*` | Submission files (testbench, RTL, synthesis reports, APR reports, design.spec, SRAM kits). The v27.10 package files plus the `*_run` and `99_clean` helpers; do not edit. |
-| `V27.10_MANIFEST.sha256` | Checksums of all submission files. Line format `sha size label path`. Lines marked `v27.10*` are files that were generated again on the ADFP machine: same content, other date lines. Netlists, SDF, GDS, `final.dat` and the report PDF are not in git. They are in the archives attached to the GitHub Release: the submitted COOL archive, and a home build of the ADFP package (not the submitted ADFP bytes, which exist only on ADFP). |
-| `docs/` | `acceptance/` evidence per version; `report/` report sources; `materials/` course spec and starter kit; `LEDGER.md`, `NOTES.md`, `LEMMAS.md`, `goal/` cover the designs up to v26.1. |
+| `01_RTL` .. `05_POST`, `reports/` | Our RTL, `design.spec` and the run helpers of the v27.10 package. |
+| `V27.10_MANIFEST.sha256` | Checksums of all submission files. Line format `sha size label path`. Lines marked `v27.10*` are files that were generated again on the ADFP machine: same content, other date lines. Many of the listed files are no longer here, see below. |
+| `docs/` | `acceptance/` evidence per version; `report/` report sources; `LEDGER.md`, `NOTES.md`, `LEMMAS.md`, `goal/` cover the designs up to v26.1. |
 | `flow/` | Scripts, not runnable as-is. v27.10 = `v7/` (split RTL sources, synthesis, sign-off, packaging, test bench, C++ model) with the current RTL, synthesis run and test bench changes in `v15/` and the current layout run in `v16/`; shared working scripts in `v7_tools/`; `v4/` to `v6/` and the other directories are older, see `flow/README.md`. |
 | `tools/` | General helpers for the older designs (golden model `tools/model/sce.py`, cycle model, lemma checks, sim and syn wrappers). |
 
@@ -58,3 +58,7 @@ The [slides](docs/slides/slides.pdf) in `docs/slides/` are the last backup; [not
 ## More
 
 Project wiki (history, techniques, pitfalls, TA rulings): https://github.com/swear01/cvsd-final-sce/wiki
+
+## What is not in this repository
+
+On 2026-12-30 the whole git history was rewritten. Removed from every commit: SRAM and standard-cell files, technology data, netlists, SDF, GDS, EDA tool logs and reports, and the course's spec, testbench and patterns. E-mail addresses, IP addresses, student IDs and machine names were replaced. All commits, dates and messages were kept, but every hash changed: `docs/history-map.tsv` lists old and new hashes. Release archives with such files were removed too. Older documents may still point to files that are gone.
