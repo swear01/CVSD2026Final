@@ -1,6 +1,6 @@
-// node test.js: the live algorithm must give the course's golden images, and the two halves must agree with the full DP.
+// node test.js [the course's PATTERN directory]: the live algorithm must give the course's golden images, and the two halves must agree with the full DP.
 const fs = require('fs'), path = require('path'), assert = require('assert'), S = require('./sce.js');
-const dir = path.join(__dirname, '../../00_TB/PATTERN/');
+const dir = path.join(process.argv[2] || path.join(__dirname, '../../00_TB/PATTERN'), '/');  // the course's files, not in this repo
 const read = f => Uint8Array.from(fs.readFileSync(dir + f, 'utf8').split('\n').flatMap(l => l.split('//')[0].trim().match(/../g) || []).map(x => parseInt(x, 16)));
 global.window = {}; require('./img.js');
 let mean = 0; const HISTS = [];

@@ -9,7 +9,7 @@ body.idle{cursor:none}
 #start{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform:translate(-50%,-50%) scale(var(--k,1))}
 #start[hidden]{display:none}
 #start>*{position:absolute;left:96px}
-#go{top:856px;height:88px;width:414px;padding:0 32px;font:600 40px/88px Fira,sans-serif;text-align:left;color:#10151b;background:#e8edf2;border:0;border-radius:4px;cursor:pointer}
+#go{white-space:nowrap;top:856px;height:88px;width:414px;padding:0 32px;font:600 40px/88px Fira,sans-serif;text-align:left;color:#10151b;background:#e8edf2;border:0;border-radius:4px;cursor:pointer}
 #go:hover{background:#fff}
 #go span{float:right;font-weight:400}
 #start .ctl{display:flex;align-items:center;top:976px;width:414px}
@@ -22,52 +22,67 @@ body.idle{cursor:none}
 #start.small #go{width:auto;flex:1;height:48px;padding:0 16px;font-size:20px;line-height:48px}
 #start.small .ctl{width:auto}
 #start.small .ctl button{height:48px;min-width:40px;padding:0 6px;margin:0;font-size:16px}
+@media(max-width:480px){#start.small{flex-wrap:wrap;justify-content:center}#start.small #go{flex:1 0 100%}}
 #go:disabled{color:#a5b1bd;background:#2a3540;cursor:default}
 button:focus-visible,#seek:focus-visible,#vol:focus-visible{outline:3px solid #5fb0ee}
-#bar{position:absolute;left:0;right:0;bottom:0;padding:40px max(20px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:linear-gradient(transparent,#000c 45%);transition:opacity .2s;pointer-events:none}
+#bar{position:absolute;left:0;right:0;bottom:0;padding:16px max(20px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:linear-gradient(transparent,#10151bf5 16px);transition:opacity .2s;pointer-events:none}
 #bar>*{pointer-events:auto}
 .idle #bar{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
 #start:not([hidden])~#bar{display:none}
-#seek{display:flex;align-items:center;gap:1px;height:24px;cursor:pointer;touch-action:none}
-#seek i{display:block;height:5px;background:#66727f;overflow:hidden;transition:height .1s}
-#seek .scene{margin-left:5px}
-#seek:hover i{height:9px}
-#seek b{display:block;height:100%;background:#e8edf2;transform-origin:0 0;transform:scaleX(0)}
+#seek{position:relative;height:24px;cursor:pointer;touch-action:none}
+#track{position:absolute;left:0;right:0;top:9px;height:6px;background:#66727f;transition:top .1s,height .1s}
+#seek:hover #track{top:7px;height:10px}
+#done{position:absolute;inset:0;background:#e8edf2;transform-origin:0 0;transform:scaleX(0)}
+#track i{position:absolute;top:0;bottom:0;width:1px;background:#10151b99}
+#track .scene{width:3px;margin-left:-1px;background:#10151b}
+#head{position:absolute;top:-4px;bottom:-4px;width:4px;margin-left:-2px;background:#fff}
+@media(max-width:900px){#track i:not(.scene){display:none}#track .scene{width:2px}}
 .row{display:flex;align-items:center;height:44px;white-space:nowrap}
 .row button{flex:none;width:44px;height:44px;padding:9px;color:#e8edf2;background:none;border:0;cursor:pointer;font:600 17px/1 Fira,sans-serif;font-variant-numeric:tabular-nums}
 .row button:hover{background:#ffffff24}
 .row #rate{width:auto;min-width:68px}
 .row [hidden]{display:none}
-svg{display:block;width:100%;height:100%;fill:currentColor;font:600 10px Fira,sans-serif}
-#cc{position:relative}#cc[aria-pressed=true]:after{content:"";position:absolute;left:11px;right:11px;bottom:4px;height:3px;background:#e8edf2}
+svg{display:block;width:100%;height:100%;fill:currentColor}
+#cc{position:relative}#cc[aria-pressed=true]:after{content:"";position:absolute;left:11px;right:11px;bottom:3px;height:3px;background:#e8edf2}
 #play{margin-left:-9px}#full{margin-right:-9px}
 #vol{appearance:none;width:88px;height:24px;margin:0 8px 0 4px;background:linear-gradient(90deg,#e8edf2 var(--v),#66727f var(--v)) center/100% 4px no-repeat;cursor:pointer}
 #vol::-webkit-slider-thumb{appearance:none;width:13px;height:13px;border-radius:50%;background:#e8edf2}
 #vol::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:#e8edf2}
 #clock{margin:0 18px 0 8px;font-size:17px;font-variant-numeric:tabular-nums}
 #name{flex:1;overflow:hidden;text-overflow:ellipsis;font-size:17px;color:#c3ccd5}
-#peek{position:absolute;bottom:82px;width:256px;pointer-events:none;background:#10151b;border:1px solid #66727f}
-#mini{position:static;display:block;width:100%;transform:none}
+#peek{position:absolute;bottom:24px;width:256px;padding-bottom:4px}
+#mini,#when{background:#10151b;border:1px solid #66727f}#when{border-top:0}
+#mini{position:static;display:block;width:100%;box-sizing:border-box;transform:none}
 #when{overflow:hidden;text-overflow:ellipsis;white-space:pre;padding:2px 8px;font-size:15px}
-#menu{position:absolute;right:20px;bottom:84px;max-width:calc(100vw - 40px);max-height:calc(100vh - 110px);overflow:auto;background:#10151bf2;border:1px solid #46525e}
+#menu{position:absolute;right:20px;bottom:calc(var(--bar) + 4px);max-width:calc(100vw - 40px);max-height:calc(100vh - var(--bar) - 20px);overflow:auto;background:#10151b;border:1px solid #46525e}
 #menu>*{display:flex;gap:18px;width:100%;box-sizing:border-box;padding:7px 18px;font:400 17px/1.4 Fira,sans-serif;text-align:left;color:#c3ccd5;background:none;border:0;font-variant-numeric:tabular-nums}
-#menu button{cursor:pointer}#menu button:hover{background:#2a3540}#menu [aria-current]{color:#fff;font-weight:600}
+#menu button{cursor:pointer}#menu button:hover{background:#2a3540}#menu :focus-visible{outline-offset:-3px}#menu [aria-current]{color:#fff;font-weight:600}
 #menu button span{min-width:38px}#menu div span{min-width:92px;color:#fff;white-space:pre}
 #flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:72px;height:72px;padding:14px;box-sizing:border-box;font:600 22px/44px Fira,sans-serif;text-align:center;background:#10151bcc;opacity:0;pointer-events:none}
 #flash svg{width:44px;height:44px}
 #flash.on{animation:flash .7s}
 @keyframes flash{0%{opacity:0}15%,50%{opacity:1}100%{opacity:0}}
-@media(max-width:900px){#name,#help{display:none}#clock{flex:1}}
-@media(max-width:620px){#vol,#back,#fwd,#link{display:none}#bar{padding-left:12px;padding-right:12px}.row button{width:40px;padding:8px}.row #rate{min-width:56px}#clock{margin:0 4px;font-size:15px}#menu{right:12px}}
+#cap{position:absolute;left:16px;right:16px;font-size:17px;line-height:1.35;pointer-events:none}
+#cap.over{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;padding:3px 10px;background:#10151beb}
+#cap.over:empty{display:none}
+body:not(.idle) #cap.over{margin-bottom:calc(var(--bar) + 8px)}
+#alarm{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;padding:20px 24px;background:#10151b;border:1px solid #66727f;font-size:20px}
+#alarm[hidden]{display:none}
+#alarm button{height:44px;margin:14px 10px 0 0;padding:0 16px;font:600 17px/1 Fira,sans-serif;color:#10151b;background:#e8edf2;border:0;cursor:pointer}
+#alarm button+button{color:#e8edf2;background:#2a3540}
+#more{display:none}
+@media(max-width:900px){#name{display:none}#clock{flex:1}}
+@media(max-width:720px){#vol,#back,#fwd,#link,#help,#cc{display:none}#more{display:block}#bar{padding-left:12px;padding-right:12px}.row #rate{min-width:56px;padding:8px 6px}#clock{margin:0 4px;font-size:15px}#menu{right:12px}}
+@media(max-width:360px){#mute{display:none}}
 </style></head><body class="idle">
 <canvas id="cv" width="1920" height="1080"></canvas>
 <div id="start"><button id="go" disabled>Loading<span></span></button><span class="ctl"><button class="slower" aria-label="Slower">−</button><button class="rate" title="Back to 1×">1.00×</button><button class="faster" aria-label="Faster">+</button><button class="voice">Voice on</button></span></div>
-<div id="flash" role="status"></div>
-<div id="bar"><div id="peek" hidden><canvas id="mini" width="512" height="288"></canvas><div id="when"></div></div>
-<div id="seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0"></div>
-<div class="row"><button id="play"></button><button id="back"></button><button id="fwd"></button><button id="mute"></button><input id="vol" type="range" min="0" max="1" step="0.05" aria-label="Volume"><span id="clock"></span><span id="name"></span><button id="rate" class="rate" title="Speed (− +)"></button><button id="cc"></button><button id="list"></button><button id="link"></button><button id="help"></button><button id="full"></button></div>
-<div id="menu" hidden></div></div>
-<script id="early">function fitStart() { const k = Math.min(innerWidth / 1920, innerHeight / 1080), s = document.getElementById('start'); s.style.setProperty('--k', k); s.className = k < .45 ? 'small' : ''; return [k, 1920 * k, 1080 * k]; } fitStart(); // before the large scripts: the start page has its size while they load</script>
+<div id="cap"></div><div id="flash" role="status"></div>
+<div id="alarm" role="alertdialog" aria-label="No sound" hidden><div>The sound does not play.</div><button id="retry">Try again</button><button id="silent">Go on without sound</button></div>
+<div id="bar"><div id="seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0"><div id="track"><div id="done"></div><div id="head"></div></div><div id="peek" aria-hidden="true" hidden><canvas id="mini" width="512" height="288"></canvas><div id="when"></div></div></div>
+<div class="row"><button id="play"></button><button id="back"></button><button id="fwd"></button><button id="mute"></button><input id="vol" type="range" min="0" max="1" step="0.05" aria-label="Volume"><span id="clock"></span><span id="name"></span><button id="rate" class="rate" title="Speed (− +)"></button><button id="cc"></button><button id="list"></button><button id="link"></button><button id="help"></button><button id="more"></button><button id="full"></button></div>
+<div id="menu" role="group" hidden></div></div>
+<script id="early">function fitStart() { const k = Math.min(innerWidth / 1920, innerHeight / 1080), s = document.getElementById('start'); s.style.setProperty('--k', k); s.className = k < .5 ? 'small' : ''; return [k, 1920 * k, 1080 * k]; } fitStart(); // before the large scripts: the start page has its size while they load</script>
 <script src="timing.js"></script><script src="img.js"></script><script src="data.js"></script><script src="real.js"></script><script src="check.js"></script><script src="layouts.js"></script>
-<script src="sce.js"></script><script src="talk.js"></script><script src="player.js"></script>
+<script src="sce.js"></script><script src="talk.js"></script><script src="icons.js"></script><script src="player.js"></script>
 </body></html>
