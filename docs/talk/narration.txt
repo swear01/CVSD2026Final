@@ -56,14 +56,14 @@
 # after | After the deadline: a 3:2 clock
 {why}After the deadline, we changed the clock. The chip we handed in has one clock for everything. Moving the image in and out takes more than a third of the time, and all of it runs at the speed of the SRAMs.
 {two}So now the outside clock ticks three times while the core ticks twice. That's a three-to-two clock. {ratio}1.04 nanoseconds outside, 1.56 inside. {sram}The SRAMs need 1.536, so it just fits.
-{count}Here's how we make it. A small counter goes one, two, three, again and again. {high}On one, we let the high half of the tick through. {low}On two, we let the low half through, upside down. And on three, nothing. {both}Put them together, and that's the core clock.
+{count}Here's how we make it. A small counter goes one, two, three, again and again. {high}On one, we let the high half of the tick through. {low}On two, we let the low half through, upside down. And on three, nothing. {both}Put them together, and that's the core clock. {1200}
 {gain}Now the pins run fast. And with the next tricks, the core finishes sooner than before.
 {ring}We also moved the SRAMs into a ring, with the logic in the middle. It's the same circuit, but more than two thirds of the slow paths were gone.
 
 # tricks | After the deadline: three more tricks
 {back}The core clock is a bit slower now, so the rows can start closer together. {five}A new row starts every five cycles, not six.
 {bits}The 11-bit costs are also back. Some costs need 14 bits, but most of them are small. {eleven}So we only keep 11. {slow}And if the best path doesn't fit, we run that pass again in a slow mode, with all 14 bits. {same}Same answer, and about six percent less logic.
-{early}When we pick the best path, we also remember a runner-up that never touches it. {guess}Then the next pass starts, and while it's still running, we already trace the runner-up. {hit}If it wins, its path is ready, and we skip the wait. If not, we trace the right one, like before.
+{early}When we pick the best path, we also remember a runner-up that never touches it. {guess}Then the next pass starts, and while it's still running, we already trace the runner-up. {hit}If it wins, its path is ready, and we skip the wait. {miss}If not, we trace the right one, like before.
 
 # more | After the deadline: the score
 {score}The three-to-two clock, the ring, and the last two tricks made the first step. {five}A row every five cycles, and a faster clock, made the second.

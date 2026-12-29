@@ -961,18 +961,18 @@ window.TIMING = [
 {
 "id": "after",
 "title": "After the deadline: a 3:2 clock",
-"dur": 40.599,
+"dur": 41.742,
 "cues": {
 "why": 0.0,
-"two": 9.031,
-"ratio": 12.824,
-"sram": 16.062,
-"count": 19.022,
+"two": 9.029,
+"ratio": 12.82,
+"sram": 16.063,
+"count": 19.025,
 "high": 22.359,
-"low": 24.201,
-"both": 27.405,
-"gain": 29.564,
-"ring": 33.606
+"low": 24.189,
+"both": 27.373,
+"gain": 30.733,
+"ring": 34.775
 },
 "caps": [
 [
@@ -997,11 +997,11 @@ window.TIMING = [
 ],
 [
 9.03,
-11.56,
+11.55,
 "So now the outside clock ticks three times while the core ticks twice."
 ],
 [
-11.69,
+11.68,
 12.69,
 "That's a three-to-two clock."
 ],
@@ -1027,61 +1027,62 @@ window.TIMING = [
 ],
 [
 22.36,
-24.07,
+24.06,
 "On one, we let the high half of the tick through."
 ],
 [
-24.2,
-26.13,
+24.19,
+26.12,
 "On two, we let the low half through, upside down."
 ],
 [
-26.26,
-27.27,
+26.25,
+27.24,
 "And on three, nothing."
 ],
 [
-27.4,
-29.08,
+27.37,
+29.05,
 "Put them together, and that's the core clock."
 ],
 [
-29.56,
-30.66,
+30.73,
+31.83,
 "Now the pins run fast."
 ],
 [
-30.79,
-33.13,
+31.96,
+34.29,
 "And with the next tricks, the core finishes sooner than before."
 ],
 [
-33.61,
-36.36,
+34.77,
+37.53,
 "We also moved the SRAMs into a ring, with the logic in the middle."
 ],
 [
-36.49,
-39.42,
+37.66,
+40.56,
 "It's the same circuit, but more than two thirds of the slow paths were gone."
 ]
 ],
-"key": "421fcd6c6a23"
+"key": "65973dc57a21"
 },
 {
 "id": "tricks",
 "title": "After the deadline: three more tricks",
-"dur": 28.746,
+"dur": 28.748,
 "cues": {
 "back": 0.0,
 "five": 3.013,
 "bits": 5.36,
-"eleven": 9.424,
-"slow": 10.576,
-"same": 14.92,
-"early": 17.385,
-"guess": 20.513,
-"hit": 23.744
+"eleven": 9.426,
+"slow": 10.58,
+"same": 14.924,
+"early": 17.389,
+"guess": 20.517,
+"hit": 23.746,
+"miss": 25.949
 },
 "caps": [
 [
@@ -1096,16 +1097,16 @@ window.TIMING = [
 ],
 [
 5.36,
-6.75,
+6.76,
 "The 11-bit costs are also back."
 ],
 [
-6.88,
-9.29,
+6.89,
+9.3,
 "Some costs need 14 bits, but most of them are small."
 ],
 [
-9.42,
+9.43,
 10.45,
 "So we only keep 11."
 ],
@@ -1116,26 +1117,26 @@ window.TIMING = [
 ],
 [
 14.92,
-16.9,
+16.91,
 "Same answer, and about six percent less logic."
 ],
 [
-17.38,
-20.38,
+17.39,
+20.39,
 "When we pick the best path, we also remember a runner-up that never touches it."
 ],
 [
-20.51,
+20.52,
 22.51,
 "Then the next pass starts, and while it's still running,"
 ],
 [
 22.51,
-23.61,
+23.62,
 "we already trace the runner-up."
 ],
 [
-23.74,
+23.75,
 25.82,
 "If it wins, its path is ready, and we skip the wait."
 ],
@@ -1145,7 +1146,7 @@ window.TIMING = [
 "If not, we trace the right one, like before."
 ]
 ],
-"key": "e804249045dd"
+"key": "e8d9ba1cbd99"
 },
 {
 "id": "more",
