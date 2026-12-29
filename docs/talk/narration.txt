@@ -1,33 +1,33 @@
 # title | Seam Carving Engine
 {names}Hi everyone, we're team 055. You all built a seam carver too, so we'll keep the problem short. Oh, and this isn't a video. The browser carved those seams itself, just now.
-{base}Let me show you the ending first. After five weeks we had version 6, and we thought it was pretty solid. Then, right before the deadline, we threw out the architecture and started over. Twenty nine hours later, our score was almost twenty percent better. This talk is about those twenty nine hours.
+{base}Let me show you the ending first. After five weeks we had version 6, and we thought it was pretty solid. Then, right before the deadline, we threw out the architecture and started over. Twenty nine hours later, our score was almost twenty percent better.
 
 # problem | The problem
-{img}So, the problem first. The chip gets a small photo, and it has to make it narrower, without squeezing it. {cost}It looks for edges, because a cut through an edge looks bad. {seam}Then it finds the cheapest path from top to bottom. That's a seam. One pixel in every row, and each step moves at most one column. {repeat}Take it out, and start again, up to 32 times. {score}The score is chip area times time. So the chip has to be small and fast, and every pixel has to match the golden answer.
+{img}The chip gets a small photo, and it has to make it narrower, without squeezing it. {cost}It looks for edges, because a cut through an edge looks bad. {seam}Then it finds the cheapest path from top to bottom. That's a seam. One pixel in every row, and each step moves at most one column. {repeat}Take it out, and start again, up to 32 times. {score}The score is chip area times time. So the chip has to be small and fast, and every pixel has to match the golden answer.
 
 # waste | Only one cost in nine changes
-{v6}Version 6 worked the way most designs in this class probably do. You take out one seam, and then you run the DP over almost the whole image again. Thirty two seams, thirty two sweeps.
-{diff}At some point we asked a simple question. What actually changes after one seam is gone? {600}Watch the bright part. Those costs got a new number. Everything in the dark is exactly the same as before. {bars}On average, that's one in nine. The other eight times, our hardware worked hard to get the number it already had.
+{v6}Here's how version 6 worked. You take out one seam, and then you run the DP over almost the whole image again. Thirty two seams, thirty two sweeps.
+{diff}What actually changes after one seam is gone? {600}Watch the bright part. Those costs got a new number. Everything in the dark is exactly the same as before. {bars}On average, that's one in nine. We computed the other eight for nothing.
 {goal}So we turned the question around. Can we prove that an old cost is still right, without computing it? We needed three ideas for that.
 
 # meet | Idea 1: two DPs meet in the middle
 {cone}First, why is it hard to skip anything? Because a change spreads. It can move one column to the side in every row. Give it all 128 rows, and it can reach almost everything. {500}
-{two}So we cut the height in half. One DP, we call it F, runs down from the top. A second one, G, comes up from the bottom. They stop in the middle, and a change has only half the distance to spread. {600}{sum}These are the real costs, by the way. Where the blue and the orange side meet, we add them up, and the lowest point gives us the seam.
-{pipe}And the best part is, the second DP is almost free. Once a row starts, the next row has to wait six cycles. Version 6 needed that time to read the whole row. We only read a narrow strip around the seam, and in a minute you'll see why that's safe. So there's a gap, and we do nothing in it. The other half fits right in. {400}Same 24 lanes, twice the work.
+{two}So we cut the height in half. One DP, we call it F, runs down from the top. A second one, G, comes up from the bottom. They stop in the middle, and a change has only half the distance to spread. {600}{sum}In the middle, we add both costs and the step between them, and the cheapest one gives us the seam.
+{pipe}And the best part is, the second DP is almost free. Once a row starts, the next row has to wait six cycles. Version 6 needed that time to read the whole row. We only read a narrow strip around the seam, and in a minute you'll see why that's safe. So there's a gap, and the other half fits right in. {400}Same 24 lanes, twice the work.
 
 # tie | The hard part: seven bits solve every tie
-{tie}Okay, but there's a problem, and it's ties. You know the golden answer breaks a tie from the top down. But G comes from the bottom. It hasn't seen the top yet, so how can it know who wins? And you can't just hope for the best. In the public images, almost every seam has a tie somewhere.
-{geom}What saved us is this. These are the real best paths of one image. Think of small rivers running down a hill. They never cross. And once two of them join, they stay together all the way down. {700}
-{key}So for two neighbours, we only need to remember two things. Which row they join in, and which side wins. That's seven bits. {600}{cmp}And now the nice part. It works for any two columns, even far apart. Look at all the neighbours between them, and find the pair that joins last. {400}That's exactly where our two rivers meet, and its winner is the golden winner. And we never had to follow a path to find out.
+{tie}Okay, but there's a problem, and it's ties. You know the golden answer breaks a tie from the top down. But G comes from the bottom. It hasn't seen the top yet, so how can it know who wins? In the public images, almost every seam has a tie somewhere.
+{geom}These are the real best paths of one image. Think of small rivers running down a hill. They never cross. And once two of them join, they stay together all the way down. {700}
+{key}So for two neighbours, we only need to remember two things. Which row they join in, and which side wins. That's seven bits. {600}{cmp}It works for any two columns, even far apart. Look at all the neighbours between them, and find the pair that joins last. {400}That's exactly where our two rivers meet, and its winner is the golden winner. And we never had to follow a path to find out.
 
 # window | Idea 2: compute a window, check the border
 {slab}The second idea is about the width. We cut each row into slabs of up to 24 pixels, one for each lane, {win}and we only compute the slabs around the last seam.
-{full}But is the rest really still correct? We could keep all the old costs and compare. That would take more than 40 extra SRAMs. No way.
+{full}But is the rest really still correct? We could keep all the old costs and compare. That would take more than 40 extra SRAMs.
 {why}So think of the window as a room with one door on each side. Nothing gets out unless it goes through a door. {500}{check}That means we only have to watch the doors. We keep the old border in SRAM, with the costs, the directions, and the tie keys for G, and we check it row by row. If nothing changed at the border, nothing changed outside. That's true for any image, so it's a real proof.
-{fail}And if one row is different? Here's a real case, after seam 29. {500}Something got out on the right, so we run that half again with a bigger window. {pred}That's expensive, so we try to see it coming. Remember the rivers? If all the paths from the seam to the border have already joined, that's like a fuse. The change will probably run right along it. So we open the window wider before we even start. {wrong}Sometimes we guess wrong. That's fine. It costs a bit of time, but the check still protects the answer. Here are the real windows of the two public images that get scored. Out of 62 updates, only two had to run a half again.
+{fail}And if one row is different? Here's a real case, after seam 29. {500}Something got out on the right, so the lower half runs again with a bigger window. {pred}That's expensive, so we try to see it coming. Remember the rivers? If all the paths from the seam to the border have already joined, the change will probably get that far. So we open the window wider before we even start. {wrong}Sometimes we guess wrong. That's fine. It costs a bit of time, but the check still protects the answer. Here are the real windows of the two public images that get scored. Out of 62 updates, only two had to run a half again.
 
 # hole | Idea 3: close the hole near the seam
-{usual}The third idea is about the hole. You know how it goes. You delete one pixel, and everything on the right has to move over. Look at all that red. Somebody has to write all of that back.
+{usual}The third idea is about the hole. You delete one pixel, and everything on the right has to move over. Look at all that red. Somebody has to write all of that back.
 {ours}We don't do that. We pick one slab close to the seam and let it get one pixel shorter. Now only this little strip has to move. {600}{read}And it moves while the DP is reading it anyway, so most of the time, we don't need an extra pass. If a pixel didn't change, we don't write it back at all.
 {mirror}This gave us a new problem, though. The top and the bottom half often want to write into the same SRAM at the same time, and only one of them can. So we store the bottom half flipped, like in a mirror. Now they usually want different SRAMs, and both can write.
 
@@ -36,47 +36,45 @@
 {ptr}Five of them hold the directions. We shift the order a little from row to row, so the backtrace can jump five rows with one read. {bor}And the last three hold the borders.
 
 # gain | The redesign gave 6%, nine small steps gave 14%
-{race}So was it worth it? Here are both chips on the same photo. This is a replay of the real simulation, and every flash is a read from the image memory. {left}Our chip, on the right, only touches the part it needs. Version 6, on the left, goes over the image again and again. {win}It reads less than half as much, and it's done while the old one still has a third of its seams to go.
-{chip}But the score is area times time. When we built the first real chip, honestly, it was kind of a letdown. A third of the cycles were gone, so the box gets a lot lower. But the chip also got bigger, and the clock got slower. After all that work, we were six percent better.
-{small}The rest came from nine small steps in the next 17 hours. The biggest one is almost funny. We put two inverters in front of every SRAM clock pin, and that alone gave us almost five percent. {final}None of them looks exciting. But together they gave us more than twice as much as the big redesign. {1200}{later}And after the deadline, we got it down to 2.65. More on that later. {1600}
+{race}So was it worth it? Here are both chips on the same photo. This is a replay of the real simulation, and every flash is a read from the image memory. {left}Our chip, on the right, only touches the part it needs. Version 6, on the left, goes over the image again and again. {win}Our chip reads less than half as much, and it's done while version 6 still has a third of its seams to go.
+{chip}But the score is area times time. The first layout was, honestly, kind of a letdown. A third of the cycles were gone, so the box gets a lot lower. But the chip also got bigger, and the clock got slower. After all that work, we were six percent better.
+{small}The rest came from nine small steps in the next 17 hours. For the biggest one, we put two inverters in front of every SRAM clock pin, and that alone gave us almost five percent. {final}Together they gave us more than twice as much as the big redesign. {2600}{later}And after the deadline, we kept going, down to 2.65. {1600}
 
 # choose | We didn't tune for the scored images
-{fair}How do you decide what to keep? We had one rule: never tune for the two public images that get scored. So we picked our window settings on 75 photos, and checked them on 74 others.
-{ex}One setting was faster on those two, and they count for the score. But it was slower on both groups of photos. So we threw it away. {photo}And it paid off. Every single photo is faster than on version 6. {avg}On average, they need 37 percent fewer cycles.
+{fair}How do you decide what to keep? We had one rule: never tune for the two public images that get scored. {extra}So we collected extra photos and split them. {train}We picked our window settings on a training set, {test}and checked them on a test set.
+{ex}One setting was faster on the two scored images, but slower on both groups of photos. So we threw it away. {photo}We beat version 6 on every photo we tested. {avg}On average, they need 37 percent fewer cycles.
 
-# verify | Every image passed, and it was still wrong
-{nums}When you skip most of the work, is the result really still correct? We compared the chip with a separate reference program, on real images, and on thousands of nasty ones full of ties. Everything passed.
-{elev}But that isn't enough. At one point, we cut the costs down to 11 bits to save some area. Every image passed.
-{eq}Then a tiny model tried every possible case, and it found a bug. Think of a bathroom scale that stops at a hundred kilos. Two heavy people step on it, one after the other, and it shows the same number. That's what happened to our border check. It saw two equal numbers and said, nothing changed. But something did.
-{never}Luckily, that version never went out. Now, when a cost hits the limit, we always treat it as changed.
+# verify | 11-bit costs need one extra rule
+{nums}We wrote a second program that knows the right answer, and compared every single pixel. Not one was wrong. {all}{1900}
+{elev}To save area, we cut the costs down to 11 bits. {scale}Think of a bathroom scale that stops at a hundred kilos. Two heavy people step on it, one after the other, and it shows the same number. {eq}So at the limit, two equal costs don't mean that nothing changed. {fix}When a cost hits the limit, we always treat it as changed.
 
 # grind | The last 0.02 nanoseconds
 {curve}The last fight was the clock. We wanted to go from 1.56 to 1.54 nanoseconds. Each red dot stands for a path that's still too slow. The AI changed a few cells, ran the routing again, and looked at what was left. Again and again.
 {stop}Then it got stuck at 42, and it told us, that's it for today.
 {push}We came back later and said, keep going. {zero}Within an hour and a half, they were all gone. {floor}Now we're almost at the limit of the SRAM itself. With this clock, there's nothing left to take.
 
-# after | After the deadline: two clocks
-{why}Or so we thought. After the deadline, we just kept going. So this part is not in our submission. The chip we handed in has one clock for everything. Moving the image in and out takes more than a third of the time, and all of it runs at the speed of the SRAMs.
-{two}So we tried two clocks. The outside ticks every 1.1 nanoseconds. That's too fast for the SRAMs, so the core needs a slower one. {count}A small counter goes one, two, three, again and again. {high}On one, we let the high half of the tick through. {low}On two, we let the low half through, upside down. And on three, nothing. {both}Put them together, and you get two even steps for every three ticks. {safe}Each step is 1.65 nanoseconds, and that's enough for the SRAMs. That clock is just a counter, two gates, and an OR.
-{gain}Now the pins run fast. And with the next tricks, the core is almost as fast as before.
+# after | After the deadline: a 3:2 clock
+{why}After the deadline, we changed the clock. The chip we handed in has one clock for everything. Moving the image in and out takes more than a third of the time, and all of it runs at the speed of the SRAMs.
+{two}So now the outside clock ticks three times while the core ticks twice. That's a three-to-two clock. {ratio}1.04 nanoseconds outside, 1.56 inside. {sram}The SRAMs need 1.536, so it just fits.
+{count}Here's how we make it. A small counter goes one, two, three, again and again. {high}On one, we let the high half of the tick through. {low}On two, we let the low half through, upside down. And on three, nothing. {both}Put them together, and that's the core clock.
+{gain}Now the pins run fast. And with the next tricks, the core finishes sooner than before.
 {ring}We also moved the SRAMs into a ring, with the logic in the middle. It's the same circuit, but more than two thirds of the slow paths were gone.
 
 # tricks | After the deadline: three more tricks
 {back}The core clock is a bit slower now, so the rows can start closer together. {five}A new row starts every five cycles, not six.
 {bits}The 11-bit costs are also back. Some costs need 14 bits, but most of them are small. {eleven}So we only keep 11. {slow}And if the best path doesn't fit, we run that pass again in a slow mode, with all 14 bits. {same}Same answer, and about six percent less logic.
-{early}And this one is new. When we pick the best path, we also remember a runner-up that never touches it. {guess}Then the next pass starts, and while it's still running, we already trace the runner-up. {hit}If it wins, its path is ready, and we skip the wait. If not, we trace the right one, like before.
+{early}When we pick the best path, we also remember a runner-up that never touches it. {guess}Then the next pass starts, and while it's still running, we already trace the runner-up. {hit}If it wins, its path is ready, and we skip the wait. If not, we trace the right one, like before.
 
 # more | After the deadline: the score
-{score}In five more versions, our score went from 3.11 down to 2.74.
-{bug}All six public images were correct. But we built 301 special images, and one of them broke the last four versions. {gap}The next row came too early, and a queue ran over. {fix}So now, in that one case, the row waits.
-{ok}The next version got all 301 right. {total}The newest one runs at 1.04 nanoseconds. After layout, that's 2.65, fifteen percent better than what we handed in. {post}All 13 images we ran on that layout were right, with no timing violations. {best}But it's an experiment. The score we handed in is 3.11.
+{score}The three-to-two clock, the ring, and the last two tricks made the first step. {five}A row every five cycles, and a faster clock, made the second.
+{bigger}Then we did something that looks wrong: {wide}we made the chip bigger. {room}The slow paths got more room, so the clock got faster. {write}A new write-back saves cycles, too. {less}Two percent more area, seven percent less time. {drop}The score multiplies them, so it goes down to 2.65.
 
 # models | Teamwork: which AI did what?
-{team}So, who did all this? AI did all of the design work. And yes, we mean that literally, at least for the new chip. But the models were very different.
+{team}So, who did all this? AI did all of the design work on the new chip. But the models were very different.
 {o55}Back in November, Opus 5.5 already tried to run the DP from the bottom. It ran into the ties, not a single path was right, and it gave up.
 {opus}Then, on December 22, we asked Opus 5.6. It was one day old at that point. 11 minutes later, we had this architecture, with a model that was right on all 394 images.
-{astra}GPT 6.3 Astra got the same question, and it found the same idea by itself. It even noticed some memory conflicts that Opus had missed. But to be fair, we had asked it to stay close to 29 SRAMs. So a lot of data went into registers, and the chip looked too big.
-{lead}Then Opus 5.6 took over. It went for 32 SRAMs, it wrote the main part of the RTL, and the next morning we had a chip. Astra wrote some of the other parts, and it caught a real bug. Opus 5.6 turned it into a finished chip. {gdp}That wasn't a fair test, of course. But there's a public benchmark for chip design, and it shows the same order.
+{astra}GPT 6.3 Astra got the same question, and it found the same idea by itself. It even noticed some memory conflicts that Opus had missed. We had asked it to stay close to 29 SRAMs, so a lot of data went into registers, and the chip looked too big.
+{lead}Then Opus 5.6 took over. It went for 32 SRAMs, it wrote the main part of the RTL, and the next morning we had a chip. Astra wrote some of the other parts, and it caught a real bug. {gdp}A public benchmark for chip design shows the same order.
 
 # ai | AI usage, and what the two of us did
 {hours}All in all, that's about 800 hours of AI work. One main agent gave out the tasks, and other agents checked the results. {tokens}The models read 38 billion tokens, almost all of them from the cache, and they wrote 110 million. At API prices, that's about fifteen and a half thousand dollars.
@@ -85,4 +83,4 @@
 {wish}And a classmate had a great tip. Don't tell Opus how to do it. Just tell it the score you want. {ask}So on the last day, we made three wishes. 3.35. 3.0. And 2.8. {got}We handed in 3.11. After the deadline, our experiment even went past the last wish.
 
 # end | What we learned
-{a}So, what do we take home? If you can prove that a number didn't change, don't compute it again. {b}If every test passes, you can still be wrong. {c}And if the AI tells you it's done, ask again. {bye}Thanks for listening.
+{a}So, what do we take home? If you can prove that a number didn't change, don't compute it again. {c}And if the AI tells you it's done, ask again. {bye}Thanks for listening.

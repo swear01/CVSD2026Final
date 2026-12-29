@@ -19,7 +19,6 @@ function T(s, x, y, o = {}) {
 // Red: wrong or too slow. White: look here. Grey: everything to compare with. Only in the scenes about the models, orange is Claude and blue is Codex.
 const col = i => 96 + (i - 1) * 146, C9 = col(9), R = 1824;
 const big = (s, x, y, o) => T(s, x - 200 * .045, y, { s: 200, w: 600, ...o }), say = (s, x, y, o) => T(s, x - (o && o.a ? 0 : 3), y, { s: 72, w: 600, ...o }), lab = (s, x, y, o) => T(s, x, y, { s: 40, c: C.mute, ...o });
-const tag = al => say('experiment, not submitted', R, 96, { s: 50, a: 'right', c: C.bad, al });
 const L = (rows, x, y, o = {}) => rows.forEach((r, i) => T(r, x, y + i * (o.lh || (o.s || 34) * 1.35), o));
 function box(x, y, w, h, o = {}) {
   const { f, s, lw = 3, r = 8, al = 1 } = o; if (al <= 0) return;
@@ -46,6 +45,7 @@ function pic(key, w, h, fn) {
   for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) d.data.set(fn(i, j), (i * w + j) * 4);
   x.putImageData(d, 0, 0); memo.set(key, c); return c;
 }
+const CHECKED = (() => { const [a, b] = [window.CHECK.chip, window.CHECK.ref].map(s => Uint8Array.from(atob(s), x => x.charCodeAt(0))); return { wrong: a.length === b.length ? a.reduce((n, v, i) => n + (v !== b[i]), 0) : NaN, pics: [a, b].map((p, q) => pic('check' + q, 156, H, (i, j) => { const v = p[i * 156 + j]; return [v, v, v, 255]; })) }; })();      // the 0 in the scene `verify` is counted here
 const image = (n, k) => pic(`i${n}/${k}`, HIST[n][k].w, H, (i, j) => { const v = HIST[n][k].img[i][j]; return [v, v, v, 255]; });
 const RAMP = [[16, 24, 48], [32, 74, 132], [58, 142, 190], [150, 208, 214], [250, 246, 214]];
 const ramp = x => { x = clamp(x) * 4; const i = Math.min(3, x | 0); return RAMP[i].map((v, q) => lerp(v, RAMP[i + 1][q], x - i)).concat(255); };
@@ -128,8 +128,10 @@ const SECOND = runnerUp(HIST[1][9]);                                          //
 
 // ---- measured data (real.js)
 const REAL = window.REAL;
-const sheet = (src, w, h) => { const c = document.createElement('canvas'), m = new Image(); c.width = w; c.height = h; m.onload = () => c.getContext('2d').drawImage(m, 0, 0); m.src = src; return c; };      // decoded at load, so that no frame has to wait
-const PHOTO = sheet(window.PHOTOS, 16 * 94, 8 * 64), HARD = sheet(window.HARD, 6 * 188, 4 * 128);
+const sheet = (src, w, h, f = 'none') => { const c = document.createElement('canvas'), m = new Image(); c.width = w; c.height = h; m.onload = () => { const x = c.getContext('2d'); x.filter = f; x.drawImage(m, 0, 0); }; m.src = src; return c; };      // decoded at load, so that no frame has to wait
+const PHOTO = sheet(window.PHOTOS, 16 * 94, 8 * 64), LIGHT = sheet(window.PHOTOS, 16 * 94, 8 * 64, 'brightness(1.3)'), HARD = sheet(window.HARD, 6 * 188, 4 * 128);
+const SETS = ['train', 'test'].flatMap((s, g) => REAL.sets[s].map(([s, v], i) => ({ g, i, s, v })));      // the 149 photos: group, place in it, place in PHOTO (-1: not shown), cycles saved in %
+[...SETS].sort((a, b) => b.v - a.v).forEach((q, r) => q.rank = r);
 const reads = s => { const b = atob(s), c = [], r = [], k = []; let t = 0; for (let i = 0; i < b.length; i += 2) { const v = b.charCodeAt(i) | b.charCodeAt(i + 1) << 8, d = v >> 10; if (d === 63) { t += 62; continue; } t += d; c.push(t); r.push(v >> 3 & 127); k.push(v & 7); } return { c, r, k }; };
 const before_ = (a, v) => { let l = 0, h = a.length; while (l < h) { const m = l + h >> 1; a[m] <= v ? l = m + 1 : h = m; } return l; };      // how many entries are <= v
 const SLABS = REAL.passes.map(p => { const w = [24, 24, 24, 24, 24, 24, 24, 20], e = () => w.reduce((a, x) => [...a, a[a.length - 1] + x], [0]); return [e(), ...p.map(q => { w[q[0]]--; return e(); })]; });      // the slab borders after k seams
@@ -297,35 +299,57 @@ const S = {
     const o2 = A(t, c.chip, .4); if (o2 <= 0) return; g.save(); g.globalAlpha = o2; const time = v => v[2] * v[3] / 1000, dim = v => [v[4] * 275, time(v) * 5], n = V.length - 1, ch = seg(t, c.chip, c.small, .25, .6), at0 = j => j ? lerp(c.final, c.later, .02 + (j - 1) * .08) : lerp(c.small, c.final, .3), i = 1 + Math.max(0, V.slice(2).findLastIndex((_, j) => t >= at0(j))), f = ease((t - at0(i - 1)) / .4), last = at0(n - 1), v6 = dim(V[0]), v7 = dim(V[1]);
     let W, HH; if (t < c.small) { W = lerp(v6[0], v7[0], ease(clamp(ch * 2 - 1))); HH = lerp(v6[1], v7[1], ease(clamp(ch * 2))); } else { const a = dim(V[i]), b = dim(V[i + 1]); W = lerp(a[0], b[0], f); HH = lerp(a[1], b[1], f); } const at = t < c.small ? lerp(v6[0] * v6[1], v7[0] * v7[1], ease(ch)) / 137500 : W * HH / 137500, X = col(2), Y = 880, g2 = A(t, c.small, .6), fi = A(t, last, .6), nx = A(t, c.later - .2, .5), old = 1 - nx;
     box(X, Y - HH, W, HH, { f: mix('#46525e', '#3f7f58', g2), r: 0, al: 1 - .7 * nx }); box(X, Y - v6[1], ...v6, { s: C.mute, lw: 3, r: 0, al: 1 - .5 * nx }); box(X, Y - v7[1], ...v7, { s: C.fg, lw: 3, r: 0, al: g2 * .7 * (1 - .6 * nx) }); lab('version 6', X + 20, Y - v6[1] + 50); lab('redesign', X + 20, Y - v7[1] - 16, { c: C.fg, al: seg(t, c.chip, c.small, .6, .65) * (1 - .5 * nx) }); line([[X, Y + 24], [1240, Y + 24]], C.mute, 4, { head: 14 }); lab('area', 1240, Y + 76, { a: 'right' }); line([[X - 24, Y], [X - 24, PY]], C.mute, 4, { head: 14 }); lab('time', 96, PY + 30);
+    // inside the box: the time to move the image in and out (22,016 cycles in every version, from 2 x (6,016 + 4,992) words), the rest of the time, and the real layout of that version, all layouts to one scale
+    const cy = t < c.small ? lerp(V[0][3], V[1][3], ease(clamp(ch * 2))) : lerp(V[i][3], V[i + 1][3], f), io = p => 22.016 * p * 5, l1 = seg(t, c.chip, c.small, .08, .13);
+    const inside = (w, hh, h1, cl, al) => { box(X, Y - h1, w, h1, { f: '#0b0f14', r: 0, al: .38 * al }); line([[X, Y - h1], [X + w, Y - h1]], cl, 3, { al: .8 * al }); };
+    const die = (v, m2, h1, hh, al) => { const p = LAYOUT[v]; if (!p || !p.naturalWidth || al <= 0) return; const ar = p.naturalWidth / p.naturalHeight, w = Math.sqrt(m2 * ar) * 116, h = w / ar; g.save(); g.globalAlpha *= al; g.drawImage(p, X + 490 - w / 2, Y - (h1 + hh) / 2 - h / 2, w, h); g.restore(); };
+    if (nx < 1) { inside(W, HH, io(cy), C.fg, l1 * old); }
     // after the deadline: the submitted box stays, dashed boxes shrink inside it
-    const B = [[V[n][4], time(V[n]), V[n][3]], ...window.AFTER.boxes], k = [0, 1, 2].reduce((a, j) => a + ease((t - c.later - .2 - j * .95) / .7), 0), b0 = Math.min(2, Math.floor(k)), bx = [0, 1].map(j => lerp(B[b0][j], B[b0 + 1][j], k - b0)), bw = bx[0] * 275, bh = bx[1] * 5, dn = A(t, c.later + 2.9, .4);
-    V.slice(2, i + 1).forEach(v => box(X, Y - dim(v)[1], ...dim(v), { s: C.fg, lw: 2, r: 0, al: .28 * g2 })); window.AFTER.boxes.slice(0, 2).forEach((b, j) => line([[X, Y - b[1] * 5], [X + b[0] * 275, Y - b[1] * 5], [X + b[0] * 275, Y]], LATE, 2, { dash: [14, 10], al: .5 * clamp((k - j - 1) * 4) }));   // the way from version to version
-    if (nx > 0) { box(X, Y - HH, W, HH, { s: C.ok, lw: 5, r: 0, al: nx }); const bo = nx * clamp(k * 6); box(X, Y - bh, bw, bh, { f: LATE, r: 0, al: .16 * bo }); line([[X, Y], [X, Y - bh], [X + bw, Y - bh], [X + bw, Y], [X, Y]], LATE, 7, { dash: [26, 16], al: bo }); lab('after the deadline, not submitted', X + 30, Y - 260, { c: LATE, w: 600, al: bo }); lab('submitted: 3.11', X + 30, Y - HH + 50, { c: C.ok, w: 600, al: dn });
-      lab('clock: ' + B[Math.min(3, Math.round(k))][2].toFixed(2) + ' ns', C9, 540, { c: C.fg, al: nx }); big('−15%', C9, 780, { c: LATE, al: dn }); lab('against what we handed in', C9, 850, { al: dn, f: 560 }); }
+    const B = [[V[n][4], time(V[n]), V[n][3]], ...window.AFTER.boxes], k = [0, 1, 2].reduce((a, j) => a + ease((t - c.later - .2 - j * .95) / .7), 0), b0 = Math.min(2, Math.floor(k)), bx = [0, 1].map(j => lerp(B[b0][j], B[b0 + 1][j], k - b0)), bw = bx[0] * 275, bh = bx[1] * 5, dn = A(t, c.later + 2.9, .4), hio = io(lerp(B[b0][2], B[b0 + 1][2], k - b0));
+    V.slice(2, i + 1).forEach(v => box(X, Y - dim(v)[1], ...dim(v), { s: C.fg, lw: 2, r: 0, al: .28 * g2 })); window.AFTER.boxes.slice(0, 2).forEach((b, j) => line([[X, Y - b[1] * 5], [X + b[0] * 275, Y - b[1] * 5], [X + b[0] * 275, Y]], LATE, 2, { dash: [14, 10], al: .5 * clamp((k - j - 1) * 4) * (1 - A(t, c.later + 2.8, .3)) }));   // the way from version to version
+    if (nx > 0) { box(X, Y - HH, W, HH, { s: C.ok, lw: 5, r: 0, al: nx }); const bo = nx * clamp(k * 6); box(X, Y - bh, bw, bh, { f: LATE, r: 0, al: .16 * bo }); inside(bw, bh, hio, LATE, nx); line([[X, Y], [X, Y - bh], [X + bw, Y - bh], [X + bw, Y], [X, Y]], LATE, 7, { dash: [26, 16], al: bo }); lab('after the deadline', C9, 490, { c: LATE, w: 600, al: nx, f: 560 }); lab('submitted: 3.11', X + 20, Y - HH + 50, { c: C.ok, w: 600, al: dn });
+      lab('clock: ' + B[Math.min(3, Math.round(k))][2].toFixed(2) + ' ns', C9, 560, { c: C.fg, al: nx }); big('−15%', C9, 780, { c: LATE, al: dn }); lab('against what we handed in', C9, 850, { al: dn, f: 560 }); }
+    { const h1 = nx > 0 ? hio : io(cy), hh = nx > 0 ? bh : HH, x7 = ease(clamp(ch * 2 - 1)), names = [V[n][0], 'v28.1', 'v28.7', 'v28.8'], D = nx > 0 ? [[names[b0], B[b0][0], 1 - (k - b0)], [names[b0 + 1], B[b0 + 1][0], k - b0]] : t < c.small ? [[V[0][0], V[0][4], 1 - x7], [V[1][0], V[1][4], x7]] : [[V[i][0], V[i][4], 1 - f], [V[i + 1][0], V[i + 1][4], f]];
+      D.forEach(([v, m2, al]) => die(v, m2, h1, hh, al * l1)); lab('carving', X + 20, Y - (h1 + hh) / 2 + 14, { c: C.fg, w: 600, al: l1 }); lab('image in/out', X + 20, Y - h1 / 2 + 14, { c: C.fg, w: 600, al: l1 }); }
     big((nx > 0 ? bx[0] * bx[1] / 100 : at).toFixed(2), C9, 330); lab('area × time', C9, 400); say('−6%', C9, 540, { al: seg(t, c.chip, c.small, .75, .8) * old }); lab('redesign', C9 + 150, 540, { al: seg(t, c.chip, c.small, .75, .8) * old }); if (t > at0(0) && t < last) { const s = window.STEPS[i], a = clamp((t - at0(i - 1)) / .25); say(s[2], C9, 700, { c: C.ok, al: a }); lab(s[1], C9, 760, { c: C.fg, f: 560, al: a }); } big('−19%', C9, 780, { c: C.ok, al: fi * old }); lab('against version 6', C9, 850, { al: fi * old }); g.restore();
   },
 
   choose(t, c) {
-    const o1 = 1 - A(t, c.photo - .3, .4), lock = A(t, lerp(0, c.ex, .3), .6), a1 = seg(t, 0, c.ex, .5, .72), a2 = seg(t, 0, c.ex, .74, .95), q0 = p => A(t, lerp(c.ex, c.photo, p), .4);
+    const P = c.photo, o1 = 1 - A(t, P - .5, .45), lock = A(t, lerp(0, c.extra, .5), .6), q0 = p => A(t, lerp(c.ex, P, p), .4), a0 = A(t, c.extra, .5), a1 = A(t, c.train, .4), a2 = A(t, c.test, .4), Y = 890, ys = 14.6, bw = PW / 149, mean = 100 * REAL.gain.mean;
     if (o1 > 0) {
-      const out = ease(seg(t, c.ex, c.photo, .86, 1)); g.save(); g.globalAlpha = o1 * (1 - .8 * out); [0, 1].forEach(n => put(image(n, 0), 96, PY + n * 316, 300 / H, { al: 1 - .6 * lock * (1 - A(t, c.ex, .5)) })); const pitch = 568 / 9;
-      const dots = (x, n, k, cl) => { for (let i = 0; i < n; i++) box(x + (i % 9) * pitch, PY + (i / 9 | 0) * pitch, pitch - 16, pitch - 16, { f: cl, r: 30, al: clamp(k * n - i) }); }; dots(col(5), 75, a1, '#cfd8dc'); dots(C9, 74, a2, '#8a98a6');
-      say('2 scored', 96, 850); say('75 to choose', col(5), 850, { al: a1 }); say('74 to check', C9, 850, { al: a2 }); say('faster', 96, 935, { c: C.ok, al: q0(.3) }); say('slower', col(5), 935, { c: C.bad, al: q0(.66) }); say('slower', C9, 935, { c: C.bad, al: q0(.72) }); lab('not for tuning', 96, 910, { al: lock * (1 - A(t, c.ex, .4)) }); g.restore(); }
-    const ph = A(t, c.photo, .4); if (ph > 0) {                               // every photo turns into a bar: how many cycles it saves; the bars are sorted
-      g.save(); g.globalAlpha = ph; const a0 = seg(t, c.photo - .3, c.avg, 0, .42) * 26, Y = 890, ys = 14.6, bw = PW / 128, order = REAL.photo.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).map(q => q[1]), rank = []; order.forEach((i, r) => rank[i] = r); const mean = 100 * REAL.gain.mean, mk = A(t, c.avg + .3, .8);
-      for (let i = 0; i < 128; i++) { const q = i % 16, r = i / 16 | 0, a = clamp(a0 - q - r); if (a <= 0) continue; const m = ease((t - lerp(c.photo, c.avg, .5) - rank[i] * .008) / 1.1), v = REAL.photo[i], x = lerp(96 + q * 108, 96 + rank[i] * bw, m), y = lerp(PY + r * 88, Y - v * ys, m), w = lerp(104, bw - 2, m), h = lerp(84, v * ys, m); g.save(); g.globalAlpha *= a; if (m < 1) g.drawImage(PHOTO, q * 94, r * 64, 94, 64, x, y, w, h); box(x, y, w, h, { f: '#4f9468', r: 0, al: m }); g.restore(); }
-      const f = seg(t, lerp(c.photo, c.avg, .5), c.avg, .6, 1); line([[96, Y + 4], [1240, Y + 4]], C.mute, 3, { al: f }); line([[96, Y - mean * ys], [lerp(1240, R, mk), Y - mean * ys]], '#fff', 4, { al: mk, dash: [18, 12] }); big('−' + Math.round(mean) + '%', lerp(700, C9, mk), Y - mean * ys + lerp(0, 220, mk), { c: C.ok, al: mk }); lab('cycles, mean of 149 photos', C9, Y - mean * ys + 290, { al: mk, f: 560 }); lab('against version 6', C9, Y - mean * ys + 344, { al: mk }); lab('128 of the 149 photos: BSDS500, Kodak', 96, Y + 54, { al: f }); lab('cycles saved per photo', 96, 200, { al: f }); g.restore(); }
+      g.save(); g.globalAlpha = o1; [0, 1].forEach(n => put(image(n, 0), 96, PY + n * 316, 300 / H, { al: 1 - .6 * lock * (1 - A(t, c.ex, .5)) }));
+      say('2 scored', 96, 850); lab('not for tuning', 96, 910, { al: lock * (1 - A(t, c.ex, .4)) }); lab('149 extra photos we found, not from the course', col(5), 908, { al: a0 * (1 - A(t, c.ex, .4)) }); say('75 training set', col(5), 850, { al: a1 }); say('74 test set', C9, 850, { al: a2 });
+      lab('grey: 21 photos from Wikimedia Commons, not shown', col(5), 958, { al: a0 * (1 - A(t, c.ex, .4)) }); say('faster', 96, 935, { c: C.ok, al: q0(.3) }); say('slower', col(5), 935, { c: C.bad, al: q0(.66) }); say('slower', C9, 935, { c: C.bad, al: q0(.72) }); g.restore(); }
+    const f = A(t, P + .6, .5); lab('cycles saved per photo', 96, 200, { al: f }); lab('149 photos: BSDS500, Kodak, Wikimedia Commons', 96, Y + 54, { al: f });
+    // every photo flies to the axis and turns into its bar; then the bars grow, then they are sorted, then the mean is drawn: each step starts when the one before has settled
+    SETS.forEach((q, k) => {
+      const a = A(t, c.extra + .1 + (q.i / 7 | 0) * .06 + q.i % 7 * .03, .35); if (a <= 0) return;
+      const m = ease((t - P + .45 - k * .002) / 1), up = ease((t - P - .8 - k * .0015) / .85), so = ease((t - P - 1.8) / 1), h1 = lerp(6, q.v * ys, up), green = clamp(m * 2.5 - 1.5);
+      const x = lerp((q.g ? C9 : col(5)) + q.i % 7 * 80.6, 96 + lerp(k, q.rank, so) * bw, m), y = lerp(PY + (q.i / 7 | 0) * 56, Y - h1, m), w = lerp(76.6, bw - 1.7, m), h = lerp(52, h1, m);
+      g.save(); g.globalAlpha *= a * (q.g ? 1 - .65 * a1 * (1 - a2) : 1); if (green < 1) { if (q.s < 0) box(x, y, w, h, { f: '#46525e', r: 0 }); else g.drawImage(LIGHT, q.s % 16 * 94, (q.s / 16 | 0) * 64, 94, 64, x, y, w, h); } box(x, y, w, h, { f: '#4f9468', r: 0, al: green }); g.restore();
+    });
+    const T0 = Math.max(c.avg, P + 2.85), mk = A(t, T0, .8), no = A(t, T0 + .6, .5); line([[96, Y + 4], [1240, Y + 4]], C.mute, 3, { al: f }); line([[96, Y - mean * ys], [lerp(96, R, mk), Y - mean * ys]], '#fff', 4, { al: clamp(mk * 8), dash: [18, 12] });
+    big('−' + Math.round(mean) + '%', C9, Y - mean * ys + 220, { c: C.ok, al: no }); lab('cycles, mean of 149 photos', C9, Y - mean * ys + 290, { al: no, f: 560 }); lab('against version 6', C9, Y - mean * ys + 344, { al: no });
   },
 
-  verify(t, c) {
-    const o = 1 - A(t, c.elev - .3, .4); if (o > 0) {
-      g.save(); g.globalAlpha = o; const n = ease(seg(t, 0, c.elev, .3, .55)), m = ease(seg(t, 0, c.elev, .55, .85)), tl = (im, i, cols, w, h, W, H0, al) => { if (al > 0) { g.save(); g.globalAlpha *= al; g.drawImage(im, (i % cols) * w, (i / cols | 0) * h, w, h, 96 + (i % cols) * W, PY + (i / cols | 0) * H0, W - 4, H0 - 4); g.restore(); } };
-      for (let i = 0; i < 128; i++) tl(PHOTO, i, 16, 94, 64, 1148 / 16, 98, clamp(seg(t, 0, c.elev, .06, .45) * 140 - (i * 53) % 128) * .85 * (1 - clamp(m * 4))); g.imageSmoothingEnabled = false; for (let i = 0; i < 24; i++) tl(HARD, i, 6, 188, 128, 1148 / 6, 195, clamp(m * 30 - (i * 7) % 24) * .85); g.imageSmoothingEnabled = true;
-      big(num(Math.round(1453 * n)), C9, 330, { al: clamp(n * 8), f: 560 }); lab('images', C9, 414, { al: clamp(n * 8) }); big('+' + num(Math.round(20000 * m)), C9, 640, { al: clamp(m * 8), f: 560 }); lab('generated ones, full of ties', C9, 720, { al: clamp(m * 8), f: 560 }); const p = seg(t, 0, c.elev, .9, .95); say('all correct', C9, 860, { c: C.ok, al: p }); g.restore(); }
-    const b = A(t, c.elev, .4); if (b <= 0) return; g.save(); g.globalAlpha = b; const Y = 910, s = .24, cut = ease(seg(t, c.eq, c.never, .2, .42)), cy = lerp(Y - 3080 * s, Y - 2047 * s, cut), eq = seg(t, c.eq, c.never, .5, .55), red = seg(t, c.eq, c.never, .8, .86), nv = A(t, c.never, .6), on = A(t, c.eq, .6);
-    [[388, 2380, '#7c8a97', 'old cost'], [826, 3010, '#cfd8dc', 'new cost']].forEach(([x, v, f, name], i) => { const k = ease(seg(t, c.elev, c.eq, .1 + i * .08, .3 + i * .08)), top = Math.max(cut > 0 ? cy : 0, Y - v * s * k); if (cut > 0) box(x, Y - v * s, 414, v * s, { s: f, lw: 3, r: 0, al: .5 }); box(x, top, 414, Y - top, { f, r: 0 }); lab(name, x + 24, Y - 28, { c: C.bg, w: 600, al: k }); say(num(v), x + 24, Y - v * s + 80, { c: cut > .5 ? f : C.bg, al: k * (1 - seg(cut, 0, 1, .2, .7)) }); say('2,047', x + 24, Y - 2047 * s + 90, { c: C.bg, al: eq }); });
-    box(96, cy - 4, 1144, 8, { f: '#fff', r: 0, al: on }); lab('limit', 96, cy + 52, { c: C.fg, w: 600, al: on });
-    const ck = A(t, lerp(c.elev, c.eq, .72), .5) * (1 - on); say('11 bits', C9, 240, { al: ck + on }); say('every image correct', C9, 340, { c: C.ok, al: ck, f: 560 }); say('“nothing changed”', C9, 440, { al: seg(t, c.eq, c.never, .7, .75), f: 560 }); say('wrong', C9, 540, { c: C.bad, al: red }); say('never submitted', C9, 740, { al: nv, f: 560 }); say('at the limit: changed', C9, 840, { c: C.ok, al: A(t, c.never + 2.2, .6), f: 560 }); g.restore();
+  verify(t, c) {                                                           // CHECK in check.js: IMG00 with 32 seams removed, once from the pins of the submitted chip (RTL simulation), once from the reference program
+    const o = 1 - A(t, c.elev - .3, .4), PH = 780, HW = 156; if (o > 0) {
+      g.save(); g.globalAlpha = o; const p = u => seg(t, 0, c.all, u[0], u[1]), m = ease(p([.3, .68])), zo = ease(seg(t, c.all, c.elev - .3, 0, .62));
+      if (zo <= 0) {                                                         // the reference slides over the chip's image; where they overlap, only the difference |chip - reference| is drawn
+        const z = lerp(3.6, 5.7, m), w = HW * z, h = H * z, x1 = col(1), x2 = lerp(col(5), x1, m), [im1, im2] = CHECKED.pics; put(im1, x1, PY, z); put(im2, x2, PY, z, { al: A(t, .25, .4) });
+        if (x2 < x1 + w) { g.save(); g.beginPath(); g.rect(x2, PY, x1 + w - x2, h); g.clip(); g.globalAlpha = 1; put(im1, x1, PY, z); g.globalCompositeOperation = 'difference'; put(im2, x2, PY, z); g.restore(); }
+        [x1, x2].forEach(x => { g.strokeStyle = C.mute; g.lineWidth = 3; g.globalAlpha = o * m; g.strokeRect(x, PY, w, h); }); g.globalAlpha = o; lab('chip', x1, PY + h + 54, { c: C.fg, al: 1 - m * 3 }); lab('second program', x2, PY + h + 54, { c: C.fg, al: A(t, .25, .4) * (1 - m * 3) }); lab('chip − second program', x1, PY + h + 54, { c: C.fg, al: p([.62, .7]) });
+      } else {                                                               // zoom out: every image that ran is one cell, 1,453 in all
+        const nx = 46, cw = Math.exp(lerp(Math.log(HW * 5.7), Math.log(PW / nx), zo)), ch = cw * H / HW, full = 1453 / nx | 0, rest = 1453 % nx; g.save(); g.beginPath(); g.rect(96 - 2, PY - 2, PW + 4, PH + 4); g.clip(); g.translate(96, PY); g.fillStyle = '#000'; g.fillRect(0, 0, nx * cw, full * ch); g.fillRect(0, full * ch, rest * cw, ch);
+        g.lineWidth = lerp(3, 2, zo); g.strokeStyle = C.mute; g.beginPath(); for (let x = 0; x <= nx; x++) { g.moveTo(x * cw, 0); g.lineTo(x * cw, (full + (x <= rest)) * ch); } for (let y = 0; y <= full + 1; y++) { g.moveTo(0, y * ch); g.lineTo((y <= full ? nx : rest) * cw, y * ch); } g.stroke(); g.restore(); }
+      big(num(CHECKED.wrong), C9, 330, { c: C.ok, al: p([.74, .8]) }); lab('pixels different', C9, 400, { al: p([.74, .8]) }); const q = seg(t, c.all, c.elev, .22, .4); say('1,453 images', C9, 560, { al: q }); lab('+ 20,000 generated ones', C9, 630, { al: q, f: 560 }); lab('submitted chip, 14-bit costs', C9, 860, { c: C.fg, f: 560, al: p([.05, .12]) }); g.restore(); }
+    const bars = A(t, c.elev, .4); if (bars <= 0) return; g.save(); g.globalAlpha = bars;
+    const Y = 910, s = .24, S = (u, v) => seg(t, c.scale, c.eq, u, v), E = (u, v) => seg(t, c.eq, c.fix, u, v), F = (u, v) => seg(t, c.fix, c.end, u, v), cut = ease(S(.2, .42)), cy = lerp(Y - 3080 * s, Y - 2047 * s, cut), eq = S(.8, .88), red = E(.5, .62), glow = ease(F(.08, .25)), beat = glow * (1 - .35 * (1 + Math.sin((t - c.fix) * 5)) / 2), on = A(t, c.scale, .5);
+    [[388, 2380, '#7c8a97', 'old cost'], [826, 3010, '#cfd8dc', 'new cost']].forEach(([x, v, f, name], i) => { const k = ease(seg(t, c.elev, c.scale, .06 + i * .1, .4 + i * .1)), top = Math.max(cut > 0 ? cy : 0, Y - v * s * k); if (cut > 0) box(x, Y - v * s, 414, v * s, { s: f, lw: 3, r: 0, al: .5 }); box(x, top, 414, Y - top, { f, r: 0 }); lab(name, x + 24, Y - 28, { c: C.bg, w: 600, al: k }); say(num(v), x + 24, Y - v * s + 80, { c: cut > .5 ? f : C.bg, al: k * (1 - seg(cut, 0, 1, .2, .7)) }); say('2,047', x + 24, Y - 2047 * s + 100, { c: C.bg, al: eq }); lab(num(v), x + 24, Y - v * s + 54, { c: C.fg, w: 600, al: red }); });
+    box(826 + 3, Y - 3010 * s, 408, (3010 - 2380) * s, { f: C.bad, r: 0, al: red * .28 * (1 - glow) });      // what the limit hides
+    box(96, cy - 4, 1144, 8, { f: '#fff', r: 0, al: on }); lab('limit', 96, cy + 52, { c: C.fg, w: 600, al: on }); [388, 826].forEach(x => { box(x, cy - 4, 414, 24, { f: C.ok, r: 0, al: beat }); });
+    say('14 → 11 bits', C9, 240, { al: seg(t, c.elev, c.scale, .3, .45) }); const k = ease(F(.32, .5)); g.translate(0, 416); g.scale(1, Math.max(.001, Math.abs(1 - 2 * k))); g.translate(0, -416);
+    if (k < .5) say('= nothing changed', C9, 440, { al: E(.02, .12), f: 560 }); else { say('at the limit', C9, 440, { c: C.ok }); say('→ changed', C9, 530, { c: C.ok }); } g.restore();
   },
 
   grind(t, c) {                                                            // the die fills 1454 x 962 pixels of the picture; the first lists are real, the later ones a part of the third
@@ -336,11 +360,11 @@ const S = {
   },
 
   after(t, c) {                                                            // AFTER in data.js; moving the images takes 2 x (6,016 + 4,992) cycles in both designs
-    const [, , cyc, ns] = window.AFTER.steps.at(-1), sp = window.AFTER.paths, io = 2 * (6016 + 4992), Y3 = '#e8edf2'; tag(A(t, 2.3, .6));
+    const [, , cyc, ns] = window.AFTER.steps.at(-1), sp = window.AFTER.paths, io = 2 * (6016 + 4992), Y3 = '#e8edf2';
     const bu = 1728 / 88.9, bar = (y, a, b, k, name) => { lab(name, 96, y - 24, { c: C.fg, w: 600, al: k }); [[0, a / 2, '#cfd8dc', 'in'], [a / 2, b, '#46525e', 'compute'], [a / 2 + b, a / 2, '#cfd8dc', 'out']].forEach(([x, w, f, s], i) => { box(96 + x * bu, y, w * bu - 6, 150, { f, r: 0, al: k }); say(s, 96 + x * bu + 24, y + 100, { c: i === 1 ? C.fg : C.bg, al: k }); }); };
     const a1 = io * 1.54 / 1000, b1 = (57691 - io) * 1.54 / 1000, a2 = io * ns / 1000, b2 = (cyc - io) * ns / 1000;
     const o1 = 1 - A(t, c.two - .3, .4); if (o1 > 0) { g.save(); g.globalAlpha = o1; const k = A(t, lerp(c.why, c.two, .42), .5); const s0 = A(t, .3, .5) * (1 - A(t, lerp(c.why, c.two, .42) - .5, .4)); big('3.11', 96, 640, { c: C.ok, al: s0 }); lab('submitted', 96, 710, { al: s0 }); bar(260, a1, b1, k, 'submitted: one clock, 1.54 ns'); const q = seg(t, c.why, c.two, .66, .71); big('38%', 96, 640, { al: q }); lab('of the time moves the image in and out', 96, 710, { al: q }); g.restore(); }
-    const o4 = A(t, c.gain, .4) * (1 - A(t, c.ring - .3, .4)); if (o4 > 0) { const k = ease(seg(t, c.gain, c.ring, .12, .4)), q = seg(t, c.gain, c.ring, .4, .5); g.save(); g.globalAlpha = o4; bar(260, a1, b1, 1, 'submitted: one clock'); bar(500, lerp(a1, a2, k), lerp(b1, b2, k), 1, 'newest experiment: two clocks and the next tricks'); say(`in and out: ${a1.toFixed(1)} → ${a2.toFixed(1)} µs`, 96, 800, { c: C.ok, al: q }); g.restore(); }
+    const o4 = A(t, c.gain, .4) * (1 - A(t, c.ring - .3, .4)); if (o4 > 0) { const k = ease(seg(t, c.gain, c.ring, .12, .4)), q = seg(t, c.gain, c.ring, .4, .5); g.save(); g.globalAlpha = o4; bar(260, a1, b1, 1, 'submitted: one clock'); bar(500, lerp(a1, a2, k), lerp(b1, b2, k), 1, 'newest version: two clocks and the next tricks'); say(`in and out: ${a1.toFixed(1)} → ${a2.toFixed(1)} µs`, 96, 800, { c: C.ok, al: q }); g.restore(); }
     const o3 = A(t, c.two, .4) * (1 - A(t, c.gain - .3, .4)); if (o3 > 0) {      // the clock maker: high half of tick 1, low half of tick 2, OR
       g.save(); g.globalAlpha = o3; const X0 = col(4), U = (R - X0) / 9, X = q => X0 + q * U, N = 9, h = 84, yo = 264, yn = 340, ya = 510, yb = 650, yc = 810, on = A(t, c.count, .4), name = (s, y, al, s2, w = 600) => { lab(s, 96, y - 40, { w, c: C.fg, al }); if (s2) lab(s2, 96, y + 6, { al }); };
       const wave = (hi, y, cl, k, lw = 7) => { const p = [[X(0), y]]; hi.forEach(([a, b]) => p.push([X(a), y], [X(a), y - h], [X(b), y - h], [X(b), y])); p.push([X(N), y]); line(p, cl, lw, { k }); };
@@ -360,7 +384,6 @@ const S = {
   },
 
   tricks(t, c) {                                                           // the numbers are those of the slides
-    tag(1);
     const p1 = 1 - A(t, c.bits - .3, .4); if (p1 > 0) {                      // 1: the gap between two rows, now with the slower core clock
       g.save(); g.globalAlpha = p1; const f = ease(seg(t, c.back, c.five, .5, .85)), ok = A(t, c.five - .2, .5), G = lerp(6, 5, f) * 20, X = col(2);
       for (let j = 0; j < 8; j++) { const a = A(t, .25 + j * .12, .4), x = X + j * G, y = PY + j * 97; lab('row ' + (j + 1), 96, y + 50, { al: a }); box(x, y, 158, 72, { f: j % 2 ? '#8a98a6' : '#cfd8dc', r: 0, al: a }); }
@@ -384,21 +407,25 @@ const S = {
       say('−1.9% cycles', C9, 916, { c: C.ok, al: seg(t, c.hit, c.end, .5, .6) }); g.restore(); }
   },
 
-  more(t, c) {                                                             // the scores are AFTER.steps in data.js
-    const o2 = A(t, c.score, .4); tag(1); if (o2 <= 0) return; g.save(); g.globalAlpha = o2;
-    const V = window.VERSIONS.map(v => v[1]), P = [...V, ...window.AFTER.steps.map(v => v[1])], n = V.length - 1, top = P.length - 1, fix = top - 1, last = fix - 1, X = i => 112 + i * 62, Y = v => 860 - (v - 2.6) * 500, k = seg(t, c.score, c.bug, .08, .45) * n + seg(t, c.score, c.bug, .52, .95) * (last - n) + ease(seg(t, c.ok, c.total, .08, .5)) + ease(seg(t, c.total, c.post, .1, .4)), i0 = Math.min(top - 1, Math.floor(k)), v = lerp(P[i0], P[i0 + 1], ease(k - i0)), at = k >= top ? P[top] : v, pts = i => [X(i), Y(P[i])], NEW = '#cfd8dc';
-    line(Array.from({ length: n + 1 }, (_, i) => pts(i)).slice(0, Math.min(n, i0) + 1).concat(k < n ? [[X(k), Y(v)]] : []), '#7c8a97', 8); if (k > n) line(Array.from({ length: i0 - n + 1 }, (_, i) => pts(n + i)).concat([[X(k), Y(at)]]), NEW, 8);
-    P.forEach((p, i) => { const r = 12; box(X(i) - r, Y(p) - r, 2 * r, 2 * r, { f: i === n ? C.ok : i > n ? NEW : '#7c8a97', r, al: clamp((k - i) * 4 + 1) }); }); const dl = seg(t, c.score, c.bug, .45, .52); line([[X(n) + 34, 900], [X(n) + 34, 200]], C.mute, 4, { dash: [18, 14], k: dl }); lab('deadline', X(n) + 54, 230, { al: dl }); lab('version 6', X(0) - 16, Y(P[0]) - 34); lab('submitted', X(n) + 14, Y(P[n]) + 66, { c: C.ok, w: 600, a: 'right', al: seg(k, n - .5, n) });
-    const wr = seg(t, c.bug, c.gap, .66, .78), bad = n + 2, won = clamp(k - last), nw = clamp(k - fix), ok = A(t, c.ok, .5); if (wr > 0) { line(P.map((_, i) => pts(i)).slice(bad - 1, fix), C.bad, 8, { al: wr }); for (let i = bad; i <= last; i++) { box(X(i) - 22, Y(P[i]) - 22, 44, 44, { f: C.bg, r: 22, al: wr }); cross(X(i), Y(P[i]), 17, C.bad, wr); } box(X(bad - 1) - 12, Y(P[bad - 1]) - 12, 24, 24, { f: NEW, r: 12 }); lab('known bug', X(bad - 1), 884, { w: 600, c: C.bad, al: wr }); [[X(fix), Y(P[fix]), won * (18 - 6 * clamp(nw * 4))], [X(k), Y(at), nw > 0 ? 18 : 0]].forEach(([x, y, r]) => r > 0 && box(x - r, y - r, 2 * r, 2 * r, { f: '#fff', r })); }
-    big(at.toFixed(2), C9, 330, { c: wr > 0 ? mix('#e8edf2', C.bad, wr * (1 - won)) : C.fg }); lab(t > c.total ? 'area × time, after layout' : 'area × time', C9, 400);
-    const a6 = A(t, c.bug + .3, .4), sb = A(t, c.best + .8, .5), old = 1 - A(t, c.total - .1, .3), po = A(t, c.post + .3, .5); lab('6 of 6 public images', C9, 620, { c: C.fg, al: a6 * old }); lab('300 of 301 special images', C9, 676, { c: C.bad, w: 600, al: wr * (1 - A(t, c.ok, .3)), f: 560 }); lab('301 of 301 special images', C9, 676, { c: C.ok, w: 600, al: A(t, c.ok + .2, .4) * old, f: 560 });
-    say('−15%', C9, 520, { al: seg(t, c.total, c.post, .72, .8) }); lab('newest version: 1.04 ns', C9, 620, { c: C.fg, al: A(t, c.total + .3, .5), f: 560 }); lab('13 of 13 images after layout', C9, 676, { c: C.fg, al: po, f: 560 }); lab('no timing violations', C9, 732, { c: C.fg, al: po }); lab('submitted: 3.11', C9, 930, { c: C.ok, w: 600, al: sb });
-    const q = A(t, c.gap, .5) * (1 - ok); if (q > 0) {                         // the write-back queue: two places, a third row falls out; after the fix it waits (simplified: the real rule is in data.js)
-      const S = [C9 + 420, C9 + 280], y = 800, w = 128, h = 74, row = (x, yy, cl, al, r = 0) => { g.save(); g.translate(x + w / 2, yy + h / 2); g.rotate(r); box(-w / 2 + 8, -h / 2 + 8, w - 16, h - 16, { f: cl, r: 0, al }); g.restore(); }; g.save(); g.globalAlpha *= q; S.forEach(x => box(x, y, w, h, { s: C.mute, lw: 3, r: 0 })); lab('queue', S[1], y - 18);
-      if (t < c.fix) { const d = clamp((t - lerp(c.gap, c.fix, .32)) / .6), f = clamp((t - lerp(c.gap, c.fix, .72)) / .8); S.forEach(x => row(x, y, '#8a98a6', 1)); row(lerp(C9 - 20, C9 + 140, ease(d)), y + 120 * ease(f), mix('#8a98a6', C.bad, clamp(f * 5)), clamp(d * 4) * (1 - .3 * f)); }
-      else { const w1 = A(t, c.fix, .4), m = ease(clamp((t - lerp(c.fix, c.ok, .5)) / .9)); row(C9 + 140, y + 120, C.bad, .7 * (1 - w1)); row(S[0] + 40 * m, y, '#8a98a6', 1 - m); row(lerp(S[1], S[0], m), y, '#8a98a6', 1); row(lerp(C9 + 130, S[1], m), y, mix('#cfd8dc', C.ok, m), w1); lab('wait', C9, y + 50, { c: C.fg, w: 600, al: w1 * (1 - m) }); }
-      g.restore(); }
-    g.restore();
+  more(t, c) {                                                             // the scores are AFTER.steps in data.js; the box is area (from 0) x time (from 0), like in the scene `gain`
+    const S = window.AFTER.steps, V = window.VERSIONS.at(-1), P = [V[1], ...S.map(s => s[1])], NS = [V[3], ...S.map(s => s[3])], AREA = [3.488116, 3.564560], NEW = '#cfd8dc', X = i => 108 + i * 292, Y = v => 300 + (P[0] - v) * 1000;
+    const k1 = ease(seg(t, c.score, c.five, .3, .75)), k2 = ease(seg(t, c.five, c.bigger, .3, .75)), up = A(t, c.bigger, .8), back = A(t, c.drop - .1, .9), k3 = ease((t - c.drop - .55) / 1.1), wide = A(t, c.wide + .3, .8), cl = A(t, c.room + 1.3, .9), wb = A(t, c.write + .4, .8), ls = A(t, c.less, .4), cv = 1 - up * (1 - back);
+    const tm = [S[1][2] * S[1][3], S[1][2] * S[2][3], S[2][2] * S[2][3]].map(v => v / 1000), a = lerp(...AREA, wide), h = lerp(lerp(tm[0], tm[1], cl), tm[2], wb), at = lerp(lerp(lerp(P[0], P[1], k1), P[2], k2), P[3], k3), old = 1 - A(t, c.drop - .1, .4), ver = Math.round(k1 + k2 + k3);      // the number goes down together with the curve
+    // the curve: four designs
+    line([[242, 420], [242, 890]], C.mute, 4, { dash: [18, 14], al: cv }); lab('deadline', 262, 884, { al: cv });
+    [k1, k2, k3].forEach((k, i) => line([[X(i), Y(P[i])], [X(i + 1), Y(P[i + 1])]], NEW, 8, { k, al: cv }));
+    P.forEach((p, i) => { const on = [1, clamp(k1 * 8 - 7), clamp(k2 * 8 - 7), clamp(k3 * 8 - 7)][i]; box(X(i) - 12, Y(p) - 12, 24, 24, { f: NEW, r: 12, al: on * cv }); lab(p.toFixed(2), X(i) - 12, Y(p) - 84, { c: C.fg, w: 600, al: on * cv }); lab(NS[i].toFixed(2) + ' ns', X(i) - 12, Y(p) - 36, { al: on * cv }); });
+    // the third dot opens into its box, the box changes its shape and closes again
+    const m = up * (1 - back), X0 = 242, Y0 = 880, sx = 278, sy = 8; if (m > 0) {
+      const W = a * sx, HH = h * sy, w0 = AREA[0] * sx, h0 = tm[0] * sy, x = lerp(X(2) - 12, X0, m), y = lerp(Y(P[2]) - 12, Y0 - HH, m), s = clamp(m * 4 - 3);
+      box(x, y, lerp(24, W, m), lerp(24, HH, m), { f: mix(NEW, '#46525e', m), r: 12 * (1 - m) }); box(X0, Y0 - h0, w0, h0 - HH, { f: '#3f7f58', r: 0, al: ls * s }); box(X0 + w0, Y0 - HH, W - w0, HH, { f: '#fff', r: 0, al: ls * s }); box(X0, Y0 - h0, w0, h0, { s: C.fg, lw: 3, r: 0, al: s * wide });
+      line([[X0, Y0 + 24], [1240, Y0 + 24]], C.mute, 4, { head: 14, al: s }); lab('area', 1240, Y0 + 76, { a: 'right', al: s }); line([[X0 - 24, Y0], [X0 - 24, PY]], C.mute, 4, { head: 14, al: s }); lab('time', 96, PY + 30, { al: s }); }
+    [['+2% area', X0 + AREA[0] * sx - 340, Y0 - 32, 580, C.fg], ['−7% time', X0 + 24, Y0 - tm[2] * sy + 88, 670, C.ok]].forEach(([s, x, y, y1, cl]) => say(s, lerp(x, C9, back), lerp(y, y1, back), { c: cl, al: ls }));
+    // the number and the reasons
+    big(at.toFixed(2), C9, 330); lab('area × time', C9, 400); lab(NS[ver].toFixed(2) + ' ns', R, 400, { c: C.fg, w: 600, a: 'right' });
+    const why = (r, from, to, gap = .45) => r.forEach((s, i) => lab(s, C9, 540 + i * 60, { c: C.fg, f: 560, al: A(t, from + i * gap, .4) * (1 - A(t, to - .3, .3)) }));
+    why(['3:2 clock', 'SRAMs in a ring', '11-bit costs', 'early backtrace'], c.score + .2, c.five, .55); why(['a row every 5 cycles, not 6', '1.16 → 1.10 ns'], c.five + .2, c.bigger, 1.5);
+    [['a bigger chip', c.wide + .2], ['1.10 → 1.04 ns', c.room + 1.3], ['new image write-back', c.write + .3]].forEach(([s, q], i) => lab(s, C9, 540 + i * 60, { c: C.fg, f: 560, al: A(t, q, .4) * old }));
   },
 
   models(t, c) {
@@ -427,7 +454,7 @@ const S = {
       const X = s => 96 + (3.45 - s) * 2040, half = lerp(c.got, c.end, .4), x = lerp(-80, X(3.33), ease(seg(t, c.ask, c.got, .1, .9))) + (X(3.11) - X(3.33)) * ease(seg(t, c.got, half, 0, .7)) + (X(2.6487) - X(3.11)) * ease(seg(t, half, c.end, .05, .6)), q = 1 - A(t, c.got - .2, .3);
       lab('A classmate’s tip', 96, 200, { al: q }); say('Don’t say how.', 96, 290, { c: C.mute, al: q * A(t, lerp(c.wish, c.ask, .3), .4) }); say('Say the score.', 96, 376, { al: q * A(t, lerp(c.wish, c.ask, .65), .4) });
       [3.35, 3, 2.8].forEach((s, i) => { const al = A(t, lerp(c.ask, c.got, [.42, .62, .8][i]), .4), f = x >= X(s) ? C.ok : C.mute; box(X(s) - 4, 690, 8, 230, { f, r: 0, al }); say(s.toFixed(i ? 1 : 2), X(s), 660, { c: f, a: 'center', al }); });
-      const d = A(t, c.got, .4), e = A(t, half, .4); big('3.11', 96, 330, { al: d }); lab('handed in', 96, 400, { al: d }); big('2.65', col(7), 330, { c: C.ok, al: e }); lab('experiment, not submitted', col(7), 400, { al: e }); car(x); g.restore(); }
+      const d = A(t, c.got, .4), e = A(t, half, .4); big('3.11', 96, 330, { al: d }); lab('handed in', 96, 400, { al: d }); big('2.65', col(7), 330, { c: C.ok, al: e }); lab('after the deadline', col(7), 400, { al: e }); car(x); g.restore(); }
     g.restore();
   },
 
@@ -445,6 +472,7 @@ function qrCode(x, y, al, k) {
   window.QR.forEach((h, i) => { const top = i <= n >> 1, d = top ? i : n - 1 - i, a = al * clamp(k * 22 - d), bits = parseInt(h, 16).toString(2).padStart(n, '0'); if (a <= 0) return;
     for (let j = 0; j < n; j++) { const s = j === QRSEAM[i]; if (bits[j] === '1' || s) box(x + o + j * z, y + o + i * z, z + .6, z + .6, { f: bits[j] === '1' ? s ? top ? '#00588f' : '#9a3b00' : '#0f161d' : top ? '#b5def7' : '#ffd9b3', r: 0, al: a }); } });
 }
+const LAYOUT = Object.fromEntries(Object.entries(window.LAYOUTS || {}).map(([k, v]) => { const p = new Image(); p.src = v; return [k, p]; }));      // layouts.js: pictures of the routed chips, one per version
 const CHIP = new Image(); CHIP.src = window.CHIP_SRC || 'chip.png';
 
 function drawTalk(ctx, SC, i, t, caps, spoken = true) {
