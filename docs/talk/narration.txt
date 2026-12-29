@@ -77,7 +77,7 @@
 {lead}Then Opus 5.6 took over. It went for 32 SRAMs, it wrote the main part of the RTL, and the next morning we had a chip. Astra wrote some of the other parts, and it caught a real bug. {gdp}A public benchmark for chip design shows the same order.
 
 # ai | AI usage, and what the two of us did
-{hours}All in all, that's about 800 hours of AI work. One main agent gave out the tasks, and other agents checked the results. {tokens}The models read 38 billion tokens, almost all of them from the cache, and they wrote 110 million. At API prices, that's about fifteen and a half thousand dollars.
+{hours}All in all, that's about 800 hours of AI work. One main agent gave out the tasks, and other agents checked the results. {tokens}The models read half a billion new tokens, and 38 billion more from the cache. They wrote 110 million. {cost}At API prices, that's about fifteen and a half thousand dollars.
 {human}So what did the two of us do? We took this problem to all the big AI models together. {roles}One of us ran the AI sessions. The other one brought the ideas. {no}And when the AI wanted to stop, we didn't let it.
 {try}Opus 5.6 had just found the new architecture, and then it told us not to build it. There wasn't enough time. We said, try it anyway.
 {wish}And a classmate had a great tip. Don't tell Opus how to do it. Just tell it the score you want. {ask}So on the last day, we made three wishes. 3.35. 3.0. And 2.8. {got}We handed in 3.11. After the deadline, our experiment even went past the last wish.

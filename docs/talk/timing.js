@@ -1305,131 +1305,132 @@ window.TIMING = [
 {
 "id": "ai",
 "title": "AI usage, and what the two of us did",
-"dur": 42.958,
+"dur": 42.803,
 "cues": {
 "hours": 0.0,
-"tokens": 5.409,
-"human": 14.058,
-"roles": 17.64,
-"no": 20.489,
-"try": 23.009,
-"wish": 29.453,
-"ask": 33.257,
-"got": 37.645
+"tokens": 5.411,
+"cost": 10.438,
+"human": 13.899,
+"roles": 17.486,
+"no": 20.335,
+"try": 22.855,
+"wish": 29.293,
+"ask": 33.1,
+"got": 37.49
 },
 "caps": [
 [
 0.0,
-2.22,
+2.23,
 "All in all, that's about 800 hours of AI work."
 ],
 [
-2.35,
+2.36,
 5.28,
 "One main agent gave out the tasks, and other agents checked the results."
 ],
 [
 5.41,
-9.03,
-"The models read 38 billion tokens, almost all of them from the cache,"
+8.9,
+"The models read half a billion new tokens, and 38 billion more from the cache."
 ],
 [
 9.03,
-10.47,
-"and they wrote 110 million."
+10.31,
+"They wrote 110 million."
 ],
 [
-10.6,
-13.58,
+10.44,
+13.42,
 "At API prices, that's about fifteen and a half thousand dollars."
 ],
 [
-14.06,
-15.25,
+13.9,
+15.1,
 "So what did the two of us do?"
 ],
 [
-15.38,
-17.51,
+15.23,
+17.36,
 "We took this problem to all the big AI models together."
 ],
 [
-17.64,
-19.02,
+17.49,
+18.87,
 "One of us ran the AI sessions."
 ],
 [
-19.15,
-20.36,
+19.0,
+20.21,
 "The other one brought the ideas."
 ],
 [
-20.49,
-22.53,
+20.34,
+22.38,
 "And when the AI wanted to stop, we didn't let it."
 ],
 [
-23.01,
-26.74,
+22.86,
+26.59,
 "Opus 5.6 had just found the new architecture, and then it told us not to build it."
 ],
 [
-26.87,
-27.78,
+26.72,
+27.62,
 "There wasn't enough time."
 ],
 [
-27.91,
-28.97,
+27.75,
+28.81,
 "We said, try it anyway."
 ],
 [
-29.45,
-30.62,
+29.29,
+30.46,
 "And a classmate had a great tip."
 ],
 [
-30.75,
-31.9,
+30.59,
+31.74,
 "Don't tell Opus how to do it."
 ],
 [
-32.03,
-33.13,
+31.87,
+32.97,
 "Just tell it the score you want."
 ],
 [
-33.26,
-34.96,
+33.1,
+34.8,
 "So on the last day, we made three wishes."
 ],
 [
-35.09,
-36.01,
+34.93,
+35.85,
 "3.35."
 ],
 [
-36.14,
-36.66,
+35.98,
+36.5,
 "3.0."
 ],
 [
-36.79,
-37.52,
+36.63,
+37.36,
 "And 2.8."
 ],
 [
-37.65,
-38.91,
+37.49,
+38.76,
 "We handed in 3.11."
 ],
 [
-39.04,
-41.78,
+38.89,
+41.62,
 "After the deadline, our experiment even went past the last wish."
 ]
 ],
-"key": "472e6c331b2e"
+"key": "3ce13a8e7b76"
 },
 {
 "id": "end",

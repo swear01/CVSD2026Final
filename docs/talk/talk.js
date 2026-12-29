@@ -302,7 +302,7 @@ const S = {
     // inside the box: the time to move the image in and out (22,016 cycles in every version, from 2 x (6,016 + 4,992) words), the rest of the time, and the real layout of that version, all layouts to one scale
     const cy = t < c.small ? lerp(V[0][3], V[1][3], ease(clamp(ch * 2))) : lerp(V[i][3], V[i + 1][3], f), io = p => 22.016 * p * 5, l1 = seg(t, c.chip, c.small, .08, .13);
     const inside = (w, hh, h1, cl, al) => { box(X, Y - h1, w, h1, { f: '#0b0f14', r: 0, al: .38 * al }); line([[X, Y - h1], [X + w, Y - h1]], cl, 3, { al: .8 * al }); };
-    const die = (v, m2, h1, hh, al) => { const p = LAYOUT[v]; if (!p || !p.naturalWidth || al <= 0) return; const ar = p.naturalWidth / p.naturalHeight, w = Math.sqrt(m2 * ar) * 116, h = w / ar; g.save(); g.globalAlpha *= al; g.drawImage(p, X + 490 - w / 2, Y - (h1 + hh) / 2 - h / 2, w, h); g.restore(); };
+    const die = (v, m2, h1, hh, al) => { const p = LAYOUT[v]; if (!p || !p.width || al <= 0) return; const ar = p.width / p.height, w = Math.sqrt(m2 * ar) * 116, h = w / ar; g.save(); g.globalAlpha *= al; g.drawImage(p, X + 490 - w / 2, Y - (h1 + hh) / 2 - h / 2, w, h); g.restore(); };
     if (nx < 1) { inside(W, HH, io(cy), C.fg, l1 * old); }
     // after the deadline: the submitted box stays, dashed boxes shrink inside it
     const B = [[V[n][4], time(V[n]), V[n][3]], ...window.AFTER.boxes], k = [0, 1, 2].reduce((a, j) => a + ease((t - c.later - .1 - j * .8) / .65), 0), b0 = Math.min(2, Math.floor(k)), bx = [0, 1].map(j => lerp(B[b0][j], B[b0 + 1][j], k - b0)), bw = bx[0] * 275, bh = bx[1] * 5, dn = A(t, c.later + 2.3, .4), hio = io(lerp(B[b0][2], B[b0 + 1][2], k - b0));
@@ -445,10 +445,13 @@ const S = {
   },
 
   ai(t, c) {
-    const o = 1 - A(t, c.human - .3, .4), D = window.DAILY; if (o > 0) { g.save(); g.globalAlpha = o; const k = seg(t, 0, c.tokens, .05, .85) * 34, w = 1736 / D.length, h = 5.6, m = seg(t, 0, c.tokens, .3, .4), q = A(t, c.tokens - .1, .5), $ = A(t, lerp(c.tokens, c.human, .6), .5);
+    const o = 1 - A(t, c.human - .3, .4), D = window.DAILY; if (o > 0) { g.save(); g.globalAlpha = o; const k = seg(t, 0, c.tokens, .05, .85) * 34, w = 1736 / D.length, h = 5.6, m = seg(t, 0, c.tokens, .3, .4), q = A(t, c.tokens - .1, .5);
       g.save(); g.globalAlpha *= 1 - q; D.forEach((d, i) => { const q = ease(clamp(k - i)), b = d[2] * h * q, a = d[1] * h * q; box(96 + i * w, 890 - b, w - 8, b, { f: C.up, r: 0 }); box(96 + i * w, 890 - b - a, w - 8, a, { f: C.lo, r: 0 }); }); line([[96, 892], [R, 892]], C.mute, 3); lab('Nov. 21', 96, 944); lab('Dec. 23', R, 944, { a: 'right' }); g.restore();
       const n = 1 - A(t, c.tokens - .3, .3); big(Math.round(810 * ease(k / 34)), 96, 330, { al: n }); lab('agent hours', 96, 400, { al: n }); say('Claude 60%', col(5), 240, { c: C.lo, al: m * n }); say('Codex 40%', col(5), 330, { c: C.up, al: m * n });
-      big('38 billion', 96, 330, { al: q }); lab('tokens read, 98% from the cache', 96, 395, { al: q }); const wr = A(t, lerp(c.tokens, c.human, .42), .5); big('110 million', 96, 590, { al: wr }); lab('tokens written', 96, 655, { al: wr }); big('$15,500', 96, 850, { al: $ }); lab('at API list prices', 96, 925, { al: $ }); g.restore(); }
+      const rows = [['Codex', '338M', '23.5B', '42M', '$9,593', C.up], ['Opus 5.5', '89M', '8.1B', '32M', '$2,957', C.lo], ['Opus 5.6', '82M', '5.1B', '26M', '$2,189', C.lo], ['Others', '39M', '1.4B', '11M', '$812', C.lo], ['Total', '548M', '38.1B', '110M', '$15,551', C.fg]], ts = i => A(t, c.tokens + [.2, .55, .9, 1.25, 1.75][i], .4), cl = (s, j, y, o) => T(s, col(6 + 2 * (j - 1)) + 122, y, { s: 50, a: 'right', ...o });      // numbers: README.md
+      ['read', 'cache read', 'written', 'cost'].forEach((s, j) => cl(s, j + 1, 200, { s: 40, c: C.mute, al: q })); lab('tokens', 96, 200, { al: q });
+      rows.forEach((r, i) => { const y = 296 + i * 112 + (i > 3 ? 12 : 0), al = ts(i), tot = i > 3; line([[96, y - 72], [R, y - 72]], tot ? C.fg : C.line, tot ? 4 : 2, { k: al, al }); T(r[0], 96, y, { s: 50, c: r[5], al }); [1, 2, 3, 4].forEach(j => cl(r[j], j, y, { w: tot && j > 3 ? 600 : 400, al: tot && j > 3 ? A(t, c.cost + .3, .5) : al })); });
+      lab('Others: Fable 5.2, Sonnet 5.5, Haiku 5.5', 96, 850, { al: ts(3) }); lab('at API list prices; Codex auto-review not priced', 96, 906, { al: ts(3) }); g.restore(); }
     const u = A(t, c.human, .4), Y = 830; if (u <= 0) return; g.save(); g.globalAlpha = u; box(0, Y, 1920, 90, { f: '#1b242d', r: 0 }); for (let i = 0; i < 12; i++) box(96 + i * 146, Y + 41, 70, 8, { f: '#46525e', r: 0 });
     const car = x => { box(x - 64, Y + 14, 128, 62, { f: C.lo, r: 4 }); T('AI', x, Y + 59, { s: 40, w: 600, a: 'center', c: C.bg }); }, w1 = 1 - A(t, c.wish - .3, .3), hm = 1 - A(t, c.try - .3, .4);
     if (w1 > 0) { g.save(); g.globalAlpha *= w1;                              // the barrier
@@ -478,7 +481,7 @@ function qrCode(x, y, al, k) {
   window.QR.forEach((h, i) => { const top = i <= n >> 1, d = top ? i : n - 1 - i, a = al * clamp(k * 22 - d), bits = parseInt(h, 16).toString(2).padStart(n, '0'); if (a <= 0) return;
     for (let j = 0; j < n; j++) { const s = j === QRSEAM[i]; if (bits[j] === '1' || s) box(x + o + j * z, y + o + i * z, z + .6, z + .6, { f: bits[j] === '1' ? s ? top ? '#00588f' : '#9a3b00' : '#0f161d' : top ? '#b5def7' : '#ffd9b3', r: 0, al: a }); } });
 }
-const LAYOUT = Object.fromEntries(Object.entries(window.LAYOUTS || {}).map(([k, v]) => { const p = new Image(); p.src = v; return [k, p]; }));      // layouts.js: pictures of the routed chips, one per version
+const LAYOUT = Object.fromEntries(Object.entries(window.LAYOUTS || {}).map(([k, v]) => { const c = document.createElement('canvas'), p = new Image(); c.width = 0; p.onload = () => { c.width = p.naturalWidth; c.height = p.naturalHeight; c.getContext('2d').drawImage(p, 0, 0); }; p.src = v; return [k, c]; }));      // layouts.js: pictures of the routed chips, one per version
 const CHIP = new Image(); CHIP.src = window.CHIP_SRC || 'chip.png';
 
 function drawTalk(ctx, SC, i, t, caps, spoken = true) {
