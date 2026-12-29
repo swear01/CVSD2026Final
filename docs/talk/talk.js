@@ -414,13 +414,15 @@ const S = {
   },
 
   more(t, c) {                                                             // the scores are AFTER.steps in data.js; the box is area (from 0) x time (from 0), like in the scene `gain`
-    const S = window.AFTER.steps, V = window.VERSIONS.at(-1), P = [V[1], ...S.map(s => s[1])], NS = [V[3], ...S.map(s => s[3])], AREA = [3.488116, 3.564560], NEW = LATE, X = i => 108 + i * 292, Y = v => 300 + (P[0] - v) * 1000;
-    const k1 = ease(seg(t, c.score, c.five, .3, .75)), k2 = ease(seg(t, c.five, c.bigger, .3, .75)), up = A(t, c.bigger, .8), back = A(t, c.drop - .1, .9), k3 = ease((t - c.drop - .55) / 1.1), wide = A(t, c.wide + .3, .8), cl = A(t, c.room + 1.3, .9), wb = A(t, c.write + .4, .8), ls = A(t, c.less, .4), cv = 1 - up * (1 - clamp(back * 2.5 - 1.5));
-    const tm = [S[1][2] * S[1][3], S[1][2] * S[2][3], S[2][2] * S[2][3]].map(v => v / 1000), a = lerp(...AREA, wide), h = lerp(lerp(tm[0], tm[1], cl), tm[2], wb), at = lerp(lerp(lerp(P[0], P[1], k1), P[2], k2), P[3], k3), old = 1 - A(t, c.drop - .1, .4), ver = Math.round(k1 + k2 + k3);      // the number goes down together with the curve
-    // the curve: four designs
-    line([[242, 420], [242, 890]], C.mute, 4, { dash: [18, 14], al: cv }); lab('deadline', 262, 884, { al: cv });
+    const S = window.AFTER.steps, V = window.VERSIONS.at(-1), P = [V[1], ...S.map(s => s[1])], NS = [V[3], ...S.map(s => s[3])], AREA = [3.488116, 3.564560], NEW = LATE, OLD = window.VERSIONS, n = OLD.length - 1, X0p = i => 108 + i * 62, X = i => i ? X0p(n) + i * 136 + 4 : X0p(n), Y = v => 250 + (OLD[0][1] - v) * 480;
+    const kp = seg(t, c.score, c.five, .04, .42) * n, ip = Math.min(n - 1, Math.floor(kp)), fp = ease(kp - ip), vp = lerp(OLD[ip][1], OLD[ip + 1][1], fp), k1 = ease(seg(t, c.score, c.five, .5, .82)), k2 = ease(seg(t, c.five, c.bigger, .3, .75)), up = A(t, c.bigger, .8), back = A(t, c.drop - .1, .9), k3 = ease((t - c.drop - .55) / 1.1), wide = A(t, c.wide + .3, .8), cl = A(t, c.room + 1.3, .9), wb = A(t, c.write + .4, .8), ls = A(t, c.less, .4), cv = 1 - up * (1 - clamp(back * 2.5 - 1.5));
+    const tm = [S[1][2] * S[1][3], S[1][2] * S[2][3], S[2][2] * S[2][3]].map(v => v / 1000), a = lerp(...AREA, wide), h = lerp(lerp(tm[0], tm[1], cl), tm[2], wb), at = k1 > 0 ? lerp(lerp(lerp(P[0], P[1], k1), P[2], k2), P[3], k3) : vp, old = 1 - A(t, c.drop - .1, .4), ver = Math.round(k1 + k2 + k3);      // the number goes down together with the curve
+    // the curve: version 6, the redesign and nine small steps, then the three designs from after the deadline
+    const dl = cv * clamp(kp - n + 1); line([[800, 420], [800, 890]], C.mute, 4, { dash: [18, 14], al: dl }); lab('deadline', 780, 884, { a: 'right', al: dl });
+    line([...OLD.slice(0, ip + 1).map((v, i) => [X0p(i), Y(v[1])]), [lerp(X0p(ip), X0p(ip + 1), fp), Y(vp)]], '#7c8a97', 8, { al: cv }); OLD.slice(0, n).forEach((v, i) => box(X0p(i) - 11, Y(v[1]) - 11, 22, 22, { f: '#7c8a97', r: 11, al: cv * clamp((kp - i) * 5 + 1) }));
+    lab('v6: ' + OLD[0][1].toFixed(2), 96, Y(OLD[0][1]) - 78, { c: C.fg, w: 600, al: cv }); lab(OLD[0][3].toFixed(2) + ' ns', 96, Y(OLD[0][1]) - 32, { al: cv }); [2, 4, 6, 8, 10].forEach(i => lab(OLD[i][0], X0p(i), Y(OLD[i][1]) + 66, { a: 'center', al: cv * clamp((kp - i) * 5 + 1) }));
     [k1, k2, k3].forEach((k, i) => line([[X(i), Y(P[i])], [X(i + 1), Y(P[i + 1])]], NEW, 8, { k, al: cv }));
-    P.forEach((p, i) => { const on = [1, clamp(k1 * 8 - 7), clamp(k2 * 8 - 7), clamp(k3 * 8 - 7)][i]; box(X(i) - 12, Y(p) - 12, 24, 24, { f: NEW, r: 12, al: on * cv }); lab(p.toFixed(2), X(i) - 12, Y(p) - 84, { c: C.fg, w: 600, al: on * cv }); lab(NS[i].toFixed(2) + ' ns', X(i) - 12, Y(p) - 36, { al: on * cv }); });
+    P.forEach((p, i) => { const on = [clamp((kp - n) * 5 + 1), clamp(k1 * 8 - 7), clamp(k2 * 8 - 7), clamp(k3 * 8 - 7)][i]; box(X(i) - 12, Y(p) - 12, 24, 24, { f: NEW, r: 12, al: on * cv }); const [lx, a, up] = i ? [X(i) - 12, 'left', 0] : [X(0) + 12, 'right', 44]; lab(p.toFixed(2), lx, Y(p) - 84 - up, { c: C.fg, w: 600, a, al: on * cv }); lab(NS[i].toFixed(2) + ' ns', lx, Y(p) - 36 - up, { a, al: on * cv }); });
     // the third dot opens into its box, the box changes its shape and closes again
     const m = up * (1 - back), X0 = 242, Y0 = 880, sx = 278, sy = 8; if (m > 0) {
       const W = a * sx, HH = h * sy, w0 = AREA[0] * sx, h0 = tm[0] * sy, x = lerp(X(2) - 12, X0, m), y = lerp(Y(P[2]) - 12, Y0 - HH, m), s = clamp(m * 4 - 3);
@@ -428,9 +430,9 @@ const S = {
       line([[X0, Y0 + 24], [1240, Y0 + 24]], C.mute, 4, { head: 14, al: s }); lab('area', 1240, Y0 + 76, { a: 'right', al: s }); line([[X0 - 24, Y0], [X0 - 24, PY]], C.mute, 4, { head: 14, al: s }); lab('time', 96, PY + 30, { al: s }); }
     [['+2% area', X0 + AREA[0] * sx - 340, Y0 - 32, 580, C.fg], ['−7% time', X0 + 24, Y0 - tm[2] * sy + 88, 670, C.ok]].forEach(([s, x, y, y1, cl]) => say(s, lerp(x, C9, back), lerp(y, y1, back), { c: cl, al: ls }));
     // the number and the reasons
-    big(at.toFixed(2), C9, 330); lab('area × time', C9, 400); lab(NS[ver].toFixed(2) + ' ns', R, 400, { c: C.fg, w: 600, a: 'right' });
+    big(at.toFixed(2), C9, 330); lab('area × time', C9, 400); lab((k1 > 0 ? NS[ver] : OLD[Math.round(kp)][3]).toFixed(2) + ' ns', R, 400, { c: C.fg, w: 600, a: 'right' });
     const why = (r, from, to, gap = .45) => r.forEach((s, i) => lab(s, C9, 540 + i * 60, { c: C.fg, f: 560, al: A(t, from + i * gap, .4) * (1 - A(t, to - .3, .3)) }));
-    why(['3:2 clock', 'SRAMs in a ring', '11-bit costs', 'early backtrace'], c.score + .2, c.five, .55); why(['a row every 5 cycles, not 6', '1.16 → 1.10 ns'], c.five + .2, c.bigger, 1.5);
+    why(['3:2 clock', 'SRAMs in a ring', '11-bit costs', 'early backtrace'], lerp(c.score, c.five, .46), c.five, .4); why(['a row every 5 cycles, not 6', '1.16 → 1.10 ns'], c.five + .2, c.bigger, 1.5);
     [['a bigger chip', c.wide + .2], ['1.10 → 1.04 ns', c.room + 1.3], ['new image write-back', c.write + .3]].forEach(([s, q], i) => lab(s, C9, 540 + i * 60, { c: C.fg, f: 560, al: A(t, q, .4) * old }));
   },
 
@@ -448,7 +450,7 @@ const S = {
     const o = 1 - A(t, c.human - .3, .4), D = window.DAILY; if (o > 0) { g.save(); g.globalAlpha = o; const k = seg(t, 0, c.tokens, .05, .85) * 34, w = 1736 / D.length, h = 5.6, m = seg(t, 0, c.tokens, .3, .4), q = A(t, c.tokens - .1, .5);
       g.save(); g.globalAlpha *= 1 - q; D.forEach((d, i) => { const q = ease(clamp(k - i)), b = d[2] * h * q, a = d[1] * h * q; box(96 + i * w, 890 - b, w - 8, b, { f: C.up, r: 0 }); box(96 + i * w, 890 - b - a, w - 8, a, { f: C.lo, r: 0 }); }); line([[96, 892], [R, 892]], C.mute, 3); lab('Nov. 21', 96, 944); lab('Dec. 23', R, 944, { a: 'right' }); g.restore();
       const n = 1 - A(t, c.tokens - .3, .3); big(Math.round(810 * ease(k / 34)), 96, 330, { al: n }); lab('agent hours', 96, 400, { al: n }); say('Claude 60%', col(5), 240, { c: C.lo, al: m * n }); say('Codex 40%', col(5), 330, { c: C.up, al: m * n });
-      const rows = [['Codex', '338M', '23.5B', '42M', '$9,593', C.up], ['Opus 5.5', '89M', '8.1B', '32M', '$2,957', C.lo], ['Opus 5.6', '82M', '5.1B', '26M', '$2,189', C.lo], ['Others', '39M', '1.4B', '11M', '$812', C.lo], ['Total', '548M', '38.1B', '110M', '$15,551', C.fg]], ts = i => A(t, c.tokens + [.2, .55, .9, 1.25, 1.75][i], .4), cl = (s, j, y, o) => T(s, col(6 + 2 * (j - 1)) + 122, y, { s: 50, a: 'right', ...o });      // numbers: README.md
+      const rows = [['Codex', '338M', '23.5B', '42M', '$9,593', C.up], ['Opus 5.5', '89M', '8.1B', '32M', '$2,957', C.lo], ['Opus 5.6', '82M', '5.1B', '26M', '$2,189', C.lo], ['Others', '39M', '1.4B', '11M', '$812', C.fg], ['Total', '548M', '38.1B', '110M', '$15,551', C.fg]], ts = i => A(t, c.tokens + [.2, .55, .9, 1.25, 1.75][i], .4), cl = (s, j, y, o) => T(s, col(6 + 2 * (j - 1)) + 122, y, { s: 50, a: 'right', ...o });      // numbers: README.md
       ['read', 'cache read', 'written', 'cost'].forEach((s, j) => cl(s, j + 1, 200, { s: 40, c: C.mute, al: q })); lab('tokens', 96, 200, { al: q });
       rows.forEach((r, i) => { const y = 296 + i * 112 + (i > 3 ? 12 : 0), al = ts(i), tot = i > 3; line([[96, y - 72], [R, y - 72]], tot ? C.fg : C.line, tot ? 4 : 2, { k: al, al }); T(r[0], 96, y, { s: 50, c: r[5], al }); [1, 2, 3, 4].forEach(j => cl(r[j], j, y, { w: tot && j > 3 ? 600 : 400, al: tot && j > 3 ? A(t, c.cost + .3, .5) : al })); });
       lab('Others: Fable 5.2, Sonnet 5.5, Haiku 5.5', 96, 850, { al: ts(3) }); lab('at API list prices; Codex auto-review not priced', 96, 906, { al: ts(3) }); g.restore(); }

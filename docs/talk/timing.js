@@ -1150,7 +1150,7 @@ window.TIMING = [
 },
 {
 "id": "more",
-"title": "After the deadline: the score",
+"title": "The score, before and after the deadline",
 "dur": 18.783,
 "cues": {
 "score": 0.0,

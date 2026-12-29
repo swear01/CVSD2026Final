@@ -65,7 +65,7 @@
 {bits}The 11-bit costs are also back. Some costs need 14 bits, but most of them are small. {eleven}So we only keep 11. {slow}And if the best path doesn't fit, we run that pass again in a slow mode, with all 14 bits. {same}Same answer, and about six percent less logic.
 {early}When we pick the best path, we also remember a runner-up that never touches it. {guess}Then the next pass starts, and while it's still running, we already trace the runner-up. {hit}If it wins, its path is ready, and we skip the wait. {miss}If not, we trace the right one, like before.
 
-# more | After the deadline: the score
+# more | The score, before and after the deadline
 {score}The three-to-two clock, the ring, and the last two tricks made the first step. {five}A row every five cycles, and a faster clock, made the second.
 {bigger}Then we did something that looks wrong: {wide}we made the chip bigger. {room}The slow paths got more room, so the clock got faster. {write}A new write-back saves cycles, too. {less}Two percent more area, seven percent less time. {drop}The score multiplies them, so it goes down to 2.65.
 
