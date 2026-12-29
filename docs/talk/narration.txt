@@ -57,7 +57,7 @@
 {why}After the deadline, we changed the clock. The chip we handed in has one clock for everything. Moving the image in and out takes more than a third of the time, and all of it runs at the speed of the SRAMs.
 {two}So now the outside clock ticks three times while the core ticks twice. That's a three-to-two clock. {ratio}1.04 nanoseconds outside, 1.56 inside. {sram}The SRAMs need 1.536, so it just fits.
 {count}Here's how we make it. A small counter goes one, two, three, again and again. {high}On one, we let the high half of the tick through. {low}On two, we let the low half through, upside down. And on three, nothing. {both}Put them together, and that's the core clock. {1200}
-{gain}Now the pins run fast. And with the next tricks, the core finishes sooner than before.
+{gain}Now the pins run fast. And with all the later steps, the core finishes sooner than before.
 {ring}We also moved the SRAMs into a ring, with the logic in the middle. It's the same circuit, but more than two thirds of the slow paths were gone.
 
 # tricks | After the deadline: three more tricks

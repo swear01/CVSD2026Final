@@ -961,18 +961,18 @@ window.TIMING = [
 {
 "id": "after",
 "title": "After the deadline: a 3:2 clock",
-"dur": 41.742,
+"dur": 41.937,
 "cues": {
 "why": 0.0,
 "two": 9.029,
 "ratio": 12.82,
-"sram": 16.063,
-"count": 19.025,
+"sram": 16.059,
+"count": 19.018,
 "high": 22.359,
 "low": 24.189,
-"both": 27.373,
-"gain": 30.733,
-"ring": 34.775
+"both": 27.392,
+"gain": 30.752,
+"ring": 34.969
 },
 "caps": [
 [
@@ -1037,36 +1037,36 @@ window.TIMING = [
 ],
 [
 26.25,
-27.24,
+27.26,
 "And on three, nothing."
 ],
 [
-27.37,
-29.05,
+27.39,
+29.07,
 "Put them together, and that's the core clock."
 ],
 [
-30.73,
-31.83,
+30.75,
+31.85,
 "Now the pins run fast."
 ],
 [
-31.96,
-34.29,
-"And with the next tricks, the core finishes sooner than before."
+31.98,
+34.49,
+"And with all the later steps, the core finishes sooner than before."
 ],
 [
-34.77,
-37.53,
+34.97,
+37.73,
 "We also moved the SRAMs into a ring, with the logic in the middle."
 ],
 [
-37.66,
-40.56,
+37.86,
+40.76,
 "It's the same circuit, but more than two thirds of the slow paths were gone."
 ]
 ],
-"key": "65973dc57a21"
+"key": "45da01ba2d69"
 },
 {
 "id": "tricks",
