@@ -667,12 +667,12 @@ window.TIMING = [
 },
 {
 "id": "mem",
-"title": "32 small SRAMs, and almost no space left",
-"dur": 20.058,
+"title": "32 small SRAMs",
+"dur": 15.947,
 "cues": {
 "img": 0.0,
-"ptr": 9.456,
-"bor": 14.78
+"ptr": 8.072,
+"bor": 13.399
 },
 "caps": [
 [
@@ -682,46 +682,36 @@ window.TIMING = [
 ],
 [
 3.68,
-6.25,
-"Most of them hold the image, and every single word is used."
+4.86,
+"Most of them hold the image."
 ],
 [
-6.38,
-8.98,
+4.99,
+7.59,
 "One read gives us a whole slab, one pixel for every lane."
 ],
 [
-9.46,
-10.71,
+8.07,
+9.33,
 "Five of them hold the directions."
 ],
 [
-10.84,
-13.86,
+9.46,
+12.48,
 "We shift the order a little from row to row, so the backtrace can jump five"
 ],
 [
-13.86,
-14.65,
+12.48,
+13.27,
 "rows with one read."
 ],
 [
-14.78,
-16.15,
+13.4,
+14.77,
 "And the last three hold the borders."
-],
-[
-16.28,
-17.14,
-"Those are full, too."
-],
-[
-17.27,
-18.88,
-"I mean really full, down to the last bit."
 ]
 ],
-"key": "f82a57214920"
+"key": "784df661fc85"
 },
 {
 "id": "gain",

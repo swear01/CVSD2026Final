@@ -288,7 +288,6 @@ const S = {
     [['24', 'SRAMs for the image', KIND.IMG, 1 - q], ['5', 'SRAMs for the directions', KIND.PTR, q * (1 - b)], ['3', 'SRAMs for the borders', KIND.WAL, b]].forEach(r => { big(r[0], C9, 330, { c: r[2], al: r[3] }); lab(r[1], C9, 400, { al: r[3], f: 560 }); });
     const s = (1 - q) * seg(t, 0, c.ptr, .45, .5), lw = 568 / 24; if (s > 0) { for (let i = 0; i < 24; i++) box(C9 + i * lw, 800, lw - 6, 70, { f: C.fg, r: 0, al: s * .4 }); lab('24 lanes, one pixel each', C9, 916, { c: C.fg, w: 600, al: s }); for (let w = 0; w < 4; w++) { const p = ((t * .8 + w / 4) % 1); for (let i = 0; i < 24; i++) { const [x, y] = pos(IMGS[i]), e = ease(p); box(lerp(x + sw / 2, C9 + i * lw + 9, e * e * e) - 8, lerp(y + sh / 2, 834, e) - 8, 16, 16, { f: '#fff', r: 0, al: s * (1 - Math.abs(p - .5)) }); } } }
     const d = q * (1 - b); if (d > 0) { const u = 74, X = C9, Y = 470; g.save(); g.globalAlpha = d; const k = ease(((t - c.ptr) * .5) % 1 * 1.6); for (let r = 0; r < 5; r++) for (let j = 0; j < 5; j++) { const on = j === 2; box(X + j * u, Y + r * u, u - 8, u - 8, { f: on ? mix('#22303a', KIND.PTR, clamp(k * 5 - (4 - r))) : '#22303a', r: 0 }); T((j + r) % 5 + 1, X + j * u + 33, Y + r * u + 47, { s: 40, w: 600, a: 'center', c: on && k * 5 > 4.5 - r ? C.bg : C.mute }); } line([[X + 5 * u + 30, Y + 5 * u - 8], [X + 5 * u + 30, Y + 14]], '#fff', 8, { k, head: 22 }); say('5 rows, 1 read', C9, 916); g.restore(); }
-    say('full to the last bit', C9, 916, { c: KIND.WAL, al: seg(t, c.bor, c.end, .6, .66), f: 560 });
   },
 
   gain(t, c) {

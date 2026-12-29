@@ -31,9 +31,9 @@
 {ours}We don't do that. We pick one slab close to the seam and let it get one pixel shorter. Now only this little strip has to move. {600}{read}And it moves while the DP is reading it anyway, so most of the time, we don't need an extra pass. If a pixel didn't change, we don't write it back at all.
 {mirror}This gave us a new problem, though. The top and the bottom half often want to write into the same SRAM at the same time, and only one of them can. So we store the bottom half flipped, like in a mirror. Now they usually want different SRAMs, and both can write.
 
-# mem | 32 small SRAMs, and almost no space left
-{img}All of this fits into 32 small SRAMs, and this is where they sit on our chip. Most of them hold the image, and every single word is used. One read gives us a whole slab, one pixel for every lane.
-{ptr}Five of them hold the directions. We shift the order a little from row to row, so the backtrace can jump five rows with one read. {bor}And the last three hold the borders. Those are full, too. I mean really full, down to the last bit.
+# mem | 32 small SRAMs
+{img}All of this fits into 32 small SRAMs, and this is where they sit on our chip. Most of them hold the image. One read gives us a whole slab, one pixel for every lane.
+{ptr}Five of them hold the directions. We shift the order a little from row to row, so the backtrace can jump five rows with one read. {bor}And the last three hold the borders.
 
 # gain | The redesign gave 6%, nine small steps gave 14%
 {race}So was it worth it? Here are both chips on the same photo. This is a replay of the real simulation, and every flash is a read from the image memory. {left}Our chip, on the right, only touches the part it needs. Version 6, on the left, goes over the image again and again. {win}It reads less than half as much, and it's done while the old one still has a third of its seams to go.

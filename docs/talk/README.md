@@ -4,7 +4,7 @@ The narrated presentation. It is a web page, not a video: `talk.js` draws every 
 
 **On the web:** https://swear01.github.io/cvsd-final-sce/ (public). Offline: open `index.html` here in Chrome.
 
-The AI voice gives the whole talk. It takes 9:53 at 1.00×; the limit is 10 minutes.
+The AI voice gives the whole talk. It takes 9:49 at 1.00×; the limit is 10 minutes.
 
 | Plan | How |
 |---|---|
