@@ -495,9 +495,9 @@ function qrCode(x, y, al, k) {
 const LAYOUT = Object.fromEntries(Object.entries(window.LAYOUTS || {}).map(([k, v]) => { const c = document.createElement('canvas'), p = new Image(); c.width = 0; p.onload = () => { c.width = p.naturalWidth; c.height = p.naturalHeight; c.getContext('2d').drawImage(p, 0, 0); }; p.src = v; return [k, c]; }));      // layouts.js: pictures of the routed chips, one per version
 const CHIP = new Image(); CHIP.src = window.CHIP_SRC || 'chip.png';
 
-function drawTalk(ctx, SC, i, t, caps, spoken = true) {
+function drawTalk(ctx, SC, i, t, caps, spoken = true, lift = 0) {        // lift: how far the captions move up, to stay above the controls
   g = ctx; voice = spoken; const s = SC[i]; g.globalAlpha = 1; g.fillStyle = C.bg; g.fillRect(0, 0, 1920, 1080); if (i && i < SC.length - 1) T(s.title, 96, 96, { s: 50, w: 600 });
   g.save(); S[s.id](t, { ...s.cues, end: s.dur }); g.restore();
   const last = i === SC.length - 1, dark = Math.max(i ? 1 - A(t, 0, .22) : 0, last ? 0 : A(t, s.dur - .22, .22)); if (dark > 0) { g.globalAlpha = dark; g.fillStyle = C.bg; g.fillRect(0, 0, 1920, 1080); g.globalAlpha = 1; }
-  const cap = caps && s.caps.filter(q => t >= q[0] - .1 && t < q[1] + .45).pop(); if (cap) T(cap[2], 96, 1026, { s: 36 });
+  const cap = caps && s.caps.filter(q => t >= q[0] - .1 && t < q[1] + .45).pop(); if (cap) { if (lift) { g.font = '400 36px Fira'; g.globalAlpha = .92; g.fillStyle = C.bg; g.fillRect(76, 980 - lift, g.measureText(cap[2]).width + 40, 64); g.globalAlpha = 1; } T(cap[2], 96, 1026 - lift, { s: 36 }); }
 }

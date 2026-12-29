@@ -14,21 +14,26 @@ The AI voice gives the whole talk. It takes 9:01 at 1.00×; the limit is 10 minu
 
 **Start with sound:** share the tab first (see Google Meet below). On the start page check that it says `1.00×` and `Voice on` under **Start**. Then click **Start** or press Space: the voice begins at once. Before that click there is no sound. To begin again, reload the page.
 
-**No sound:** move the mouse and read the voice button in the bar at the bottom. If it does not say `Voice on`, click it. Then check that the Chrome tab and the computer are not muted. Still silent: press Space twice.
+**No sound:** move the mouse and look at the loudspeaker in the bar at the bottom. If it is crossed out, click it; if the slider next to it is low, raise it. Then check that the Chrome tab and the computer are not muted. Still silent: press Space twice.
 
-The speed goes from 0.50× to 2.00× with − and +; it changes the voice and the pictures together. A click on the number goes back to 1.00×; 0.90× is about 10 minutes. `?t=123` starts at that second of the narration, after Start.
+The speed goes from 0.50× to 2.00×, with − and + or from the number in the bar; it changes the voice and the pictures together. 0.90× is about 10 minutes. `?t=123` starts at that second of the narration, after Start.
 
 If the voice fails for good: turn it off (M), press P for the prompter, a second window with the script, the current line and the time, and read from it. Space waits, ← goes back one segment, − is slower. If Chrome blocks the window, allow pop-ups for the page and press P again.
 
+The controls are those of a usual web player. They come with the mouse or a tap, hide after 2.5 s, and stay while the talk is paused: play, 10 seconds back and forward, sound with volume, a bar to click or drag with a small picture of that moment, speed, captions, chapters, a link to this moment (web page only), the list of keys, full screen. A click on the picture pauses, a double click is full screen. On a phone a tap shows or hides the controls, and two taps at the left or right side jump 10 seconds. The page keeps the screen on while it plays, follows media keys, and remembers volume and captions.
+
 | Key | |
 |---|---|
-| Space | pause, continue |
-| ← → / ↑ ↓ | segment / scene. The bar at the bottom shows the segments; click one to go there |
-| − + | slower, faster |
-| M | voice on, off |
+| Space, K | pause, continue; at the end: play again |
+| ← → / ↑ ↓ | segment / scene. The gaps in the bar show both. Page Up and Page Down of a presenter remote also move by segment |
+| J L | 10 seconds back, forward |
+| 0 to 9, Home, End | 0% to 90% of the talk, start, end |
+| − + | slower, faster by 0.05; < > by 0.25 |
+| M | sound on, off |
 | P | prompter |
 | C | captions on, off |
 | F | full screen |
+| ? | list of the keys |
 
 The keys also work in the prompter window.
 
