@@ -524,14 +524,14 @@ window.TIMING = [
 {
 "id": "hole",
 "title": "Idea 3: close the hole near the seam",
-"dur": 35.726,
+"dur": 35.164,
 "cues": {
 "usual": 0.0,
-"ours": 7.186,
-"read": 13.213,
-"mirror": 20.208,
-"groups": 26.323,
-"spread": 30.589
+"ours": 7.181,
+"read": 13.209,
+"mirror": 20.201,
+"groups": 26.318,
+"spread": 30.026
 },
 "caps": [
 [
@@ -551,46 +551,46 @@ window.TIMING = [
 ],
 [
 5.28,
-6.71,
+6.7,
 "Somebody has to write all of that back."
 ],
 [
-7.19,
+7.18,
 7.91,
 "We don't do that."
 ],
 [
 8.04,
-10.84,
+10.83,
 "We pick one slab close to the seam and let it get one pixel shorter."
 ],
 [
-10.97,
+10.96,
 12.48,
 "Now only this little strip has to move."
 ],
 [
 13.21,
-15.29,
+15.28,
 "And it moves while the DP is reading it anyway,"
 ],
 [
-15.29,
-17.43,
+15.28,
+17.42,
 "so most of the time, we don't need an extra pass."
 ],
 [
-17.56,
-19.73,
+17.55,
+19.72,
 "If a pixel didn't change, we don't write it back at all."
 ],
 [
-20.21,
-21.49,
+20.2,
+21.48,
 "This gave us a new problem, though."
 ],
 [
-21.62,
+21.61,
 24.8,
 "The top and the bottom half often want to write into the same SRAM at the"
 ],
@@ -601,26 +601,21 @@ window.TIMING = [
 ],
 [
 26.32,
-29.64,
-"So we put the SRAMs into four groups of six, and every row uses the groups"
+29.9,
+"So we put the SRAMs into four groups of six, and their order changes from row to row."
 ],
 [
-29.64,
-30.46,
-"in a different order."
-],
-[
-30.59,
-33.36,
+30.03,
+32.8,
 "That spreads the writes out, so the write queue fills up less often,"
 ],
 [
-33.36,
-34.55,
+32.8,
+33.98,
 "and the next row waits less."
 ]
 ],
-"key": "9be9a88b9d6c"
+"key": "d777dedc41aa"
 },
 {
 "id": "mem",

@@ -131,13 +131,13 @@ const slot = (r, s, low, l) => 6 * ((l / 6 | 0) ^ s & 3 ^ r & 3 ^ (low ? 2 : 0))
 // Two halves write lanes 0 to 11 of slab 0. First every row has the same order: both want SRAMs 0 to 11. Then the order changes by row: for equal row bits, they never meet.
 function groups(t, c) {
   const X = i => 96 + i * 72, GC = ['#4fb3a5', '#8d7bd6', '#cf6f9f', '#a8987a'], BASE = '#2c3a47', YS = 480, half = [0, 1].map(low => ({ low, c: low ? C.lo : C.up, y: r => (low ? 706 : 190) + r * 52 })), on = A(t, c.groups, .5), old = 1 - A(t, c.groups - .4, .3);
-  lab('upper half', 96, 170, { c: C.up, w: 600 }); lab('lower half', 96, 686, { c: C.lo, w: 600 }); lab('24 SRAMs', 96, 460, { c: C.fg, w: 600, al: 1 - A(t, c.spread - .4, .3) }); lab('after the deadline', R - 14, 170, { c: LATE, w: 600, a: 'right', al: on });
+  lab('upper half', 96, 170, { c: C.up, w: 600 }); lab('lower half', 96, 950, { c: C.lo, w: 600 }); lab('24 SRAMs', X(12), 460, { c: C.fg, w: 600, al: 1 - A(t, c.spread - .4, .3) }); lab('after the deadline', R - 14, 170, { c: LATE, w: 600, a: 'right', al: on });
   const N = 1.25, n = Math.floor((t - c.spread) / N), p = (t - c.spread) / N - n, fly = ease(p / .62), out = 1 - ease((p - .84) / .16), lit = Array(24).fill(0), row = n & 3;
   if (n >= 0) for (const h of half) for (let l = 0; l < 12; l++) lit[slot(row, 0, h.low, l)] = seg(p, 0, 1, .56, .64) * out;
   for (let i = 0; i < 24; i++) box(X(i), YS, 60, 96, { f: mix(BASE, GC[i / 6 | 0], on * lerp(.42, 1, lit[i])), r: 0 });
   for (const h of half) for (let q = 0; q < 4; q++) { const k = A(t, c.groups + .5 + (q + 4 * h.low) * .2, .4); for (let l = 0; l < 24; l++) box(X(l), h.y(q), 60, 44, { f: k > 0 ? mix('#22303a', GC[slot(q, 0, h.low, l) / 6 | 0], .8 * k) : '#22303a', r: 0 }); }
   const cells = (h, r, f, y, al, x = X) => { for (let l = 0; l < 12; l++) box(x(l), y, 60, 44, { f: f(l), s: h.c, lw: 5, r: 0, al }); };
-  if (old > 0) { const go = ease(seg(t, c.mirror, c.groups, .06, .24)); cells(half[0], 0, () => C.up, lerp(190, YS + 26, go), old); cells(half[1], 0, () => C.lo, lerp(706, YS + 104, go), old); lab('has to wait', X(12) + 12, YS + 140, { c: C.bad, w: 600, al: old * seg(t, c.mirror, c.groups, .26, .32) }); }
+  if (old > 0) { const go = ease(seg(t, c.mirror, c.groups, .06, .24)); cells(half[0], 0, () => C.up, lerp(190, YS + 26, go), old); cells(half[1], 0, () => C.lo, lerp(706, YS + 104, go), old); lab('has to wait', X(12), YS + 140, { c: C.bad, w: 600, al: old * seg(t, c.mirror, c.groups, .26, .32) }); }
   if (n >= 0) for (const h of half) cells(h, row, l => GC[slot(row, 0, h.low, l) / 6 | 0], lerp(h.y(row), YS + 26, fly), out * clamp(p * 9), l => X(lerp(l, slot(row, 0, h.low, l), fly)));
 }
 
@@ -481,7 +481,7 @@ const S = {
   end(t, c) {
     const z = 7.5, [k, f] = loop(t, 32, .3), w = HIST[1][k].w - ease((f - .55) / .45), qr = A(t, lerp(c.c, c.bye, .55), .4); g.save(); g.globalAlpha = 1 - qr; g.beginPath(); g.rect(C9, 0, 1920, 960); g.clip(); carve(1, k, f, 1920 - w * z, 0, z); g.restore();
     [['Prove it didn’t change.', 'Don’t compute it again.', c.a], ['When the AI stops,', 'ask again.', c.c]].forEach((r, i) => [0, 1].forEach(j => say(r[j], 96, 172 + i * 216 + j * 82, { c: j ? C.fg : C.mute, al: A(t, r[2] + j * .5, .5) }))); const al = A(t, c.bye, .5);
-    line([[96, 540], [1240, 540]], C.line, 3, { al }); [['3.86 → ' + LAST.score.toFixed(2), ['area × time, ' + LESS.vsV6, 'after the deadline'], 1, C.ok], ['−37%', ['cycles', '149 photos'], 4, C.ok], ['$15,500', ['AI usage at API prices', 'up to the deadline'], 6, C.fg]].forEach(([v, l, q, cl]) => { say(v, col(q), 632, { c: cl, al }); l.forEach((x, i) => lab(x, col(q), 690 + i * 50, { al })); }); lab('Team 055: Ssu-Wei Huang, Wei-Lin Chen', 96, 826, { c: C.fg, al });
+    line([[96, 540], [1240, 540]], C.line, 3, { al }); [['3.86 → ' + LAST.score.toFixed(2), ['area × time, ' + LESS.vsV6, 'after the deadline'], 6, C.ok], ['−37%', ['cycles', '149 photos'], 1, C.ok], ['$15,500', ['AI usage at API prices', 'up to the deadline'], 3, C.fg]].forEach(([v, l, q, cl]) => { say(v, col(q), 632, { c: cl, al }); l.forEach((x, i) => lab(x, col(q), 690 + i * 50, { al })); }); lab('Team 055: Ssu-Wei Huang, Wei-Lin Chen', 96, 826, { c: C.fg, al });
     if (qr > 0) { qrCode(C9, 120, qr, ease(seg(t, lerp(c.c, c.bye, .6), c.bye + 1, 0, 1))); lab('Watch it again', C9, 770, { c: C.fg, w: 600, al: qr }); lab('swear01.github.io/cvsd-final-sce', C9, 826, { al: qr, f: 560 }); }
   },
 };
