@@ -716,14 +716,15 @@ window.TIMING = [
 {
 "id": "gain",
 "title": "The redesign gave 6%, nine small steps gave 14%",
-"dur": 43.525,
+"dur": 47.344,
 "cues": {
 "race": 0.0,
-"left": 6.523,
-"win": 11.625,
-"chip": 16.035,
-"small": 27.746,
-"final": 35.895
+"left": 6.526,
+"win": 11.629,
+"chip": 16.038,
+"small": 27.747,
+"final": 35.896,
+"later": 41.191
 },
 "caps": [
 [
@@ -738,11 +739,11 @@ window.TIMING = [
 ],
 [
 2.54,
-6.39,
+6.4,
 "This is a replay of the real simulation, and every flash is a read from the image memory."
 ],
 [
-6.52,
+6.53,
 8.7,
 "Our chip, on the right, only touches the part it needs."
 ],
@@ -753,21 +754,21 @@ window.TIMING = [
 ],
 [
 11.63,
-14.46,
+14.47,
 "It reads less than half as much, and it's done while the old one still has"
 ],
 [
-14.46,
+14.47,
 15.56,
 "a third of its seams to go."
 ],
 [
 16.04,
-17.37,
+17.38,
 "But the score is area times time."
 ],
 [
-17.5,
+17.51,
 20.29,
 "When we built the first real chip, honestly, it was kind of a letdown."
 ],
@@ -808,21 +809,26 @@ window.TIMING = [
 ],
 [
 35.9,
-36.93,
+36.94,
 "None of them looks exciting."
 ],
 [
-37.06,
+37.07,
 39.86,
 "But together they gave us more than twice as much as the big redesign."
 ],
 [
-39.99,
-42.35,
-"Of course, without the redesign, there was nothing to polish."
+41.19,
+43.62,
+"And after the deadline, we got it down to 2.65."
+],
+[
+43.75,
+44.56,
+"More on that later."
 ]
 ],
-"key": "f9faf5a3de41"
+"key": "f86171e3b8f4"
 },
 {
 "id": "choose",

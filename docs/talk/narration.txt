@@ -38,7 +38,7 @@
 # gain | The redesign gave 6%, nine small steps gave 14%
 {race}So was it worth it? Here are both chips on the same photo. This is a replay of the real simulation, and every flash is a read from the image memory. {left}Our chip, on the right, only touches the part it needs. Version 6, on the left, goes over the image again and again. {win}It reads less than half as much, and it's done while the old one still has a third of its seams to go.
 {chip}But the score is area times time. When we built the first real chip, honestly, it was kind of a letdown. A third of the cycles were gone, so the box gets a lot lower. But the chip also got bigger, and the clock got slower. After all that work, we were six percent better.
-{small}The rest came from nine small steps in the next 17 hours. The biggest one is almost funny. We put two inverters in front of every SRAM clock pin, and that alone gave us almost five percent. {final}None of them looks exciting. But together they gave us more than twice as much as the big redesign. Of course, without the redesign, there was nothing to polish.
+{small}The rest came from nine small steps in the next 17 hours. The biggest one is almost funny. We put two inverters in front of every SRAM clock pin, and that alone gave us almost five percent. {final}None of them looks exciting. But together they gave us more than twice as much as the big redesign. {1200}{later}And after the deadline, we got it down to 2.65. More on that later. {1600}
 
 # choose | We didn't tune for the scored images
 {fair}How do you decide what to keep? We had one rule: never tune for the two public images that get scored. So we picked our window settings on 75 photos, and checked them on 74 others.
