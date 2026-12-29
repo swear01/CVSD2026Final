@@ -431,9 +431,10 @@ const S = {
     [['+2% area', X0 + AREA[0] * sx - 340, Y0 - 32, 580, C.fg], ['−7% time', X0 + 24, Y0 - tm[2] * sy + 88, 670, C.ok]].forEach(([s, x, y, y1, cl]) => say(s, lerp(x, C9, back), lerp(y, y1, back), { c: cl, al: ls }));
     // the number and the reasons
     big(at.toFixed(2), C9, 330); lab('area × time', C9, 400); lab((k1 > 0 ? NS[ver] : OLD[Math.round(kp)][3]).toFixed(2) + ' ns', R, 400, { c: C.fg, w: 600, a: 'right' });
-    const why = (r, from, to, gap = .45) => r.forEach((s, i) => lab(s, C9, 540 + i * 60, { c: C.fg, f: 560, al: A(t, from + i * gap, .4) * (1 - A(t, to - .3, .3)) }));
-    why(['3:2 clock', 'SRAMs in a ring', '11-bit costs', 'early backtrace'], lerp(c.score, c.five, .46), c.five, .4); why(['a row every 5 cycles, not 6', '1.16 → 1.10 ns'], c.five + .2, c.bigger, 1.5);
-    [['a bigger chip', c.wide + .2], ['1.10 → 1.04 ns', c.room + 1.3], ['new image write-back', c.write + .3]].forEach(([s, q], i) => lab(s, C9, 540 + i * 60, { c: C.fg, f: 560, al: A(t, q, .4) * old }));
+    const why = (s, i, from, to) => say(s, C9, 570 + i * 100, { al: A(t, from, .4) * (1 - A(t, to - .3, .3)) });      // only the big steps, in big letters
+    why('Meet in the middle', 0, c.score + .1, lerp(c.score, c.five, .5)); why('3:2 clock', 0, lerp(c.score, c.five, .5), c.five); why('SRAM ring', 1, lerp(c.score, c.five, .62), c.five);      // the first one is v7
+    why('5 cycles a row', 0, c.five + .2, c.bigger); why('Faster clock', 1, c.five + 1.5, c.bigger);
+    why('Bigger chip', 0, c.wide + .2, c.drop + .2); why('Faster clock', 1, c.room + 1.3, c.drop + .2); why('Fewer cycles', 2, c.write + .3, c.drop + .2);
   },
 
   models(t, c) {
