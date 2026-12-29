@@ -406,15 +406,23 @@ const S = {
   },
 
   ai(t, c) {
-    const o = 1 - A(t, c.human - .3, .4), D = window.DAILY; if (o > 0) { g.save(); g.globalAlpha = o; const k = seg(t, 0, c.tokens, .05, .85) * 34, w = 1736 / D.length, h = 5.6, m = seg(t, 0, c.tokens, .85, .95), q = A(t, c.tokens - .1, .5), $ = A(t, lerp(c.tokens, c.human, .6), .5);
+    const o = 1 - A(t, c.human - .3, .4), D = window.DAILY; if (o > 0) { g.save(); g.globalAlpha = o; const k = seg(t, 0, c.tokens, .05, .85) * 34, w = 1736 / D.length, h = 5.6, m = seg(t, 0, c.tokens, .3, .4), q = A(t, c.tokens - .1, .5), $ = A(t, lerp(c.tokens, c.human, .6), .5);
       g.save(); g.globalAlpha *= 1 - q; D.forEach((d, i) => { const q = ease(clamp(k - i)), b = d[2] * h * q, a = d[1] * h * q; box(96 + i * w, 890 - b, w - 8, b, { f: C.up, r: 0 }); box(96 + i * w, 890 - b - a, w - 8, a, { f: C.lo, r: 0 }); }); line([[96, 892], [R, 892]], C.mute, 3); lab('Nov. 21', 96, 944); lab('Dec. 23', R, 944, { a: 'right' }); g.restore();
       const n = 1 - A(t, c.tokens - .3, .3); big(Math.round(810 * ease(k / 34)), 96, 330, { al: n }); lab('agent hours', 96, 400, { al: n }); say('Claude 60%', col(5), 240, { c: C.lo, al: m * n }); say('Codex 40%', col(5), 330, { c: C.up, al: m * n });
       big('38 billion', 96, 330, { al: q }); lab('tokens read, 98% from the cache', 96, 395, { al: q }); const wr = A(t, lerp(c.tokens, c.human, .42), .5); big('110 million', 96, 590, { al: wr }); lab('tokens written', 96, 655, { al: wr }); big('$15,500', 96, 850, { c: C.ok, al: $ }); lab('at API list prices', 96, 925, { al: $ }); g.restore(); }
-    const u = A(t, c.human, .4); if (u <= 0) return; g.save(); g.globalAlpha = u; const o1 = ease(seg(t, c.try, c.again, .7, .88)), o2 = ease(seg(t, c.again, c.end, .5, .66)), Y = 830; box(0, Y, 1920, 90, { f: '#1b242d', r: 0 }); for (let i = 0; i < 12; i++) box(96 + i * 146, Y + 41, 70, 8, { f: '#46525e', r: 0 });
-    const hm = 1 - A(t, c.try - .3, .4); [['Ssu-Wei Huang', 'ran the AI sessions', 0, C.up, 1], ['Wei-Lin Chen', 'brought the ideas', .5, C.ok, 7]].forEach(r => { say(r[0], col(r[4]), 290, { c: r[3], al: hm * A(t, c.human + .2, .5) }); say(r[1], col(r[4]), 390, { w: 400, al: hm * A(t, lerp(c.roles, c.no, r[2]), .4) }); }); say('Twice, we said no.', 96, 620, { al: hm * A(t, c.no, .5) });
-    const car = 160 + 400 * ease(seg(t, c.human, c.try, 0, .8)) + 876 * ease(seg(t, c.try, c.again, .84, 1)) + 330 * ease(seg(t, c.again, c.end, .6, .85)); box(car - 64, Y + 14, 128, 62, { f: C.lo, r: 4 }); T('AI', car, Y + 59, { s: 40, w: 600, a: 'center', c: C.bg });
-    [[col(5), o1], [col(11), o2]].forEach(([x, k]) => { g.save(); g.translate(x, Y - 20); box(-12, 0, 24, 110, { f: '#8c9aa8', r: 0 }); g.rotate(-k * 1.35); for (let q = 0; q < 6; q++) box(q * 40, -12, 40, 24, { f: q % 2 ? '#fff' : k > .5 ? C.ok : C.bad, r: 0 }); g.restore(); });
-    [[c.try, c.again, 1, '“26 hours are', 'not enough.”', '“Try it.”', .55], [c.again, c.end, 7, '“That’s it', 'for today.”', '“Keep going.”', .3]].forEach(r => { const a = A(t, r[0], .5), b = seg(t, r[0], r[1], r[6], r[6] + .06), x = col(r[2]); lab('AI', x, 200, { al: a }); say(r[3], x, 290, { al: a * (1 - .5 * b) }); say(r[4], x, 376, { al: a * (1 - .5 * b) }); lab('We', x, 500, { al: b }); say(r[5], x, 590, { c: C.ok, al: b }); }); g.restore();
+    const u = A(t, c.human, .4), Y = 830; if (u <= 0) return; g.save(); g.globalAlpha = u; box(0, Y, 1920, 90, { f: '#1b242d', r: 0 }); for (let i = 0; i < 12; i++) box(96 + i * 146, Y + 41, 70, 8, { f: '#46525e', r: 0 });
+    const car = x => { box(x - 64, Y + 14, 128, 62, { f: C.lo, r: 4 }); T('AI', x, Y + 59, { s: 40, w: 600, a: 'center', c: C.bg }); }, w1 = 1 - A(t, c.wish - .3, .3), hm = 1 - A(t, c.try - .3, .4);
+    if (w1 > 0) { g.save(); g.globalAlpha *= w1;                              // the barrier
+      [['Ssu-Wei Huang', 'ran the AI sessions', 0, C.up, 1], ['Wei-Lin Chen', 'brought the ideas', .5, C.ok, 7]].forEach(r => { say(r[0], col(r[4]), 290, { c: r[3], al: hm * A(t, c.human + .2, .5) }); say(r[1], col(r[4]), 390, { w: 400, al: hm * A(t, lerp(c.roles, c.no, r[2]), .4) }); });
+      const k = ease(seg(t, c.try, c.wish, .7, .86)), b = seg(t, c.try, c.wish, .7, .76), a = A(t, c.try, .5); car(160 + 400 * ease(seg(t, c.human, c.try, 0, .8)) + 1500 * ease(seg(t, c.try, c.wish, .8, 1)));
+      g.save(); g.translate(col(5), Y - 20); box(-12, 0, 24, 110, { f: '#8c9aa8', r: 0 }); g.rotate(-k * 1.35); for (let q = 0; q < 6; q++) box(q * 40, -12, 40, 24, { f: q % 2 ? '#fff' : k > .5 ? C.ok : C.bad, r: 0 }); g.restore();
+      lab('AI', 96, 200, { al: a }); say('“26 hours are not enough.”', 96, 290, { al: a * (1 - .5 * b) }); lab('We', 96, 420, { al: b }); say('“Try it.”', 96, 510, { c: C.ok, al: b }); g.restore(); }
+    const w2 = A(t, c.wish, .4); if (w2 > 0) { g.save(); g.globalAlpha *= w2;   // the road is the score, to scale
+      const X = s => 96 + (3.45 - s) * 2304, half = lerp(c.got, c.end, .4), x = lerp(-80, X(3.33), ease(seg(t, c.ask, c.got, .1, .9))) + (X(3.11) - X(3.33)) * ease(seg(t, c.got, half, 0, .7)) + (X(2.7946) - X(3.11)) * ease(seg(t, half, c.end, .05, .6)), q = 1 - A(t, c.got - .2, .3);
+      lab('A classmate’s tip', 96, 200, { al: q }); say('Don’t say how.', 96, 290, { c: C.mute, al: q * A(t, lerp(c.wish, c.ask, .3), .4) }); say('Say the score.', 96, 376, { al: q * A(t, lerp(c.wish, c.ask, .65), .4) });
+      [3.35, 3, 2.8].forEach((s, i) => { const al = A(t, lerp(c.ask, c.got, [.42, .62, .8][i]), .4), f = x >= X(s) ? C.ok : C.mute; box(X(s) - 4, 690, 8, 230, { f, r: 0, al }); say(s.toFixed(i ? 1 : 2), X(s), 660, { c: f, a: 'center', al }); });
+      const d = A(t, c.got, .4), e = A(t, half, .4); big('3.11', 96, 330, { al: d }); lab('handed in', 96, 400, { al: d }); big('2.79', col(7), 330, { c: C.ok, al: e }); lab('experiment, not submitted', col(7), 400, { al: e }); car(x); g.restore(); }
+    g.restore();
   },
 
   end(t, c) {
