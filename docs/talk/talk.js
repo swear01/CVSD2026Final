@@ -413,25 +413,24 @@ const S = {
       { const al = seg(t, c.hit, c.end, .5, .6), w = say('−1.9% cycles', C9, 916, { c: C.ok, al }); lab('overall', C9 + w + 12, 916, { al }); } g.restore(); }
   },
 
-  more(t, c) {                                                             // the scores are AFTER.steps in data.js; the box is area (from 0) x time (from 0), like in the scene `gain`
-    const S = window.AFTER.steps, V = window.VERSIONS.at(-1), P = [V[1], ...S.map(s => s[1])], NS = [V[3], ...S.map(s => s[3])], AREA = [3.488116, 3.564560], NEW = LATE, X = i => 108 + i * 292, Y = v => 300 + (P[0] - v) * 1000;
-    const k1 = ease(seg(t, c.score, c.five, .3, .75)), k2 = ease(seg(t, c.five, c.bigger, .3, .75)), up = A(t, c.bigger, .8), back = A(t, c.drop - .1, .9), k3 = ease((t - c.drop - .55) / 1.1), wide = A(t, c.wide + .3, .8), cl = A(t, c.room + 1.3, .9), wb = A(t, c.write + .4, .8), ls = A(t, c.less, .4), cv = 1 - up * (1 - clamp(back * 2.5 - 1.5));
-    const tm = [S[1][2] * S[1][3], S[1][2] * S[2][3], S[2][2] * S[2][3]].map(v => v / 1000), a = lerp(...AREA, wide), h = lerp(lerp(tm[0], tm[1], cl), tm[2], wb), at = lerp(lerp(lerp(P[0], P[1], k1), P[2], k2), P[3], k3), old = 1 - A(t, c.drop - .1, .4), ver = Math.round(k1 + k2 + k3);      // the number goes down together with the curve
-    // the curve: four designs
-    line([[242, 420], [242, 890]], C.mute, 4, { dash: [18, 14], al: cv }); lab('deadline', 262, 884, { al: cv });
-    [k1, k2, k3].forEach((k, i) => line([[X(i), Y(P[i])], [X(i + 1), Y(P[i + 1])]], NEW, 8, { k, al: cv }));
-    P.forEach((p, i) => { const on = [1, clamp(k1 * 8 - 7), clamp(k2 * 8 - 7), clamp(k3 * 8 - 7)][i]; box(X(i) - 12, Y(p) - 12, 24, 24, { f: NEW, r: 12, al: on * cv }); lab(p.toFixed(2), X(i) - 12, Y(p) - 84, { c: C.fg, w: 600, al: on * cv }); lab(NS[i].toFixed(2) + ' ns', X(i) - 12, Y(p) - 36, { al: on * cv }); });
-    // the third dot opens into its box, the box changes its shape and closes again
-    const m = up * (1 - back), X0 = 242, Y0 = 880, sx = 278, sy = 8; if (m > 0) {
-      const W = a * sx, HH = h * sy, w0 = AREA[0] * sx, h0 = tm[0] * sy, x = lerp(X(2) - 12, X0, m), y = lerp(Y(P[2]) - 12, Y0 - HH, m), s = clamp(m * 4 - 3);
-      box(x, y, lerp(24, W, m), lerp(24, HH, m), { f: mix(NEW, '#46525e', m), r: 12 * (1 - m) }); box(X0, Y0 - h0, w0, h0 - HH, { f: '#3f7f58', r: 0, al: ls * s }); box(X0 + w0, Y0 - HH, W - w0, HH, { f: '#fff', r: 0, al: ls * s }); box(X0, Y0 - h0, w0, h0, { s: C.fg, lw: 3, r: 0, al: s * wide });
-      line([[X0, Y0 + 24], [1240, Y0 + 24]], C.mute, 4, { head: 14, al: s }); lab('area', 1240, Y0 + 76, { a: 'right', al: s }); line([[X0 - 24, Y0], [X0 - 24, PY]], C.mute, 4, { head: 14, al: s }); lab('time', 96, PY + 30, { al: s }); }
-    [['+2% area', X0 + AREA[0] * sx - 340, Y0 - 32, 580, C.fg], ['−7% time', X0 + 24, Y0 - tm[2] * sy + 88, 670, C.ok]].forEach(([s, x, y, y1, cl]) => say(s, lerp(x, C9, back), lerp(y, y1, back), { c: cl, al: ls }));
-    // the number and the reasons
-    big(at.toFixed(2), C9, 330); lab('area × time', C9, 400); lab(NS[ver].toFixed(2) + ' ns', R, 400, { c: C.fg, w: 600, a: 'right' });
-    const why = (r, from, to, gap = .45) => r.forEach((s, i) => lab(s, C9, 540 + i * 60, { c: C.fg, f: 560, al: A(t, from + i * gap, .4) * (1 - A(t, to - .3, .3)) }));
-    why(['3:2 clock', 'SRAMs in a ring', '11-bit costs', 'early backtrace'], c.score + .2, c.five, .55); why(['a row every 5 cycles, not 6', '1.16 → 1.10 ns'], c.five + .2, c.bigger, 1.5);
-    [['a bigger chip', c.wide + .2], ['1.10 → 1.04 ns', c.room + 1.3], ['new image write-back', c.write + .3]].forEach(([s, q], i) => lab(s, C9, 540 + i * 60, { c: C.fg, f: 560, al: A(t, q, .4) * old }));
+  more(t, c) {                                                             // left: the score of every version; right: area (from 0) x time (from 0) of the same version, both to scale
+    const S = window.AFTER.steps, B = window.AFTER.boxes, OLD = [window.EARLY, ...window.VERSIONS], n = OLD.length - 1, ALL = [...OLD.map(v => [v[1], v[4], v[2] * v[3] / 1000, v[3]]), ...S.map((s, i) => [s[1], B[i][0], s[2] * s[3] / 1000, s[3]])], N = ALL.length - 1;      // [score, area, time in us, clock]
+    const X = i => i <= n ? 108 + i * 56 : 724 + (i - n) * 128, Y = v => 270 + (ALL[0][0] - v) * 366, k0 = seg(t, c.score, c.five, .04, .5) * n, k1 = ease(seg(t, c.score, c.five, .55, .85)), k2 = ease(seg(t, c.five, c.bigger, .3, .75)), kw = A(t, c.wide + .3, .8), kc = A(t, c.room + 1.3, .9), kb = A(t, c.write + .4, .8), k3 = ease((t - c.drop - .1) / 1.1);
+    const k = k0 + k1 + k2 + k3, i0 = Math.min(N - 1, Math.floor(k)), f = k - i0, mixv = j => lerp(ALL[i0][j], ALL[i0 + 1][j], f), at = mixv(0), last = B[2], tm = [ALL[N - 1][2], S[1][2] * S[2][3] / 1000, ALL[N][2]], a = k2 < 1 ? mixv(1) : lerp(ALL[N - 1][1], ALL[N][1], kw), h = k2 < 1 ? mixv(2) : lerp(lerp(tm[0], tm[1], kc), tm[2], kb);
+    const pts = (from, to) => { const r = []; for (let i = from; i <= Math.min(to, i0); i++) r.push([X(i), Y(ALL[i][0])]); if (i0 < to && k > from) r.push([lerp(X(i0), X(i0 + 1), f), Y(at)]); return r; }, dl = clamp(k - n + 1), on = i => clamp((k - i) * 5 + 1);
+    line([[792, 470], [792, 890]], C.mute, 4, { dash: [18, 14], al: dl }); lab('deadline', 772, 884, { a: 'right', al: dl });
+    line(pts(0, n), '#7c8a97', 8); if (k > n) line(pts(n, N), LATE, 8); ALL.forEach((v, i) => box(X(i) - 11, Y(v[0]) - 11, 22, 22, { f: i < n ? '#7c8a97' : LATE, r: 11, al: on(i) }));
+    lab(ALL[0][0].toFixed(2), 96, Y(ALL[0][0]) - 32, { c: C.fg, w: 600 }); lab('Dec. 16', 200, Y(ALL[0][0]) - 32); [1, 3, 5, 7, 9, 11].forEach(i => lab(OLD[i][0], X(i), Y(ALL[i][0]) + 62, { a: 'center', al: on(i) }));
+    for (let i = n; i <= N; i++) { const l = i > n, x = l ? X(i) - 12 : X(i) + 12, y = Y(ALL[i][0]) - (l ? 0 : 40), o = { a: l ? 'left' : 'right', al: on(i) }; lab(ALL[i][0].toFixed(2), x, y - 84, { ...o, c: C.fg, w: 600 }); lab(ALL[i][3].toFixed(2) + ' ns', x, y - 36, o); }
+    // the box: the outline is the first version
+    big(at.toFixed(2), C9, 330); lab('area × time', C9, 400); lab((k3 > .5 || kc > .5 ? ALL[N][3] : ALL[Math.min(N - 1, Math.round(k))][3]).toFixed(2) + ' ns', R, 400, { c: C.fg, w: 600, a: 'right' });
+    const sx = 136, sy = 2.55, X0 = 1310, Y0 = 860, w = a * sx, hh = h * sy; box(X0, Y0 - hh, w, hh, { f: k > n ? '#4d4630' : '#46525e', r: 0 }); box(X0, Y0 - ALL[0][2] * sy, ALL[0][1] * sx, ALL[0][2] * sy, { s: C.mute, lw: 3, r: 0 }); box(X0, Y0 - tm[0] * sy, ALL[N - 1][1] * sx, tm[0] * sy, { s: C.fg, lw: 3, r: 0, al: A(t, c.wide, .4) });      // white: the version before the last one
+    line([[X0, Y0 + 14], [R, Y0 + 14]], C.mute, 4, { head: 14 }); lab('area', R, Y0 + 62, { a: 'right' }); line([[X0 - 14, Y0], [X0 - 14, 440]], C.mute, 4, { head: 14 }); g.save(); g.translate(X0 - 32, 650); g.rotate(-Math.PI / 2); lab('time', 0, 0, { a: 'center' }); g.restore();
+    const ls = A(t, c.less, .4); say('+2% area', X0 + 24, Y0 - 114, { al: ls }); say('−7% time', X0 + 24, Y0 - 30, { c: C.ok, al: ls });
+    const why = (s, i, from, to) => say(s, col(4), 230 + i * 88, { al: A(t, from, .4) * (1 - A(t, to - .3, .3)) });      // only the big steps, in big letters
+    why('Meet in the middle', 0, c.score + .1, lerp(c.score, c.five, .5)); why('3:2 clock', 0, lerp(c.score, c.five, .5), c.five); why('SRAM ring', 1, lerp(c.score, c.five, .62), c.five);      // the first one is v7
+    why('5 cycles a row', 0, c.five + .2, c.bigger); why('Faster clock', 1, c.five + 1.5, c.bigger);
+    why('Bigger chip', 0, c.wide + .2, 99); why('Faster clock', 1, c.room + 1.3, 99); why('Fewer cycles', 2, c.write + .3, 99);
   },
 
   models(t, c) {
@@ -448,7 +447,7 @@ const S = {
     const o = 1 - A(t, c.human - .3, .4), D = window.DAILY; if (o > 0) { g.save(); g.globalAlpha = o; const k = seg(t, 0, c.tokens, .05, .85) * 34, w = 1736 / D.length, h = 5.6, m = seg(t, 0, c.tokens, .3, .4), q = A(t, c.tokens - .1, .5);
       g.save(); g.globalAlpha *= 1 - q; D.forEach((d, i) => { const q = ease(clamp(k - i)), b = d[2] * h * q, a = d[1] * h * q; box(96 + i * w, 890 - b, w - 8, b, { f: C.up, r: 0 }); box(96 + i * w, 890 - b - a, w - 8, a, { f: C.lo, r: 0 }); }); line([[96, 892], [R, 892]], C.mute, 3); lab('Nov. 21', 96, 944); lab('Dec. 23', R, 944, { a: 'right' }); g.restore();
       const n = 1 - A(t, c.tokens - .3, .3); big(Math.round(810 * ease(k / 34)), 96, 330, { al: n }); lab('agent hours', 96, 400, { al: n }); say('Claude 60%', col(5), 240, { c: C.lo, al: m * n }); say('Codex 40%', col(5), 330, { c: C.up, al: m * n });
-      const rows = [['Codex', '338M', '23.5B', '42M', '$9,593', C.up], ['Opus 5.5', '89M', '8.1B', '32M', '$2,957', C.lo], ['Opus 5.6', '82M', '5.1B', '26M', '$2,189', C.lo], ['Others', '39M', '1.4B', '11M', '$812', C.lo], ['Total', '548M', '38.1B', '110M', '$15,551', C.fg]], ts = i => A(t, c.tokens + [.2, .55, .9, 1.25, 1.75][i], .4), cl = (s, j, y, o) => T(s, col(6 + 2 * (j - 1)) + 122, y, { s: 50, a: 'right', ...o });      // numbers: README.md
+      const rows = [['Codex', '338M', '23.5B', '42M', '$9,593', C.up], ['Opus 5.5', '89M', '8.1B', '32M', '$2,957', C.lo], ['Opus 5.6', '82M', '5.1B', '26M', '$2,189', C.lo], ['Others', '39M', '1.4B', '11M', '$812', C.fg], ['Total', '548M', '38.1B', '110M', '$15,551', C.fg]], ts = i => A(t, c.tokens + [.2, .55, .9, 1.25, 1.75][i], .4), cl = (s, j, y, o) => T(s, col(6 + 2 * (j - 1)) + 122, y, { s: 50, a: 'right', ...o });      // numbers: README.md
       ['read', 'cache read', 'written', 'cost'].forEach((s, j) => cl(s, j + 1, 200, { s: 40, c: C.mute, al: q })); lab('tokens', 96, 200, { al: q });
       rows.forEach((r, i) => { const y = 296 + i * 112 + (i > 3 ? 12 : 0), al = ts(i), tot = i > 3; line([[96, y - 72], [R, y - 72]], tot ? C.fg : C.line, tot ? 4 : 2, { k: al, al }); T(r[0], 96, y, { s: 50, c: r[5], al }); [1, 2, 3, 4].forEach(j => cl(r[j], j, y, { w: tot && j > 3 ? 600 : 400, al: tot && j > 3 ? A(t, c.cost + .3, .5) : al })); });
       lab('Others: Fable 5.2, Sonnet 5.5, Haiku 5.5', 96, 850, { al: ts(3) }); lab('at API list prices; Codex auto-review not priced', 96, 906, { al: ts(3) }); g.restore(); }
