@@ -668,15 +668,15 @@ window.TIMING = [
 {
 "id": "gain",
 "title": "The redesign gave 6%, nine small steps gave 14%",
-"dur": 46.231,
+"dur": 46.262,
 "cues": {
 "race": 0.0,
-"left": 6.539,
-"win": 11.644,
-"chip": 16.501,
-"small": 27.613,
-"final": 35.358,
-"later": 40.67
+"left": 6.537,
+"win": 11.64,
+"chip": 16.498,
+"small": 27.621,
+"final": 35.403,
+"later": 40.715
 },
 "caps": [
 [
@@ -726,46 +726,46 @@ window.TIMING = [
 ],
 [
 20.27,
-22.78,
+22.79,
 "A third of the cycles were gone, so the box gets a lot lower."
 ],
 [
-22.91,
-25.07,
+22.92,
+25.08,
 "But the chip also got bigger, and the clock got slower."
 ],
 [
-25.2,
-27.13,
+25.21,
+27.14,
 "After all that work, we were six percent better."
 ],
 [
-27.61,
-29.98,
+27.62,
+30.03,
 "The rest came from nine small steps in the next 17 hours."
 ],
 [
-30.11,
-33.52,
+30.16,
+33.57,
 "For the biggest one, we put two inverters in front of every SRAM clock pin,"
 ],
 [
-33.52,
-35.23,
+33.57,
+35.27,
 "and that alone gave us almost five percent."
 ],
 [
-35.36,
-37.94,
+35.4,
+37.99,
 "Together they gave us more than twice as much as the big redesign."
 ],
 [
-40.67,
-43.45,
-"And after the deadline, we kept going, down to 2.65."
+40.72,
+43.48,
+"And after the deadline, we kept going, down to 2.61."
 ]
 ],
-"key": "af5af7eaf984"
+"key": "14bb698338fd"
 },
 {
 "id": "choose",
@@ -1158,16 +1158,16 @@ window.TIMING = [
 {
 "id": "more",
 "title": "The score, before and after the deadline",
-"dur": 18.785,
+"dur": 18.748,
 "cues": {
 "score": 0.0,
 "five": 3.032,
 "bigger": 6.171,
 "wide": 7.624,
-"room": 8.617,
-"write": 11.135,
-"less": 12.62,
-"drop": 14.865
+"room": 8.616,
+"write": 11.132,
+"less": 12.617,
+"drop": 14.762
 },
 "caps": [
 [
@@ -1197,16 +1197,16 @@ window.TIMING = [
 ],
 [
 12.62,
-14.73,
-"Two percent more area, seven percent less time."
+14.63,
+"Two percent more area, eight percent less time."
 ],
 [
-14.86,
-17.61,
-"The score multiplies them, so it goes down to 2.65."
+14.76,
+17.57,
+"The score multiplies them, so it goes down to 2.61."
 ]
 ],
-"key": "f9630fbe597f"
+"key": "3c0ee072be96"
 },
 {
 "id": "models",

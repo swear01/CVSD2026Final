@@ -43,7 +43,7 @@ window.STEPS = [['v7', 'New architecture', '−5.9%'], ['v8', 'Inverters before 
 // Failing setup endpoints at 1.54 ns, best routed layout so far (Dec. 23, 18:00 to 22:00; the work stopped at 42 and went on at 20:23). Source: wiki, What-Failed, and the session log of that evening.
 window.ENDS = [113, 66, 50, 42, 40, 31, 26, 24, 15, 14, 13, 12, 6, 3, 0];
 // The last version. last.py writes this line from last.json: do not edit it here.
-window.LAST = {"name": "v28.9", "cycles": 71448, "ns": 1.04, "area": 3.564560369, "score": 2.6487};
+window.LAST = {"name": "v28.10", "cycles": 70506, "ns": 1.04, "area": 3.564560369, "score": 2.6138};
 // The designs from after the deadline: v28.1, v28.7 and the last one. Details and sources: README.md.
 // steps: [release, A x T / 1e11, cycles PAT2 + PAT5, outside clock period in ns]. paths: endpoints too slow at 1.06 ns after the clock tree, same netlist, old SRAM places against the ring.
 // boxes, for the end of the scene `gain`, same units as VERSIONS: [die mm^2, time PAT2 + PAT5 in us, outside clock in ns].
