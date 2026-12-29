@@ -129,17 +129,18 @@ function showPrompt(t) {
 }
 
 // ---- pointer: the controls come with the mouse or a tap, and stay while they are in use or the talk is paused
+const stage = e => !waiting() && !e.composedPath().some(x => x === $('bar') || x === $('start'));        // the picture and the empty space around it; not closest(): a clicked icon may be replaced by now
 let until = 0, tapped = -1e3, kind = 'mouse';
 const wake = () => until = now() + 2.5, held = () => waiting() || drag || menu || !playing && !atEnd() || kind === 'mouse' && $('bar').matches(':hover');
-addEventListener('pointerdown', e => { kind = e.pointerType; if (e.target !== cv) wake(); }, true);
+addEventListener('pointerdown', e => { kind = e.pointerType; if (!stage(e)) wake(); }, true);
 addEventListener('pointermove', e => { kind = e.pointerType; if (kind === 'mouse') wake(); });
 document.documentElement.addEventListener('mouseleave', () => until = 0);
-cv.addEventListener('click', e => {
-  if (menu) return openMenu(null); if (kind === 'mouse') return atEnd() || toggle();
+document.body.addEventListener('click', e => {
+  if (!stage(e) || !e.detail) return; if (menu) return openMenu(null); if (kind === 'mouse') return atEnd() || toggle();
   const side = e.clientX < innerWidth / 3 ? -1 : e.clientX > innerWidth * 2 / 3 ? 1 : 0, twice = e.timeStamp - tapped < 350; tapped = e.timeStamp;        // touch: a tap shows or hides the controls, two taps at a side jump
   if (twice && side) { skip(10 * side); wake(); } else if (document.body.classList.contains('idle')) wake(); else until = 0;
 });
-cv.addEventListener('dblclick', () => { if (kind === 'mouse') fullScreen(); });        // its two clicks have cancelled each other
+document.body.addEventListener('dblclick', e => { if (stage(e) && kind === 'mouse') fullScreen(); });        // its two clicks have cancelled each other
 addEventListener('resize', fit); addEventListener('pagehide', () => prompt && prompt.w.close());
 ['fullscreenchange', 'webkitfullscreenchange'].forEach(k => document.addEventListener(k, show));
 function begin() {
