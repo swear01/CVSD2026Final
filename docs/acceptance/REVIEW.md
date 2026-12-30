@@ -16,7 +16,7 @@ Abbreviations:
 - `CMP` is docs/goal/COMPLIANCE_1540.md.
 - `M09`/`M11`/`M30` are the memory files project-sce-cool-rulings-1209/1211/1130.
 - `CD:id` is ~/.local/state/sce-cool-draft/cool_544882_after1202.md.
-- `L:n` is docs/LEDGER.md line n.
+- `L:n` is line n of our working log, which is not in this repository.
 - `RC#n` is docs/goal/RULECHK_v231.md row n.
 
 ## A. Submission format (SPEC p.30-35)

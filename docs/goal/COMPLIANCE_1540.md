@@ -10,7 +10,7 @@
 - `T:n` = ~/agent-memory/projects/cvsd-final-sce/ta-cool-rulings.md 第 n 行。
 - `M30/M08/M09/M11:n` = 記憶 project-sce-cool-rulings-1130/1208/1209/1211.md；`IO:n` io-latency-q19；`Q25m:n` sram-gds-nooverlap；`DC:n` compliant-dc；`PG:n` pathgroup-ruling；`DP:n` declared-period-sdf（皆在 ~/.claude/projects/-home-swear01--agent-worktrees-cvsd-final-sce-main/memory/）。
 - `CD:id` = ~/.local/state/sce-cool-draft/cool_544882_after1202.md 的 TA 回覆 entry id（12/02 後）。`REM:n` = ~/.local/state/sce-xmodel/remit-r1540-common.md；`SDCTA:n` = remit-sdc-ta-text.md。
-- `L:n` = docs/LEDGER.md 第 n 行；`CK` = r1540x/w3-exec/gates100/bank/ustep868/results/us8d/final/checks.tsv（DRAFT 範例，OVERALL FAIL 僅為該候選未過，不影響 gate 對照）；`AUD` = gates100/signoff/audit.py。
+- `L:n` = 工作日誌第 n 行（日誌不在這個 repo）；`CK` = r1540x/w3-exec/gates100/bank/ustep868/results/us8d/final/checks.tsv（DRAFT 範例，OVERALL FAIL 僅為該候選未過，不影響 gate 對照）；`AUD` = gates100/signoff/audit.py。
 - 使用者 12/13 決定（L:9511）：C15 LVS 與 A67 採「每候選寬鬆篩」（只擋明確錯誤）；嚴格版僅供參考。
 
 ## 一、對照表

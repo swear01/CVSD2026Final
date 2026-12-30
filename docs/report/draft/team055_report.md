@@ -90,11 +90,11 @@ The bottom-row argmin is streamed: each row-127 chunk is reduced as it leaves s2
 
 ## 3.1 Layout
 
-![Full chip, all layers (Innovus, final database).](../../o3/report231/full_chip.png)
+![Full chip, all layers (Innovus, final database).](../shots231/full_chip.png)
 
-![Placement view with routing and power hidden: 28 SRAM macros in 4 rows × 7 columns and two standard-cell channels.](../../o3/report231/full_chip_placement.png)
+![Placement view with routing and power hidden: 28 SRAM macros in 4 rows × 7 columns and two standard-cell channels.](../shots231/full_chip_placement.png)
 
-![Zoom on the lower-left corner: pointer macro G_PTR_0, image macros G_IMG_0 and G_IMG_2, the standard-cell channel and I/O pins.](../../o3/report231/sram_zoom.png)
+![Zoom on the lower-left corner: pointer macro G_PTR_0, image macros G_IMG_0 and G_IMG_2, the standard-cell channel and I/O pins.](../shots231/sram_zoom.png)
 
 | Item | Value |
 |---|---|
@@ -115,9 +115,9 @@ The bottom-row argmin is streamed: each row-127 chunk is reduced as it leaves s2
 | DRC, connectivity, antenna | Innovus | No violations |
 | SRAM overlap | Innovus | 0 overlaps, minimum gap 0.6 µm |
 
-![ICV DRC summary on the final GDS: clean, 0 violations.](../../o3/report231/drc_result.png)
+*(ICV DRC summary on the final GDS: clean, 0 violations.: picture not in this repository)*
 
-![ICV LVS summary, final GDS vs post-route netlist with the SRAM as a black box.](../../o3/report231/lvs_result.png)
+*(ICV LVS summary, final GDS vs post-route netlist with the SRAM as a black box.: picture not in this repository)*
 
 The LVS mismatch is limited to the SRAM black-box ports. The design-level compare is clean. IC Validator also reports two text-short entries, VDD with `VDD:` and VSS with `VSS:`; in each pair both labels name the same supply net.
 

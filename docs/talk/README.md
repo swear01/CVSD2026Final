@@ -42,7 +42,7 @@ The keys also work in the prompter window.
 
 ## Publish
 
-`node build.js /var/tmp/talk` writes `cvsd-talk.html`, the whole talk in one file, and `site/`, the same page for the web. `site/` is the content of the branch `gh-pages`. The site is public, although this repository is private.
+`node build.js /var/tmp/talk` writes `cvsd-talk.html`, the whole talk in one file, and `site/`, the same page for the web. `site/` is the content of the branch `gh-pages`.
 
 ## Change it
 
@@ -56,7 +56,7 @@ The keys also work in the prompter window.
 - `layouts.js`: the real cell placement of each version (pictures only), used in `gain` at one scale. The boxes there split the time into the 22,016 cycles that move the images in and out and the rest.
 - `node test.js <PATTERN directory>` (the course's patterns are not in this repo) checks the live algorithm against the course's golden images, the "1 in 9" figure, the measured windows, and that the two halves with the 7-bit tie keys give the golden seam.
 - Speed and pauses of the voice: top of `say.py`.
-- The QR code on the last page (`QR` in `data.js`, `qrCode` in `talk.js`) opens the public page, not this private repository.
+- The QR code on the last page (`QR` in `data.js`, `qrCode` in `talk.js`) opens the public page.
 - When a number changes, change `docs/slides/slides.tex` too.
 
 Fonts: Fira Sans (SIL Open Font License 1.1), subset. Icons of the player: [Material Icons](https://github.com/google/material-design-icons) by Google (Apache License 2.0), in `icons.js`.

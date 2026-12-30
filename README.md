@@ -23,31 +23,31 @@ team055: [swear01](https://github.com/swear01) and [No-one-Here1111](https://git
 v27.10 replaces v27.9 (submission v15, 1.56 ns, 3,502,272.578 um^2, 57,691 cycles). Only the layout was edited further, so that the period drops from 1.56 to 1.54 ns; AT is 1.28 % lower. RTL, synthesis, die and cycles are the same.
 
 Architecture since v27.1: the path costs are computed from the top and from the bottom at the same time, and each pass recomputes only the columns that the last seam can have changed. New in v27.9 and unchanged here (architecture U): in the upper half the recomputed window can start and end at every slab border instead of only at every second one; a predictor makes a window wider in advance when its border check is expected to fail; and for one window shape the join of the two halves waits one cycle more, so that it never reads a value too early.
-Older versions: `docs/acceptance/` and the GitHub Releases.
+Older versions: `docs/acceptance/` and the version tags (`git tag`).
 
 ## Directory guide
 
 | Path | Contents |
 |---|---|
-| `01_RTL` .. `05_POST`, `reports/` | Our RTL, `design.spec` and the run helpers of the v27.10 package. |
-| `V27.10_MANIFEST.sha256` | Checksums of all submission files. Line format `sha size label path`. Lines marked `v27.10*` are files that were generated again on the ADFP machine: same content, other date lines. Many of the listed files are no longer here, see below. |
-| `docs/` | `acceptance/` evidence per version; `report/` report sources; `LEDGER.md`, `NOTES.md`, `LEMMAS.md`, `goal/` cover the designs up to v26.1. |
+| `01_RTL`, `03_GATE`, `05_POST`, `reports/` | Our RTL, our lines of the simulation file lists and the values we filled in `design.spec`, from the v27.10 package. |
+| `V27.10_MANIFEST.sha256` | Checksums of all submission files. Line format `sha size label path`. Lines marked `v27.10*` are files that were generated again on the ADFP machine: same content, other date lines. Of the listed files only `01_RTL/SCE.v` is here unchanged, see below. |
+| `docs/` | `acceptance/` evidence per version; `report/` report sources (they do not build as they are: the pictures of the DRC and LVS summaries are not here); `NOTES.md`, `LEMMAS.md`, `goal/` cover the designs up to v26.1. |
 | `flow/` | Scripts, not runnable as-is. v27.10 = `v7/` (split RTL sources, synthesis, sign-off, packaging, test bench, C++ model) with the current RTL, synthesis run and test bench changes in `v15/` and the current layout run in `v16/`; shared working scripts in `v7_tools/`; `v4/` to `v6/` and the other directories are older, see `flow/README.md`. |
 | `tools/` | General helpers for the older designs (golden model `tools/model/sce.py`, cycle model, lemma checks, sim and syn wrappers). |
 
-Experiment runs, logs and older candidates were removed from this tree. Full history: tag `archive/pre-cleanup-1218`
+Experiment runs and older candidates were removed from this tree. Of them the history keeps only our Verilog, see the end of this page: tag `archive/pre-cleanup-1218`
 (`git show archive/pre-cleanup-1218:<old path>`).
 
 ## Verify v27.10
 
 ```bash
-# in the repository root: checks every tracked submission file
-awk '$1 !~ /^#/ {print $1"  "$4}' V27.10_MANIFEST.sha256 | sha256sum -c --quiet --ignore-missing && echo ALL OK
+# in the repository root: checks the submitted RTL against the manifest
+awk '$4 == "01_RTL/SCE.v" {print $1"  "$4}' V27.10_MANIFEST.sha256 | sha256sum -c
 ```
 
-Simulations need VCS, the TSMC libraries and the netlists and SDF from the archive. Run `01_run`, `03_run`, `05_run` in `01_RTL`, `03_GATE`, `05_POST`.
+Simulations need VCS, the course package (testbench, patterns, run scripts, SRAM and cell library) and, after synthesis, a netlist and SDF of your own; none of these are here.
 Expected cycles PAT0-5: 15,613, 18,706, 28,124, 18,088, 25,699, 29,567. Periods: RTL 10.0, gate 3.5, post 1.54 ns.
-`00_TB/testbench.sv` is the course testbench version 3 (sha256 `28435f2a…`). All sign-off simulations of the submitted versions since v27.1 use it, with only `PERIOD` set to the tested period and, for the 1 ps runs, the timescale changed. Versions of this repository up to v27.3 had the first course file here, which changes `i_rst` exactly on the clock edge. The LEF in `sram_1024x8_t13/` is still the first course version; the layouts use version 3.
+All sign-off simulations of the submitted versions since v27.1 use the course testbench version 3 (sha256 `28435f2a…`), with only `PERIOD` set to the tested period and, for the 1 ps runs, the timescale changed.
 
 ## Presentation
 
@@ -55,10 +55,12 @@ The presentation on 2026-12-29 is a web page that renders live: open `docs/talk/
 
 The [slides](docs/slides/slides.pdf) in `docs/slides/` are the last backup; [notes.pdf](docs/slides/notes.pdf) also has the script. Run `make` there to rebuild both, and commit the PDFs with the source.
 
-## More
-
-Project wiki (history, techniques, pitfalls, TA rulings): https://github.com/swear01/cvsd-final-sce/wiki
-
 ## What is not in this repository
 
-On 2026-12-30 the whole git history was rewritten. Removed from every commit: SRAM and standard-cell files, technology data, netlists, SDF, GDS, EDA tool logs and reports, and the course's spec, testbench and patterns. E-mail addresses, IP addresses, student IDs and machine names were replaced. All commits, dates and messages were kept, but every hash changed: `docs/history-map.tsv` lists old and new hashes. Release archives with such files were removed too. Older documents may still point to files that are gone.
+Some material belongs to the course or to the tool and library vendors, and we may not pass it on. It was therefore removed from the whole git history at the end of December 2026: library and SRAM files, numbers of the library cells, rules of the process, netlists, layout files, tool reports, the course's specification, testbench, patterns and scripts, and quoted posts of the course forum. Our working log, account data, and names of machines and install paths were removed or replaced as well.
+
+Marks such as `[lib value]`, 「（元件庫延遲表已移除）」 and 「（含元件庫延遲的段落已移除）」 (a table or paragraph with cell delays), `[course template lines removed]`, `host3`, `/path/to/cell_library` and the note 「原文略，見課程討論區」 (forum text left out, with the number of the post) show where something was taken out. Scripts with such marks do not run as they are, and older documents may point to files that are gone.
+
+The directory of the early experiments, `exp/`, is not in `main`. In the history it has only our RTL and Verilog verification files; the programs, notes, run scripts, logs and results in it were removed as whole files, and so were the layout scripts in `04_APR/` and `kit/`. The commits that changed only such files are still there with their messages and dates, but without a file change.
+
+The commits kept their dates, order and parents, but every hash changed, and some messages had names of machines replaced. Eight commits of the old repository were not carried over: seven from a side branch and one former version of the web page. `docs/history-map.tsv` lists the old and the new hash of the commits of the old repository; those eight have `-` as the new hash. The few commits made after the first rewrite are not in the list, because they never had an old hash. Hashes inside older documents and scripts are still the old ones.

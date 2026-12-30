@@ -6,13 +6,13 @@ Scripts are historical records. They still point at the old absolute paths (save
 
 v23.1 = a14c RTL (`SCE.v` sha f0022377) -> DC (`SCE_syn.v` 3d0b5590) -> reclaim netlist -> 97-row APR draw 8650 (CTS leaf transition 0.15, "lt15")
 -> TA-DB export (SI on + A76) -> data/clock ECO chain e8a..e8t, s3, s4d, cb2, cb3 -> pack -> sign-off.
-Trace sources: first line of `docs/acceptance/V23.1_MANIFEST.sha256`, `docs/LEDGER.md` (12/17 entries), `docs/acceptance/`, the `base`/`work` pointer files of each ECO step.
+Trace sources: first line of `docs/acceptance/V23.1_MANIFEST.sha256`, our working log (12/17 entries, not in this repository), `docs/acceptance/`, the `base`/`work` pointer files of each ECO step.
 
 ## Order
 
 | # | Step | Files here | Original path in archive/pre-cleanup-1218 |
 |---|---|---|---|
-| 1 | DC synthesis of a14c (1.90 ns u30 recipe) | `syn/syn.tcl`, `syn/SCE_dc.sdc`, `syn/flist.sv`, `syn/MANIFEST.txt` | `exp/o2/svf/a14c/{syn.tcl,SCE_dc.sdc,flist.sv}`, `exp/o2/svf/MANIFEST.txt`. MANIFEST lists SCE.v f0022377 and SCE_syn.v 3d0b5590, the same as 01_RTL and 03_GATE. |
+| 1 | DC synthesis of a14c (1.90 ns u30 recipe) | `syn/syn.tcl` (only our own lines), `syn/MANIFEST.txt`; `SCE_dc.sdc` and `flist.sv` are not here | `exp/o2/svf/a14c/{syn.tcl,SCE_dc.sdc,flist.sv}`, `exp/o2/svf/MANIFEST.txt`. MANIFEST lists SCE.v f0022377 and SCE_syn.v 3d0b5590, the same as 01_RTL and 03_GATE. |
 | 2 | 97-row draw seed 8650, CTSLT 0.15 (place, CTS, route, post-route loops, G2 screen) | `apr/draw_lt.sh` (entry), `apr/sion/` (kit: `seed.sh`, `run_one_g3r.sh`, `place_g3p.sh`, `route_g3p.sh`, `score*.tcl`, `a76.tcl`, `flow.diff`) | `exp/o3/rows/draw_lt.sh`, `exp/o3/a14cdraw/sion/*` |
 | 3 | TA DB export (QN ECO, SI on, A76, STA/SDF at 2.90) and 1.600 guide STA | `apr/ta_r.sh`, `apr/shipv20/` | `exp/o2/rows/ta_r.sh`, `exp/o3/shipv20/*` (runs/, logs not kept) |
 | 4 | 1.600 / 1.580 census | `apr/census.sh`, `apr/census.tcl`, `apr/sta.tcl`, `apr/a76.tcl` | `exp/o2/rows/{census.sh,census.tcl,sta.tcl,a76.tcl}` |
