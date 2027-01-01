@@ -1,2 +1,0 @@
-# Clock inverter swapped by hand after routing: instance, old cell, new cell, reason
-u_dp/CTS_cdb_inv_01374 INVX16 INVX12	drives 26 flip-flops, no SRAM, no clock gate, no clock pair; nets and loads unchanged. The clock of three late capture flip-flops comes later: u_dp/C_13__low_reg_0_ / _1_ / _2_ setup from -.006 / +.009 / -.005 to +.022 / +.033 / +.029 ns (Innovus, 1.56 ns, crosstalk, routed). The path from the same leaf to PTR_4__u_ptr/D[7] is repaired by the data buffer FE_OFC5014_pdd_39 CLKBUFX8 > BUFX8.

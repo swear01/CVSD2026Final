@@ -1,5 +1,0 @@
-# Clock inverters swapped by hand after the last data edit: instance, old cell, new cell, reason
-CTS_ccl_a_inv_00070 INVX20 INVX16	smaller, later clock for end flops that read an SRAM directly, so no data edit exists. Closes qr_reg_2__2_/D and qr_reg_2__3_/D (-.001), lifts qr_reg_2__0_/D and qr_reg_2__1_/D (0/+.001)
-CTS_ccl_a_inv_00131 INVX16 INVX12	smaller, later clock for an end flop that reads an SRAM directly, so no data edit exists. Closes u_bt/q_reg_34_/D (-.001, PrimeTime -.004)
-CTS_ccl_a_inv_00133 INVX16 INVX12	smaller, later clock for end flops that read an SRAM directly, so no data edit exists. u_bt/q_reg_36_/D and u_bt/q_reg_37_/D (PrimeTime 0, -.003 after the swap of 00131)
-CTS_cdb_inv_01252 INVX16 INVX20	larger, earlier clock for the launch flop pcn_reg_0_ of the PTR SRAM enables; two data edits (driver moves, routed) made it worse, rerouting reached 0. Closes PTR_3__u_ptr/CEN (-.003), lifts PTR_0/1 CEN (0)

@@ -1,9 +1,0 @@
-O2CFLOPS=winbase_reg_14__9_:DFFHQX8 cwr_reg_24__0_:DFFHQX8 winbase_reg_14__7_:DFFHQX8 cwr_reg_23__7_:DFFHQX8 winbase_reg_14__10_:DFFHQX8 G365B_9__u365_fq:DFFHQX8 bs2_reg_22__9_:DFFX2 oR_reg_0__4_:DFFHQX8 sL_r_reg_6__5_:DFFQX4 th_hold_reg_3__7_:DFFHQX8
-O2FLOPS=R_471:DFFHQX8 sU_r_reg_14__6_:DFFHQX8 fcn_r_reg_2__2_:DFFQX4 dirq_reg_22_:DFFHQX8 mwr_reg_5__1_:DFFHQX8 sqr_reg_0__5_:DFFX4 mwr_reg_6__7_:DFFQX4
-O2NATN=30
-O2CAP=17
-O2ROOMN=3
-O2ROOMX=20
-O2FLOOR=0.010
-O2DRIFT=0.003
-O2SCR=0.0015
