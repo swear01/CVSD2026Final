@@ -10,6 +10,7 @@ image border, the path does not. Ties: straight up, upper left, upper right. The
 the leftmost minimum of the last row.
 """
 import math
+import re
 import sys
 
 
@@ -49,12 +50,13 @@ def carve(img, seams):
 
 
 def read_pgm(name):
-    data = open(name, "rb").read()
-    magic, w, h, top = data.split(None, 4)[:4]
-    if magic != b"P5" or top != b"255":
+    with open(name, "rb") as f:
+        data = f.read()
+    head = re.match(rb"P5" + 3 * rb"(?:\s+|#[^\n]*\n)+(\d+)" + rb"\s", data)
+    w, h, top = map(int, head.groups()) if head else (0, 0, 0)
+    px = data[head.end():] if head else b""
+    if top != 255 or w < 1 or len(px) != w * h:
         sys.exit(f"{name}: not a binary 8-bit PGM")
-    w, h = int(w), int(h)
-    px = data[-w * h:]
     return [list(px[y * w:(y + 1) * w]) for y in range(h)]
 
 
@@ -83,6 +85,9 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--demo":
         write_pgm(sys.argv[2], demo())
     elif len(sys.argv) == 4:
-        write_pgm(sys.argv[3], carve(read_pgm(sys.argv[1]), int(sys.argv[2])))
+        image, seams = read_pgm(sys.argv[1]), int(sys.argv[2])
+        if not 0 <= seams < len(image[0]):
+            sys.exit("SEAMS must be at least 0 and smaller than the width")
+        write_pgm(sys.argv[3], carve(image, seams))
     else:
         sys.exit(__doc__)

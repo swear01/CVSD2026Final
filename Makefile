@@ -23,7 +23,7 @@ test: $(SIM)
 run: $(SIM)
 	$(SIM) --image $(IMG) $(SEAMS) $(B)/out.pgm
 
-$(SIM): $(RTL) sim/models.v sim/tb.cpp
+$(SIM): rtl $(RTL) Makefile sim/models.v sim/tb.cpp
 	@mkdir -p $(B)
 	$(VERILATOR) --cc --exe --build -j 0 -O3 --x-assign unique --x-initial unique $(WARN) \
 	  --top-module SCE --Mdir $(B)/obj -CFLAGS "-O2 -std=c++17" -o ../sce_sim $(RTL) sim/models.v $(CURDIR)/sim/tb.cpp

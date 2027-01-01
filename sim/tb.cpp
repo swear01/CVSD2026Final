@@ -146,7 +146,7 @@ public:
             res.cycles++;
         }
         res.ok = res.out.size() == want;
-        for (int i = 0; i < 40; i++) { clock(1); clock(0); res.ok &= !top->o_out_valid; }  // nothing may follow
+        for (int i = 0; i < 40; i++) { res.ok &= !top->o_out_valid; clock(1); clock(0); }  // nothing may follow
         return res;
     }
 };
@@ -162,10 +162,12 @@ static bool read_pgm(const char* name, Image& p) {
     p.resize(W * H);
     return bool(f.read(reinterpret_cast<char*>(p.data()), p.size()));
 }
-static void write_pgm(const char* name, const Image& p, int w) {
+static bool write_pgm(const char* name, const Image& p, int w) {
     std::ofstream f(name, std::ios::binary);
     f << "P5\n" << w << " " << H << "\n255\n";
     f.write(reinterpret_cast<const char*>(p.data()), p.size());
+    f.close();
+    return bool(f);
 }
 
 int main(int argc, char** argv) {
@@ -181,7 +183,7 @@ int main(int argc, char** argv) {
             Rng r(seed);
             Run res = Dut(seed).run(in, n, false, r);
             bool good = res.ok && res.out == carve(in, n);
-            if (i + 3 < argc) write_pgm(argv[i + 3], res.out, W - n);
+            if (good && i + 3 < argc && !write_pgm(argv[i + 3], res.out, W - n)) { fprintf(stderr, "cannot write %s\n", argv[i + 3]); return 2; }
             printf("%s  %d seams  %ld cycles\n", good ? "PASS" : "FAIL", n, res.cycles);
             return !good;
         } else { fprintf(stderr, "usage: %s [--seed S] [--count N] | --image in.pgm SEAMS [out.pgm]\n", argv[0]); return 2; }

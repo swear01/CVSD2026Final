@@ -37,7 +37,7 @@ The first pass is special: it runs from top to bottom over the whole image while
 | `wlim.v` | Start limits that keep the border queue from overflowing |
 | `ckgen.v` | Core clock from the input clock |
 
-`top.v` names three kinds of parts from the library directly: the SRAM `sram_1024x8_t13`, the cells of the clock generator, and the gates that force the outputs to 0 in reset. `sim/models.v` has behavioral models of all of them.
+The RTL names three kinds of parts from the library directly: the SRAM `sram_1024x8_t13` and the gates that force the outputs to 0 in reset (`top.v`), and the cells of the clock generator (`ckgen.v`). `sim/models.v` has behavioral models of all of them.
 
 ## Details that matter
 
@@ -51,7 +51,7 @@ The first pass is special: it runs from top to bottom over the whole image while
 
 | Signal | |
 |---|---|
-| `i_clk`, `i_rst` | Clock, synchronous reset, active high |
+| `i_clk`, `i_rst` | Clock, and reset, active high. Hold reset for at least two clock edges. The SRAM enables turn off at once, everything else at the clock edge |
 | `i_seam_num[7:0]` | Number of seams, 8 to 32 |
 | `i_in_data[31:0]`, `i_in_valid`, `o_in_ready` | Input, 4 pixels per word, leftmost pixel in the top byte. A word is taken when both valid and ready are 1 |
 | `o_out_data[31:0]`, `o_out_valid` | Output in the same format, without back-pressure |
