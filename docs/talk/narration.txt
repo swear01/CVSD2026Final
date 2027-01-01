@@ -38,7 +38,7 @@
 # gain | The redesign gave 6%, nine small steps gave 14%
 {race}So was it worth it? Here are both chips on the same photo. This is a replay of the real simulation, and every flash is a read from the image memory. {left}Our chip, on the right, only touches the part it needs. Version 6, on the left, goes over the image again and again. {win}Our chip reads less than half as much, and it's done while version 6 still has a third of its seams to go.
 {chip}But the score is area times time. The first layout was, honestly, kind of a letdown. A third of the cycles were gone, so the box gets a lot lower. But the chip also got bigger, and the clock got slower. After all that work, we were six percent better.
-{small}The rest came from nine small steps in the next 17 hours. For the biggest one, we put two inverters in front of every SRAM clock pin, and that alone gave us almost five percent. {final}Together they gave us more than twice as much as the big redesign. {2600}{later}And after the deadline, we kept going, down to 2.61. {1600}
+{small}The rest came from nine small steps in the next 17 hours. For the biggest one, we put two inverters in front of every SRAM clock pin, and that alone gave us almost five percent. {final}Together they gave us more than twice as much as the big redesign. {2600}{later}And after the deadline, we kept going, down to 2.59. {1600}
 
 # choose | We didn't tune for the scored images
 {fair}How do you decide what to keep? We had one rule: never tune for the two public images that get scored. {extra}So we collected extra photos and split them. {train}We picked our window settings on a training set, {test}and checked them on a test set.
@@ -63,11 +63,11 @@
 # tricks | After the deadline: three more tricks
 {back}The core clock is a bit slower now, so the rows can start closer together. {five}A new row starts every five cycles, not six.
 {bits}The 11-bit costs are also back. Some costs need 14 bits, but most of them are small. {eleven}So we only keep 11. {slow}And if the best path doesn't fit, we run that pass again in a slow mode, with all 14 bits. {same}Same answer, and about six percent less logic.
-{early}When we pick the best path, we also remember a runner-up that never touches it. {guess}Then the next pass starts, and while it's still running, we already trace the runner-up. {hit}If it wins, its path is ready, and we skip the wait. {miss}If not, we trace the right one, like before.
+{early}When we pick the best path, we also remember a runner-up that never touches it. {guess}Then the next pass starts, and while it's still running, we already trace the runner-up. {hit}If it wins, its path is ready, and we skip the wait. {miss}If not, we trace the right one, like before. {keep}And in the last version, a border cost can go up, and we still keep that early path, as long as it never touches that spot. So the trick works more often, and for the last seam, too.
 
 # more | The score, before and after the deadline
 {score}The three-to-two clock, the ring, and the last two tricks made the first step. {five}A row every five cycles, and a faster clock, made the second.
-{bigger}Then we did something that looks wrong: {wide}we made the chip bigger. {room}The slow paths got more room, so the clock got faster. {write}A new write-back saves cycles, too. {less}Two percent more area, eight percent less time. {drop}The score multiplies them, so it goes down to 2.61.
+{bigger}Then we did something that looks wrong: {wide}we made the chip bigger. {room}The slow paths got more room, so the clock got faster. {write}A new write-back saves cycles, too. And a row only waits for the borders when there's really something to write. {less}Two percent more area, nine percent less time. {drop}The score multiplies them, so it goes down to 2.59.
 
 # models | Teamwork: which AI did what?
 {team}So, who did all this? AI did all of the design work on the new chip. But the models were very different.

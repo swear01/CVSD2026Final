@@ -61,7 +61,7 @@ The [slides](docs/slides/slides.pdf) in `docs/slides/` are the last backup; [not
 
 ## What is not in this repository
 
-Some material belongs to the course or to the tool and library vendors, and we may not pass it on. It was therefore removed from the whole git history at the end of December 2026: library and SRAM files, numbers of the library cells, rules of the process, netlists, layout files, tool reports, the course's specification, testbench, patterns and scripts, and quoted posts of the course forum. Our working log, account data, and names of machines and install paths were removed or replaced as well.
+Some material belongs to the course or to the tool and library vendors, and we may not pass it on. It was therefore removed from the whole git history at the end of December 2026: library and SRAM files, numbers of the library cells, rules of the process, netlists, layout files, tool reports, the course's specification, testbench, patterns and scripts, and quoted posts of the course forum. Two small images of the course patterns are still in the talk and the slides, which use them as examples; `docs/talk/README.md` names the sources of all photos. Our working log, account data, and names of machines and install paths were removed or replaced as well.
 
 Marks such as `[lib value]`, 「（元件庫延遲表已移除）」 and 「（含元件庫延遲的段落已移除）」 (a table or paragraph with cell delays), `[course template lines removed]`, `host3`, `/path/to/cell_library` and the note 「原文略，見課程討論區」 (forum text left out, with the number of the post) show where something was taken out. Scripts with such marks do not run as they are, and older documents may point to files that are gone.
 

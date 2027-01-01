@@ -43,11 +43,11 @@ window.STEPS = [['v7', 'New architecture', '−5.9%'], ['v8', 'Inverters before 
 // Failing setup endpoints at 1.54 ns, best routed layout so far (Dec. 23, 18:00 to 22:00; the work stopped at 42 and went on at 20:23). Source: wiki, What-Failed, and the session log of that evening.
 window.ENDS = [113, 66, 50, 42, 40, 31, 26, 24, 15, 14, 13, 12, 6, 3, 0];
 // The last version. last.py writes this line from last.json: do not edit it here.
-window.LAST = {"name": "v28.10", "cycles": 70506, "ns": 1.04, "area": 3.564560369, "score": 2.6138};
+window.LAST = {"name": "v28.11", "cycles": 69765, "ns": 1.04, "area": 3.564560369, "score": 2.5863};
 // The designs from after the deadline: v28.1, v28.7 and the last one. Details and sources: README.md.
 // steps: [release, A x T / 1e11, cycles PAT2 + PAT5, outside clock period in ns]. paths: endpoints too slow at 1.06 ns after the clock tree, same netlist, old SRAM places against the ring.
 // boxes, for the end of the scene `gain`, same units as VERSIONS: [die mm^2, time PAT2 + PAT5 in us, outside clock in ns].
 window.AFTER = { steps: [['v28.1', 2.992, 73945, 1.16], ['v28.7', 2.795, 72834, 1.10], [LAST.name, LAST.score, LAST.cycles, LAST.ns]], paths: [111, 33],
   boxes: [[3.4881, 85.776, 1.16], [3.4881, 80.117, 1.10], [LAST.area, LAST.cycles * LAST.ns / 1000, LAST.ns]] };
-// The QR code on the last page: https://swear01.github.io/cvsd-final-sce/ , version 4, error correction Q, one hex number per row, highest bit on the left (made with segno).
-window.QR = ['1fdcef77f','104919d41','174fddf5d','1742a155d','175294f5d','105fbd941','1fd55557f','000224800','0fe97d231','1e35c7e6d','0dcff40d4','193190d9f','0c64665bb','170ce1a6b','1df4ea8ea','03052bdcc','02648e1b1','0a3fe7aed','0e4a880b6','1239c1c7e','1df4b45b9','173cf8245','1463f451a','131548aee','15f38d7f9','0011c7915','1fd041f56','105618f1d','17519a1fb','175ea0a9d','1750dd7e0','1051ebc5c','1fc2e27aa'];
+// The QR code on the last page: https://swear01.github.io/CVSD2026Final/ , version 4, error correction Q, one hex number per row, highest bit on the left (made with segno).
+window.QR = ['1fc8b777f','1055f8e41','175cc765d','174bc455d','17491c15d','104f38541','1fd55557f','000c9a200','0ecb99f06','1d0d7fe6d','0be465379','0b197a0e9','0ff4f351b','0b0ab9186','14606f45c','1e96acecc','1067b5ad8','1d0e0df5b','18711cc36','052558353','0a4212c9f','1d8c410c5','054503e77','0a993175a','15c8df5fd','00199eb18','1fc0e3b50','1058acf1d','1749673f6','17563272b','175f547e0','1055a9571','1fc31e8d8'];

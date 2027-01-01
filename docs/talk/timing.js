@@ -668,15 +668,15 @@ window.TIMING = [
 {
 "id": "gain",
 "title": "The redesign gave 6%, nine small steps gave 14%",
-"dur": 46.262,
+"dur": 46.197,
 "cues": {
 "race": 0.0,
-"left": 6.537,
-"win": 11.64,
-"chip": 16.498,
-"small": 27.621,
-"final": 35.403,
-"later": 40.715
+"left": 6.538,
+"win": 11.641,
+"chip": 16.501,
+"small": 27.6,
+"final": 35.346,
+"later": 40.661
 },
 "caps": [
 [
@@ -721,11 +721,11 @@ window.TIMING = [
 ],
 [
 17.97,
-20.14,
+20.15,
 "The first layout was, honestly, kind of a letdown."
 ],
 [
-20.27,
+20.28,
 22.79,
 "A third of the cycles were gone, so the box gets a lot lower."
 ],
@@ -736,36 +736,36 @@ window.TIMING = [
 ],
 [
 25.21,
-27.14,
+27.12,
 "After all that work, we were six percent better."
 ],
 [
-27.62,
-30.03,
+27.6,
+29.97,
 "The rest came from nine small steps in the next 17 hours."
 ],
 [
-30.16,
-33.57,
+30.1,
+33.51,
 "For the biggest one, we put two inverters in front of every SRAM clock pin,"
 ],
 [
-33.57,
-35.27,
+33.51,
+35.22,
 "and that alone gave us almost five percent."
 ],
 [
-35.4,
-37.99,
+35.35,
+37.93,
 "Together they gave us more than twice as much as the big redesign."
 ],
 [
-40.72,
-43.48,
-"And after the deadline, we kept going, down to 2.61."
+40.66,
+43.42,
+"And after the deadline, we kept going, down to 2.59."
 ]
 ],
-"key": "14bb698338fd"
+"key": "30759e54e3d5"
 },
 {
 "id": "choose",
@@ -1078,96 +1078,112 @@ window.TIMING = [
 {
 "id": "tricks",
 "title": "After the deadline: three more tricks",
-"dur": 28.748,
+"dur": 36.397,
 "cues": {
 "back": 0.0,
-"five": 3.013,
-"bits": 5.36,
-"eleven": 9.426,
-"slow": 10.58,
-"same": 14.924,
-"early": 17.389,
-"guess": 20.517,
-"hit": 23.746,
-"miss": 25.949
+"five": 3.031,
+"bits": 5.378,
+"eleven": 9.443,
+"slow": 10.596,
+"same": 14.938,
+"early": 17.402,
+"guess": 20.531,
+"hit": 23.761,
+"miss": 25.963,
+"keep": 27.712
 },
 "caps": [
 [
 0.0,
-2.88,
+2.9,
 "The core clock is a bit slower now, so the rows can start closer together."
 ],
 [
-3.01,
-4.88,
+3.03,
+4.9,
 "A new row starts every five cycles, not six."
 ],
 [
-5.36,
-6.76,
+5.38,
+6.77,
 "The 11-bit costs are also back."
 ],
 [
-6.89,
-9.3,
+6.9,
+9.31,
 "Some costs need 14 bits, but most of them are small."
 ],
 [
-9.43,
-10.45,
+9.44,
+10.47,
 "So we only keep 11."
 ],
 [
-10.58,
-14.79,
+10.6,
+14.81,
 "And if the best path doesn't fit, we run that pass again in a slow mode, with all 14 bits."
 ],
 [
-14.92,
-16.91,
+14.94,
+16.92,
 "Same answer, and about six percent less logic."
 ],
 [
-17.39,
-20.39,
+17.4,
+20.4,
 "When we pick the best path, we also remember a runner-up that never touches it."
 ],
 [
-20.52,
-22.51,
+20.53,
+22.53,
 "Then the next pass starts, and while it's still running,"
 ],
 [
-22.51,
-23.62,
+22.53,
+23.63,
 "we already trace the runner-up."
 ],
 [
-23.75,
-25.82,
+23.76,
+25.83,
 "If it wins, its path is ready, and we skip the wait."
 ],
 [
-25.95,
-27.57,
+25.96,
+27.58,
 "If not, we trace the right one, like before."
+],
+[
+27.71,
+29.82,
+"And in the last version, a border cost can go up,"
+],
+[
+29.82,
+32.9,
+"and we still keep that early path, as long as it never touches that spot."
+],
+[
+33.03,
+35.22,
+"So the trick works more often, and for the last seam, too."
 ]
 ],
-"key": "e8d9ba1cbd99"
+"key": "7e61708dfca5"
 },
 {
 "id": "more",
 "title": "The score, before and after the deadline",
-"dur": 18.748,
+"dur": 21.656,
 "cues": {
 "score": 0.0,
 "five": 3.032,
 "bigger": 6.171,
 "wide": 7.624,
 "room": 8.616,
-"write": 11.132,
-"less": 12.617,
-"drop": 14.762
+"write": 11.134,
+"less": 15.511,
+"drop": 17.727
 },
 "caps": [
 [
@@ -1197,16 +1213,21 @@ window.TIMING = [
 ],
 [
 12.62,
-14.63,
-"Two percent more area, eight percent less time."
+15.38,
+"And a row only waits for the borders when there's really something to write."
 ],
 [
-14.76,
-17.57,
-"The score multiplies them, so it goes down to 2.61."
+15.51,
+17.6,
+"Two percent more area, nine percent less time."
+],
+[
+17.73,
+20.48,
+"The score multiplies them, so it goes down to 2.59."
 ]
 ],
-"key": "3c0ee072be96"
+"key": "abf89daec55f"
 },
 {
 "id": "models",

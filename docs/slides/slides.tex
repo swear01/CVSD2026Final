@@ -343,7 +343,7 @@
     \end{column}
     \begin{column}{.31\textwidth}
       {\LARGE\bfseries\textcolor{ok}{$-$1.9\,\% cycles}\par}\vspace{3mm}
-      \pt{Early trace}{Keep a runner-up, a good path that does not touch the winner. Trace it while the next pass still runs. If it wins, its path is ready. If not, trace again.}
+      \pt{Early trace}{Keep a runner-up, a good path that does not touch the winner. Trace it while the next pass still runs. If it wins, its path is ready. If not, trace again. Last version: also for the last seam, and kept unless the path itself meets a border cost that went up.}
     \end{column}
   \end{columns}
   \vfill\src{Cycles: RTL simulation; the green numbers are for both public scored images. Logic: standard cells after synthesis. Each number is the effect of one change.}
@@ -361,8 +361,8 @@
     \textbf{\lastNs} & \lastCycles & \lastTime & \lastArea & \textbf{\lastScore} & Bigger chip, faster clock, fewer cycles \\ \bottomrule
   \end{tabular}\normalsize
   \par\vspace{6mm}
-  \textbf{\lastMore\ percent more area, \lastLess\ percent less time.} The slow paths got more room.
-  \vfill\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. Cycles after the deadline are ticks of the outside clock; the 1.16\,ns line is from RTL, the last two are after layout.}
+  \textbf{\lastMore\ percent more area, \lastLess\ percent less time.} The slow paths got more room. A row waits for the border SRAMs only when there is something to write.
+  \vfill\src{A \texttimes{} T in $10^{11}$\,\textmu m\textsuperscript{2}\,ns, both public scored images. Cycles after the deadline are ticks of the outside clock; the 1.16\,ns line is from RTL, the last two are after layout. Last version: tool sign-off at 3.50\,ns, post-layout simulation at \lastNs\,ns.}
   \note{\script{more}}
 \end{frame}
 
@@ -426,6 +426,7 @@
   When the AI gives up, ask again.\par}
   \vspace{12mm}
   {\large\textcolor{mute}{Thanks for listening.}\par}
+  \vfill\src{Tower photo: Broadway Tower by Newton2, cropped by Yummifruitbat, CC BY 2.5, scaled and converted to grayscale.}\vspace{2mm}
   \note{\script{end}}
 \end{frame}
 
@@ -466,9 +467,15 @@
   \par\medskip
   \textbf{Can the costs overflow?}
   Not in the DP: F is at most 63 \texttimes{} 255 = 16,065 and G at most 64 \texttimes{} 255 = 16,320, so both fit in 14 bits. Only a new value in the lower border check can reach 16,575 and is cut to 14 bits. This can cause an extra repeat, never a missed change. If a first-pass cost reaches 16,128, that pass is not used for the lower half.
-  \par\medskip
+\end{frame}
+
+\begin{frame}{Backup: likely questions about timing}
+  \footnotesize
   \textbf{Does STA close at 1.54\,ns?}
   The final STA with the TA constraints is at 2.90\,ns, with setup +0.288\,ns and hold +0.000\,ns. 1.54\,ns is the clock of the post-layout simulation; there, our worst internal setup slack is 0.000\,ns.
+  \par\medskip
+  \textbf{And the last version, after the deadline?}
+  The tool signed it off at 3.50\,ns, and the simulation after layout has no violation at \lastNs\,ns. The timing analysis at \lastNs\,ns is not closed: with crosstalk, 4 end points are too slow, the worst by 0.034\,ns (default 2 iterations, no CPPR).
   \par\medskip
   \textbf{Did you edit the clock tree by hand?}
   Yes, six clock inverters were replaced by smaller ones after routing. This is written in our report.
