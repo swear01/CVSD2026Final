@@ -1,6 +1,0 @@
-# edgepile.tcl: works for every BAND, also 0. Source it after the last addStripe of the power stage (BAND=0: band_pg.tcl is not read there), before saveDesign DBS/power.
-# With 3 um METAL6 stripes Innovus leaves dead-end METAL3-4-5 via piles centred on the VDD rail at the SRAM pin edge; ICV VIA3.S.2 / VIA4.S.2 fault, Innovus DRC does not see it. Prints "found n, left n"; left must be 0.
-proc epile_edges {} { set r {}; foreach m [dbGet -p2 top.insts.cell.name sram_1024x8_t13] { lassign [lindex [dbGet $m.box] 0] x0 y0 x1 y1; lappend r [expr {[dbGet $m.orient] eq "R0" ? $y0 : $y1}] }; return [lsort -real -unique $r] }
-proc epile_list {} { set r {}; set es [epile_edges]; foreach n {VDD VSS} { foreach v [dbGet -e [dbGet -p top.nets.name $n].sVias] { set l [dbGet $v.via.botLayer.name]; if {$l ni {METAL3 METAL4}} continue; lassign [lindex [dbGet $v.pt] 0] x y; foreach e $es { if {abs($y-$e) < 0.05} {lappend r [list $n $l $x $y]; break} } } }; return $r }
-proc epile_off {} { set p [epile_list]; foreach q $p { lassign $q n l x y; editPowerVia -nets $n -delete_vias 1 -bottom_layer $l -top_layer [expr {$l eq "METAL3" ? "METAL4" : "METAL5"}] -area [list [expr {$x-1.2}] [expr {$y-0.45}] [expr {$x+1.2}] [expr {$y+0.45}]] }; puts "V7 EDGEPILE found [llength $p], left [llength [epile_list]]: $p"; flush stdout }
-epile_off

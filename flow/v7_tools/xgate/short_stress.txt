@@ -1,3 +1,0 @@
-img/b0_30.raw
-img/b3_90.raw
-img/p7b_112082.raw

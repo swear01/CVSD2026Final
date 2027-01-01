@@ -1,4 +1,0 @@
-img/b0_30.raw 3
-img/b2_30.raw 3
-img/b5_90.raw 3
-img/pat0.raw 32
