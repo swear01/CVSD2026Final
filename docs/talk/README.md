@@ -9,7 +9,7 @@ The AI voice gives the whole talk. It takes 9:11 at 1.00×; the limit is 10 minu
 | Plan | How |
 |---|---|
 | 1. The web page | open the address above |
-| 2. No network, or the page fails | the offline file `cvsd-talk.html` in Chrome: the same talk with the voice inside. It is not in Git: make it before the talk (see Publish) and keep a copy on the presenting computer |
+| 2. No network, or the page fails | the offline file `cvsd-talk.html` in Chrome: the same talk with the voice inside. It is not in Git: make it before the talk (see Build) and keep a copy on the presenting computer |
 | 3. Slides | `docs/slides/slides.pdf`, with the script in `notes.pdf` |
 
 **Start with sound:** share the tab first (see Google Meet below). On the start page check that it says `1.00×` and `Voice on` under **Start**. Then click **Start** or press Space: the voice begins at once. Before that click there is no sound. To begin again, press Home.

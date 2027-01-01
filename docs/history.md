@@ -8,6 +8,6 @@ On January 1, 2027 the main branch was reduced to the final design. To see older
 |---|---|
 | Submitted version | tag `v27.10` |
 | Everything before the clean-up: scripts, reports, checks of each version, a table of old and new hashes | tag `archive/full-tree` |
-| Earlier versions | tags `v1` to `v27.9` and `archive/*` |
+| Earlier versions | tags `v3` to `v27.9` and `archive/*` |
 
 Most of the old scripts do not run without the libraries and the original directories.

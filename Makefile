@@ -1,4 +1,4 @@
-# make test                         simulate self-made images and compare with two reference models
+# make test                         simulate self-made images and compare with the reference models
 # make run IMG=photo.pgm SEAMS=32   carve one 188 x 128 gray image, result in build/out.pgm
 VERILATOR ?= verilator
 PYTHON    ?= python3

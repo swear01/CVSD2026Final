@@ -55,7 +55,7 @@ def read_pgm(name):
     head = re.match(rb"P5" + 3 * rb"(?:\s+|#[^\n]*\n)+(\d+)" + rb"\s", data)
     w, h, top = map(int, head.groups()) if head else (0, 0, 0)
     px = data[head.end():] if head else b""
-    if top != 255 or w < 1 or len(px) != w * h:
+    if top != 255 or w < 1 or h < 1 or len(px) != w * h:
         sys.exit(f"{name}: not a binary 8-bit PGM")
     return [list(px[y * w:(y + 1) * w]) for y in range(h)]
 

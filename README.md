@@ -28,7 +28,7 @@ TSMC 0.13 um, 32 SRAMs of 1024 x 8 bits. Cycles count the input clock. In the fi
 Needs [Verilator](https://verilator.org) 5, a C++17 compiler, make and Python 3.
 
 ```bash
-make test                          # 64 self-made images, compared with two reference models
+make test                          # 64 self-made images against a C++ model, one also against Python
 make run IMG=photo.pgm SEAMS=32    # your own 188 x 128 binary PGM; the result is build/out.pgm
 ```
 
