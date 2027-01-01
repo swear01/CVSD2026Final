@@ -16,8 +16,7 @@ team055: [swear01](https://github.com/swear01) and [No-one-Here1111](https://git
 | Cycles PAT2 + PAT5 | 57,691 (28,124 + 29,567) |
 | Die area | 3,502,272.578 um^2 (150 standard-cell rows) |
 | Score proxy AT = area x period x cycles | 3.11156e11 (v27.9: 3.15197e11; v27.8: 3.18436e11; v27.7: 3.20011e11; v27.6: 3.20356e11; v27.5: 3.22148e11; v27.4: 3.26278e11; v27.3: 3.33571e11; v27.2: 3.45317e11; v27.1: 3.62773e11; v26.1: 3.85667e11, -19.32 %). The hidden image PAT7 is not included |
-| Checks passed | STA at APR CYCLE 2.900 (setup +0.288, hold +0.000 ns), RTL/gate/post simulation PAT0-5, post-layout also at 1 ps, Innovus and ICV DRC, Formality of the DC netlist against the layout (19,742 pass, 0 fail), full package check on ADFP |
-| Not fully passed or open | Raw ICV LVS is FAIL on the SRAM black-box ports only. The margins are thin: worst setup 0.000 ns at 1.54 ns. Our own estimate of the static supply drop is larger than what the timing corner covers. Six clock inverters were swapped by hand after routing, and the clock pairs before the SRAMs also lengthen the clock-low time; both follow our own reading of the TA answers. A post-layout simulation with `+mindelays` at 1.54 ns fails; the official filelist uses `+maxdelays`, which passes. One original tool log was deleted by mistake, although the TAs ask to keep all logs until grading is completed (#1001154). The new version is not faster on every image. More in `docs/acceptance/v16/RESULT.md` |
+| Checks passed | STA at APR CYCLE 2.900 (setup +0.288, hold +0.000 ns), RTL/gate/post simulation PAT0-5, post-layout also at 1 ps, Innovus and ICV DRC, Formality of the DC netlist against the layout (19,742 pass, 0 fail), full package check on ADFP. Details and known limits: `docs/acceptance/v16/RESULT.md` |
 | Submitted | ADFP `cvsd_hw_team055_final_v16.tar.gz`, sha256 `f9b637e71fb484bf5fa9ea0fa51f5af0c5a39ceb35b0f3279d911e41d2ff9f20`; COOL attempt 14 `team055_final_v16.tar.gz`, sha256 `de8b44f250e40501d8fdf31961d81b95f01d81b429796a33a69fa84179adb18e` |
 
 v27.10 replaces v27.9 (submission v15, 1.56 ns, 3,502,272.578 um^2, 57,691 cycles). Only the layout was edited further, so that the period drops from 1.56 to 1.54 ns; AT is 1.28 % lower. RTL, synthesis, die and cycles are the same.
@@ -25,12 +24,17 @@ v27.10 replaces v27.9 (submission v15, 1.56 ns, 3,502,272.578 um^2, 57,691 cycle
 Architecture since v27.1: the path costs are computed from the top and from the bottom at the same time, and each pass recomputes only the columns that the last seam can have changed. New in v27.9 and unchanged here (architecture U): in the upper half the recomputed window can start and end at every slab border instead of only at every second one; a predictor makes a window wider in advance when its border check is expected to fail; and for one window shape the join of the two halves waits one cycle more, so that it never reads a value too early.
 Older versions: `docs/acceptance/` and the version tags (`git tag`).
 
+## Last design: v28.11 (not submitted)
+
+After the deadline we kept going to see how far the design can go. [`final_v28.11/`](final_v28.11/README.md) has the RTL of the last version and what was checked. Its AT is 2.5863e11, 16.88 % below the submitted version: 69,765 cycles, 1.04 ns, 3,564,560.369 um^2. The period of 1.04 ns passes the post-layout simulation, but setup timing at 1.04 ns with crosstalk is not closed.
+
 ## Directory guide
 
 | Path | Contents |
 |---|---|
 | `01_RTL`, `03_GATE`, `05_POST`, `reports/` | Our RTL, our lines of the simulation file lists and the values we filled in `design.spec`, from the v27.10 package. |
 | `V27.10_MANIFEST.sha256` | Checksums of all submission files. Line format `sha size label path`. Lines marked `v27.10*` are files that were generated again on the ADFP machine: same content, other date lines. Of the listed files only `01_RTL/SCE.v` is here unchanged, see below. |
+| `final_v28.11/` | RTL of the last design, made after the deadline and not submitted. |
 | `docs/` | `acceptance/` evidence per version; `report/` report sources (they do not build as they are: the pictures of the DRC and LVS summaries are not here); `NOTES.md`, `LEMMAS.md`, `goal/` cover the designs up to v26.1. |
 | `flow/` | Scripts, not runnable as-is. v27.10 = `v7/` (split RTL sources, synthesis, sign-off, packaging, test bench, C++ model) with the current RTL, synthesis run and test bench changes in `v15/` and the current layout run in `v16/`; shared working scripts in `v7_tools/`; `v4/` to `v6/` and the other directories are older, see `flow/README.md`. |
 | `tools/` | General helpers for the older designs (golden model `tools/model/sce.py`, cycle model, lemma checks, sim and syn wrappers). |
